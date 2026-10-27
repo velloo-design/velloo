@@ -4,11 +4,17 @@
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
-  "description": "Headless renderer: design JSON → HTML + screenshot",
+  "description": "Headless renderer: design JSON \u2192 HTML + screenshot",
   "exports": {
     ".": "./src/index.ts",
     "./iframe-protocol": "./src/iframe-protocol.ts",
-    "./velloo-command": "./src/velloo-command.ts"
+    "./velloo-command": "./src/velloo-command.ts",
+    "./build-tree": "./src/build-tree.ts",
+    "./capture-store": "./src/capture-store.ts",
+    "./render-guard": "./src/render-guard.ts",
+    "./render-to-html": "./src/render-to-html.ts",
+    "./serialize-tree": "./src/serialize-tree.ts",
+    "./host-files": "./src/host-files.ts"
   },
   "dependencies": {
     "@velloo/provider": "workspace:*",

@@ -9,7 +9,7 @@ import { createApp } from "../app.ts";
 import { type DesignFolder, loadDesignFolder } from "../design-folder.ts";
 import { CanvasBundler } from "../live/canvas-bundler.ts";
 import { LiveBundler, liveExtensions } from "../live/component-bundler.ts";
-import type { MutationContext } from "../mutations/index.ts";
+import type { DaemonContext } from "../mutations/index.ts";
 import { TailwindJit } from "../styles/tailwind-jit.ts";
 import { designConfig, designTheme } from "../testing/design-folder.ts";
 
@@ -68,7 +68,7 @@ beforeEach(async () => {
   await writeFile(join(tmp, "theme/default.json"), JSON.stringify(sampleTheme));
   folder = await loadDesignFolder(tmp);
   events = [];
-  const ctx: MutationContext = {
+  const ctx: DaemonContext = {
     folder,
     providers: { default: provider },
     defaultProvider: provider,

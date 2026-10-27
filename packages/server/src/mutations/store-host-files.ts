@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { FrameworkAdapter } from "@velloo/provider";
-import { captureDir, isSafeCaptureId, readCaptureManifest } from "@velloo/renderer";
+import { captureDir, isSafeCaptureId, readCaptureManifest } from "@velloo/renderer/capture-store";
 import { err, ok, type Result } from "@velloo/result";
 import { HostAppSchema, type Screen, type Snippet } from "@velloo/schema";
 import { appSourceHostFiles, captureHostSource } from "../host-file-sources.ts";

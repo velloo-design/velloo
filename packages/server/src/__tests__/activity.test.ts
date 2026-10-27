@@ -19,7 +19,7 @@ import { type DesignFolder, loadDesignFolder } from "../design-folder.ts";
 import { CanvasBundler } from "../live/canvas-bundler.ts";
 import { LiveBundler, liveExtensions } from "../live/component-bundler.ts";
 import { updateProps } from "../mutations/api/tree.ts";
-import type { MutationContext } from "../mutations/index.ts";
+import type { DaemonContext } from "../mutations/index.ts";
 import { TailwindJit } from "../styles/tailwind-jit.ts";
 import { designConfig, designTheme } from "../testing/design-folder.ts";
 
@@ -40,7 +40,7 @@ const sampleTheme = designTheme();
 
 let tmp: string;
 let folder: DesignFolder;
-let ctx: MutationContext;
+let ctx: DaemonContext;
 let events: (WatchEvent | ActivityEvent)[];
 
 const activityEvents = () => events.filter((e): e is ActivityEvent => e.type === "activity");

@@ -1,9 +1,8 @@
-import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { Board, CanvasNote, Screen, Snippet, Theme } from "@velloo/schema";
 import { Hono } from "hono";
 import type { DesignFolder } from "../design-folder.ts";
-import { writeJsonAtomic } from "../fs.ts";
+import { storeOf } from "../folder-store.ts";
 import { fingerprint, type HistoryEntry } from "../history.ts";
 import {
   withBoardLock,
@@ -194,29 +193,29 @@ async function applyRevert(
 }
 
 async function writeScreen(folder: DesignFolder, screenId: string, screen: Screen): Promise<void> {
-  await writeJsonAtomic(join(folder.root, "screens", `${screenId}.json`), screen);
+  await storeOf(folder).writeJson(join(folder.root, "screens", `${screenId}.json`), screen);
   folder.screens.set(screenId, screen);
 }
 
 async function deleteScreen(folder: DesignFolder, screenId: string): Promise<void> {
-  await rm(join(folder.root, "screens", `${screenId}.json`), { force: true });
+  await storeOf(folder).remove(join(folder.root, "screens", `${screenId}.json`));
   folder.screens.delete(screenId);
 }
 
 async function writeBoard(folder: DesignFolder, boardId: string, board: Board): Promise<void> {
-  await writeJsonAtomic(join(folder.root, "boards", `${boardId}.json`), board);
+  await storeOf(folder).writeJson(join(folder.root, "boards", `${boardId}.json`), board);
   folder.boards.set(boardId, board);
 }
 
 async function deleteBoard(folder: DesignFolder, boardId: string): Promise<void> {
-  await rm(join(folder.root, "boards", `${boardId}.json`), { force: true });
+  await storeOf(folder).remove(join(folder.root, "boards", `${boardId}.json`));
   folder.boards.delete(boardId);
 }
 
 async function writeNotes(folder: DesignFolder, boardId: string, notes: CanvasNote[]) {
   const path = join(folder.root, "boards", `${boardId}.notes.json`);
-  if (notes.length === 0) await rm(path, { force: true });
-  else await writeJsonAtomic(path, notes);
+  if (notes.length === 0) await storeOf(folder).remove(path);
+  else await storeOf(folder).writeJson(path, notes);
   folder.notes.set(boardId, notes);
 }
 
@@ -237,12 +236,12 @@ async function writeTheme(folder: DesignFolder, name: string, theme: Theme | nul
   // and every render falls back to it, so there is no state where deleting it
   // is the correct revert.
   if (theme === null && name !== "default") {
-    await rm(path, { force: true });
+    await storeOf(folder).remove(path);
     folder.themes.delete(name);
     return;
   }
   if (theme === null) return;
-  await writeJsonAtomic(path, theme);
+  await storeOf(folder).writeJson(path, theme);
   folder.themes.set(name, theme);
   if (name === "default") folder.theme = theme;
 }
@@ -252,11 +251,11 @@ async function writeSnippet(
   snippetId: string,
   snippet: Snippet,
 ): Promise<void> {
-  await writeJsonAtomic(join(folder.root, "snippets", `${snippetId}.json`), snippet);
+  await storeOf(folder).writeJson(join(folder.root, "snippets", `${snippetId}.json`), snippet);
   folder.snippets.set(snippetId, snippet);
 }
 
 async function deleteSnippet(folder: DesignFolder, snippetId: string): Promise<void> {
-  await rm(join(folder.root, "snippets", `${snippetId}.json`), { force: true });
+  await storeOf(folder).remove(join(folder.root, "snippets", `${snippetId}.json`));
   folder.snippets.delete(snippetId);
 }

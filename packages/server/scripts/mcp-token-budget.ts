@@ -22,7 +22,7 @@ import type { LocalCommentsService } from "../src/local-comments.ts";
 import type { SessionDesigns } from "../src/mcp/designs.ts";
 import { buildMcpServer } from "../src/mcp/server.ts";
 import type { McpSurfaceSelection } from "../src/mcp/surface.ts";
-import type { MutationContext } from "../src/mutations/index.ts";
+import type { DaemonContext } from "../src/mutations/index.ts";
 
 const tokens = (s: string): number => Math.ceil(s.length / 4);
 const asJson = process.argv.includes("--json");
@@ -100,7 +100,7 @@ async function scaffoldFolder(): Promise<string> {
 }
 
 async function measure(
-  ctx: MutationContext,
+  ctx: DaemonContext,
   selection: McpSurfaceSelection,
   designs: SessionDesigns | null = null,
 ) {
@@ -175,7 +175,7 @@ async function main(): Promise<void> {
     let increments = { guided: 0, full: 0 };
     for (const [name, create] of Object.entries(FOLDERS)) {
       const provider = create();
-      const ctx: MutationContext = {
+      const ctx: DaemonContext = {
         folder,
         providers: { [provider.id]: provider },
         defaultProvider: provider,

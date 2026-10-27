@@ -11,7 +11,7 @@ import { hostHasApp } from "../host-app.ts";
 import type { CanvasBundler } from "../live/canvas-bundler.ts";
 import type { LiveBundler } from "../live/component-bundler.ts";
 import type { LocalCommentsService } from "../local-comments.ts";
-import type { MutationContext } from "../mutations/index.ts";
+import type { DaemonContext } from "../mutations/context.ts";
 import { buildingBlocks } from "../repo/catalog.ts";
 import { requestIsLocal } from "../security.ts";
 import { sketchbookChatFor } from "../sketchbook/chat.ts";
@@ -347,7 +347,7 @@ export interface SessionServerOptions {
  * HTTP and stdio transports build through this, and so does the MCP budget
  * script — so what the budget measures is the surface a session is handed.
  */
-export function buildMcpServer(ctx: MutationContext, opts: SessionServerOptions): McpServer {
+export function buildMcpServer(ctx: DaemonContext, opts: SessionServerOptions): McpServer {
   const { jit, bundler, canvasBundler, comments, assetOrigin, cloud } = opts;
   const surface = opts.surface ?? DEFAULT_MCP_SURFACE;
   const designs = opts.designs ?? null;
@@ -509,7 +509,7 @@ function refuseSession(sessionId: string | undefined): Response {
 }
 
 export async function createMcpServer(
-  ctx: MutationContext,
+  ctx: DaemonContext,
   opts: McpServerOptions,
 ): Promise<McpServerHandle> {
   /** Per-session state. One McpServer + one transport per session, per the SDK's Protocol contract. */
@@ -651,7 +651,7 @@ export interface StdioMcpServerHandle {
  * stream corrupts; all diagnostics go to stderr.
  */
 export async function createStdioMcpServer(
-  ctx: MutationContext,
+  ctx: DaemonContext,
   opts: StdioMcpServerOptions,
 ): Promise<StdioMcpServerHandle> {
   const server = buildMcpServer(ctx, {
@@ -685,7 +685,7 @@ export async function createStdioMcpServer(
  * or null where that isn't known in time. Reading the catalog walks the app's
  * source, so a session never waits long on it: unknown reads as "it may have".
  */
-async function appHasComponents(ctx: MutationContext): Promise<boolean | null> {
+async function appHasComponents(ctx: DaemonContext): Promise<boolean | null> {
   if (!ctx.repo) return null;
   const waited = new Promise<null>((resolve) => {
     setTimeout(() => resolve(null), 1500).unref?.();
@@ -705,7 +705,7 @@ async function appHasComponents(ctx: MutationContext): Promise<boolean | null> {
  * nothing was read — a framework whose theme is a JavaScript object (an
  * adapter or a recipe with a theme module). Null for an app themed in CSS.
  */
-function javaScriptAppTheme(ctx: MutationContext): JavaScriptTheme | null {
+function javaScriptAppTheme(ctx: DaemonContext): JavaScriptTheme | null {
   const source = ctx.folder.config.themeSource;
   const recorded = javaScriptTheme(source);
   if (recorded) return recorded;
@@ -722,7 +722,7 @@ function javaScriptAppTheme(ctx: MutationContext): JavaScriptTheme | null {
  * or that a recipe renders. One with only pages and a router gets nothing — the
  * paragraph would send the agent to check a preview entry no screen will use.
  */
-function buildsWithAppComponents(ctx: MutationContext, appComponents: boolean | null): boolean {
+function buildsWithAppComponents(ctx: DaemonContext, appComponents: boolean | null): boolean {
   const repo = ctx.repo;
   if (!repo) return false;
   if (!existsSync(join(repo.host(undefined).hostRoot, "package.json"))) return false;

@@ -1,4 +1,7 @@
-import { type CodegenTarget, type EmitCodeOptions, frameworkTarget } from "@velloo/codegen";
+// Subpaths, not the codegen index: this sits under the mutations, which hosts
+// other than the daemon load without codegen (see core.ts).
+import type { CodegenTarget, EmitCodeOptions } from "@velloo/codegen";
+import { frameworkTarget } from "@velloo/codegen/target";
 import {
   type ComponentProvider,
   type CssFramework,

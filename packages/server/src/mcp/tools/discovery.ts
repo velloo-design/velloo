@@ -49,7 +49,7 @@ import {
   screenNotFound,
   snippetNotFound,
 } from "../../mutations/errors.ts";
-import type { MutationContext } from "../../mutations/index.ts";
+import type { DaemonContext } from "../../mutations/index.ts";
 import { libraryIdForScreen, providerForScreen } from "../../mutations/lookup.ts";
 import { unusedSnippetIds } from "../../mutations/snippet-refs.ts";
 import { pathAt, resolveLocator } from "../../path.ts";
@@ -162,7 +162,7 @@ function toOutline(screen: Screen): { id: string; name: string; tree: OutlineNod
 }
 
 /** Read the design folder's on-disk manifest, falling back to the active provider's. */
-async function loadManifestForCtx(ctx: MutationContext): Promise<Manifest> {
+async function loadManifestForCtx(ctx: DaemonContext): Promise<Manifest> {
   const onDisk = join(ctx.folder.root, ".design", "manifest.json");
   try {
     const raw = await readFile(onDisk, "utf8");
@@ -327,7 +327,7 @@ function repoIndexNote(catalog: RepoCatalog, recipeNotes: string[]): Record<stri
  * (`FrameworkAdapter.mcpNotes`), and the Tailwind v3 caveat for a host app the
  * canvas's v4 compiler is ahead of.
  */
-function frameworkNotes(ctx: MutationContext): string[] {
+function frameworkNotes(ctx: DaemonContext): string[] {
   const provider = ctx.defaultProvider as FrameworkAdapter;
   const channel = styleChannelOf(provider, ctx.folder.config.styling?.framework);
   const v3 =
@@ -471,7 +471,7 @@ export function listBoardsPayload(
   }));
 }
 
-export function registerDiscoveryTools(mcp: McpServer, ctx: MutationContext): void {
+export function registerDiscoveryTools(mcp: McpServer, ctx: DaemonContext): void {
   mcp.registerTool(
     "list_screens",
     {

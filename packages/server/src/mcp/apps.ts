@@ -14,7 +14,7 @@ import type { CanvasBundler } from "../live/canvas-bundler.ts";
 import type { LiveBundler } from "../live/component-bundler.ts";
 import { CommentStoreError, type LocalCommentsService } from "../local-comments.ts";
 import { boardArchived } from "../mutations/errors.ts";
-import type { MutationContext } from "../mutations/index.ts";
+import type { DaemonContext } from "../mutations/index.ts";
 import { pathAt } from "../path.ts";
 import type { TailwindJit } from "../styles/tailwind-jit.ts";
 import { captureWithin, MIN_SCALE } from "./apps-capture.ts";
@@ -61,7 +61,7 @@ interface Placement {
  * skipped past when named: the person filed them away.
  */
 function placementOf(
-  ctx: MutationContext,
+  ctx: DaemonContext,
   screenId: string,
   named: { boardId?: string | undefined; frameId?: string | undefined },
 ): Placement | McpResult {
@@ -146,7 +146,7 @@ export function threadsOnFrame(
 
 export function registerScreenViewApp(
   mcp: McpServer,
-  ctx: MutationContext,
+  ctx: DaemonContext,
   comments: LocalCommentsService,
   jit: TailwindJit,
   bundler: LiveBundler,

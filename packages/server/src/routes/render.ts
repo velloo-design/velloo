@@ -1,10 +1,5 @@
 import { randomBytes } from "node:crypto";
-import {
-  RenderGuardLimitError,
-  renderScreen,
-  resolveSnippetBodyForEdit,
-  snippetParamPlaceholder,
-} from "@velloo/renderer";
+import { resolveSnippetBodyForEdit, snippetParamPlaceholder } from "@velloo/renderer";
 import {
   componentTypesIn,
   isComponentNode,
@@ -23,20 +18,14 @@ import type { CanvasBundler } from "../live/canvas-bundler.ts";
 import type { LiveBundler } from "../live/component-bundler.ts";
 import { liveExtensions } from "../live/component-bundler.ts";
 import { makeCanvasBundle } from "../mcp/tools/screenshot-helpers.ts";
-import type { MutationContext } from "../mutations/index.ts";
-import {
-  hostStylesheetsForScreen,
-  registryForScreen,
-  renderPassForScreen,
-} from "../mutations/lookup.ts";
+import type { DaemonContext } from "../mutations/index.ts";
+import { frameErrorDocument, renderFrame } from "../render-frame.ts";
 import { canvasOriginsOf } from "../render-origin.ts";
-import { appStylesheetFor } from "../repo/app-stylesheet.ts";
 import { proposalTheme } from "../sketchbook/sketchbook.ts";
 import { classNamesIn, specimenScreen } from "../specimen.ts";
 import { StylesheetStore } from "../styles/stylesheet-store.ts";
 import type { TailwindJit } from "../styles/tailwind-jit.ts";
 import { surfaceComponent } from "../surface-component.ts";
-import { renderErrorDocument } from "./render-error.ts";
 
 /**
  * Rendered documents inline design-authored SVG behind a sanitizer, and the
@@ -82,7 +71,7 @@ function renderCsp(nonce: string, canvasOrigins: readonly string[]): string {
  * iframe at the frame's current size.
  */
 export function createRenderRouter(
-  ctxFor: () => MutationContext,
+  ctxFor: () => DaemonContext,
   jit: TailwindJit,
   bundler: LiveBundler,
   canvasBundler: CanvasBundler,
@@ -109,7 +98,7 @@ export function createRenderRouter(
    * no `render:"live"` extensions. Cache-busted by the bundler version so a
    * host edit re-fetches. Folder-scoped, so it's the same for every screen.
    */
-  const liveBundleUrl = (ctx: MutationContext): string | undefined =>
+  const liveBundleUrl = (ctx: DaemonContext): string | undefined =>
     Object.keys(liveExtensions(ctx.folder.config.extensions)).length > 0
       ? `/api/live/bundle.js?v=${bundler.version}`
       : undefined;
@@ -119,7 +108,7 @@ export function createRenderRouter(
    * compare and export make (see `screenMount`), so what the canvas shows is
    * what every capture shows.
    */
-  const canvasBundleFor = (ctx: MutationContext) => makeCanvasBundle(ctx, canvasBundler);
+  const canvasBundleFor = (ctx: DaemonContext) => makeCanvasBundle(ctx, canvasBundler);
 
   const parseViewport = (c: Context, dw: number, dh: number): Viewport => ({
     w: Number(c.req.query("w")) || dw,
@@ -138,7 +127,7 @@ export function createRenderRouter(
   const renderPreview = async (
     c: Context,
     opts: {
-      ctx: MutationContext;
+      ctx: DaemonContext;
       screen: Screen;
       viewport: Viewport;
       libraryOf?: Pick<Screen, "library"> | Pick<Snippet, "library">;
@@ -171,55 +160,29 @@ export function createRenderRouter(
       // browser mount.
       const mount = opts.withBundles || (opts.repoMount && usesRepo(screen.tree, f.snippets));
       const canvasBundle = mount ? await canvasBundleFor(ctx)(screen, theme, dark) : undefined;
-      const { html } = await renderScreen(screen, theme, {
+      const html = await renderFrame(ctx, {
+        screen,
+        theme,
+        dark,
         viewport,
         snapshotCss,
         // A folder with no Tailwind has nothing to link.
         ...(snapshotCss
           ? { snapshotCssHref: `/api/render/stylesheet/${stylesheets.put(snapshotCss)}` }
           : {}),
-        registry: registryForScreen(ctx, owner),
-        renderPass: renderPassForScreen(ctx, owner, theme, dark),
-        snippets: f.snippets,
-        customCss: f.customCss,
-        appCss: await appStylesheetFor(ctx.repo, screen.tree),
-        dark,
+        nonce,
+        canvasOrigins,
+        owner,
         ...(opts.withBundles ? { liveBundleUrl: liveBundleUrl(ctx) } : {}),
         ...(canvasBundle ? { canvasBundle } : {}),
         ...(opts.selectionRing ? { selectionRing: true } : {}),
-        scriptNonce: nonce,
-        canvasOrigins,
-        hostStylesheets: hostStylesheetsForScreen(ctx, owner),
       });
       return c.body(html, 200, headers);
     } catch (err) {
-      // The frame is an iframe, so its only way of saying anything is a
-      // document. Statuses stay as they were — the canvas reads them — but the
-      // body is now something a person can act on rather than a blank rect.
-      const page =
-        err instanceof RenderGuardLimitError
-          ? {
-              title: "Too many broken components",
-              lede: "Each of these could have been replaced with a placeholder on its own, but a screen with this many is not worth drawing around. Every other screen is unaffected.",
-              detail: err.failures
-                .map((failure) => `${failure.componentId}: ${failure.reason}`)
-                .join("\n"),
-              hint: "Most of these are parts placed without their parent. Fix a few and the rest of the screen draws again.",
-            }
-          : {
-              title: "This screen didn't render",
-              lede: "Something failed that the canvas could not pin on a single node, so it could not stand in for it and draw the rest. Every other screen is unaffected.",
-              detail: err instanceof Error ? err.message : String(err),
-              hint: "The message above is the renderer's own. It usually names the snippet or the node it choked on.",
-            };
+      // Statuses stay as they were — the canvas reads them — but the body is
+      // something a person can act on rather than a blank rect.
       return c.body(
-        renderErrorDocument({
-          ...page,
-          screenName: screen.name,
-          dark,
-          scriptNonce: nonce,
-          canvasOrigins,
-        }),
+        frameErrorDocument(err, screen.name, dark, { nonce, canvasOrigins }),
         500,
         headers,
       );

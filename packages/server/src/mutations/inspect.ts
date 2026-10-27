@@ -1,4 +1,6 @@
-import { type GuardedRender, renderBodyGuarded, resolveSnippetBody } from "@velloo/renderer";
+import { resolveSnippetBody } from "@velloo/renderer/build-tree";
+import type { GuardedRender } from "@velloo/renderer/render-guard";
+import { renderBodyGuarded } from "@velloo/renderer/render-to-html";
 import { $, DoAsync, err, type Result } from "@velloo/result";
 import {
   type ComponentNode,

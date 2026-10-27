@@ -4,7 +4,7 @@ import { z } from "zod";
 import { pinnedThemeForScreen, resolveNamedTheme } from "../../design-folder.ts";
 import type { CanvasBundler } from "../../live/canvas-bundler.ts";
 import type { LiveBundler } from "../../live/component-bundler.ts";
-import { findNodes, inspect, type MutationContext } from "../../mutations/index.ts";
+import { type DaemonContext, findNodes, inspect } from "../../mutations/index.ts";
 import { resolve as resolveLocator } from "../../mutations/lookup.ts";
 import type { TailwindJit } from "../../styles/tailwind-jit.ts";
 import { childrenMeasuredAt, measuredAt } from "./computed.ts";
@@ -22,7 +22,7 @@ import {
 
 export function registerInspectTool(
   mcp: McpServer,
-  ctx: MutationContext,
+  ctx: DaemonContext,
   jit: TailwindJit,
   bundler: LiveBundler,
   canvasBundler: CanvasBundler,

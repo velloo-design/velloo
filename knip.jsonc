@@ -67,12 +67,7 @@
     },
     "packages/renderer": {
       // The share viewer builds its own screen documents from these.
-      "entry": [
-        "src/build-tree.ts",
-        "src/theme-to-css.ts",
-        "src/live-runtime.ts",
-        "src/iframe-runtime.ts"
-      ]
+      "entry": ["src/theme-to-css.ts", "src/live-runtime.ts", "src/iframe-runtime.ts"]
     },
     "packages/helpers": {
       "entry": ["scripts/*.ts"],

@@ -10,7 +10,7 @@ import { createProvider as createShadcnProvider } from "@velloo/shadcn-snapshot"
 import type { DesignFolder } from "../design-folder.ts";
 import type { CanvasBundler } from "../live/canvas-bundler.ts";
 import { registerDiscoveryTools } from "../mcp/tools/discovery.ts";
-import type { MutationContext } from "../mutations/index.ts";
+import type { DaemonContext } from "../mutations/index.ts";
 
 /**
  * `component_status` is the tool an agent is told to consult before claiming
@@ -40,7 +40,7 @@ async function fixture(
     ...(canvasBundler ? { canvasBundler } : {}),
     broadcast: () => undefined,
     ...extra,
-  } as unknown as MutationContext;
+  } as unknown as DaemonContext;
   registerDiscoveryTools(mcp, ctx);
 
   const client = new Client({ name: "test", version: "0.0.0" });

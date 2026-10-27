@@ -9,7 +9,7 @@ import { loadDesignFolder } from "../../design-folder.ts";
 import { CanvasBundler } from "../../live/canvas-bundler.ts";
 import { LiveBundler, liveExtensions } from "../../live/component-bundler.ts";
 import { LocalCommentsService } from "../../local-comments.ts";
-import type { MutationContext } from "../../mutations/index.ts";
+import type { DaemonContext } from "../../mutations/index.ts";
 import { TailwindJit } from "../../styles/tailwind-jit.ts";
 import { scaffoldDesignFolder } from "../../testing/design-folder.ts";
 import { runStdioMcpProxy } from "../proxy.ts";
@@ -48,7 +48,7 @@ async function designAt(path: string, name: string, screen: string): Promise<str
 
 async function daemonFor(root: string): Promise<McpServerHandle> {
   const provider = createShadcnProvider();
-  const ctx: MutationContext = {
+  const ctx: DaemonContext = {
     folder: await loadDesignFolder(root),
     providers: { default: provider },
     defaultProvider: provider,

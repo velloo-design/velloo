@@ -75,6 +75,12 @@ export class TailwindJit {
      * drops out of the Tailwind set and `build()` short-circuits to empty.
      */
     folderCss?: CssFramework,
+    /**
+     * The design's own files, for a folder that isn't on disk (a host that
+     * holds the design in memory). When given, these are scanned for classes
+     * instead of `pagesDir` and `snippetsDir`.
+     */
+    private readonly designFiles?: () => Array<{ content: string; extension: string }>,
   ) {
     this.providers = Array.isArray(providers) ? providers : [providers];
     if (this.providers.length === 0) {
@@ -134,11 +140,19 @@ export class TailwindJit {
       sources: [
         ...dedupedDirs.map((base) => ({ base, pattern: "**/*.tsx", negated: false })),
         ...hostDirs.map((base) => ({ base, pattern: "**/*.tsx", negated: false })),
-        { base: this.pagesDir, pattern: "**/*.json", negated: false },
-        { base: this.snippetsDir, pattern: "**/*.json", negated: false },
+        ...(this.designFiles
+          ? []
+          : [
+              { base: this.pagesDir, pattern: "**/*.json", negated: false },
+              { base: this.snippetsDir, pattern: "**/*.json", negated: false },
+            ]),
       ],
     });
-    this.cachedCandidates = scanner.scan();
+    const scanned = scanner.scan();
+    const inMemory = this.designFiles?.();
+    this.cachedCandidates = inMemory
+      ? [...new Set([...scanned, ...scanner.scanFiles(inMemory)])]
+      : scanned;
     return this.cachedCandidates;
   }
 

@@ -7,7 +7,8 @@
   "description": "Velloo HTTP backend (canvas + MCP)",
   "exports": {
     ".": "./src/index.ts",
-    "./testing": "./src/testing/design-folder.ts"
+    "./testing": "./src/testing/design-folder.ts",
+    "./core": "./src/core.ts"
   },
   "dependencies": {
     "@cloudflare/blindrsa-ts": "0.4.6",

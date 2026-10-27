@@ -18,7 +18,7 @@ import {
 } from "../../design-folder.ts";
 import type { CanvasBundler } from "../../live/canvas-bundler.ts";
 import type { LiveBundler } from "../../live/component-bundler.ts";
-import type { MutationContext } from "../../mutations/index.ts";
+import type { DaemonContext } from "../../mutations/index.ts";
 import { resolve as resolveLocator } from "../../mutations/lookup.ts";
 import type { TailwindJit } from "../../styles/tailwind-jit.ts";
 import { diagnosticsForScreen, shadowedByVelloo, shadowedDiagnostics } from "../diagnostics.ts";
@@ -68,7 +68,7 @@ export function resolveScreenshotMode(
 
 export function registerScreenshotCaptureTool(
   mcp: McpServer,
-  ctx: MutationContext,
+  ctx: DaemonContext,
   jit: TailwindJit,
   bundler: LiveBundler,
   canvasBundler: CanvasBundler,

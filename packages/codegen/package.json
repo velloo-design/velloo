@@ -6,7 +6,11 @@
   "type": "module",
   "description": "Velloo codegen — design JSON → the screen framework's native idiom + theme artifacts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./dynamic-icon": "./src/emit-code/dynamic-icon.ts",
+    "./target": "./src/emit-code/target.ts",
+    "./velloo-primitives": "./src/velloo-primitives.ts",
+    "./globals-css": "./src/emit-theme/globals-css.ts"
   },
   "dependencies": {
     "@velloo/helpers": "workspace:*",

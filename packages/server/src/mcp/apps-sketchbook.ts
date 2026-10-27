@@ -32,7 +32,7 @@ import { howToSignIn } from "../free-account.ts";
 import type { CanvasBundler } from "../live/canvas-bundler.ts";
 import type { LiveBundler } from "../live/component-bundler.ts";
 import type { MutationError } from "../mutations/errors.ts";
-import type { MutationContext } from "../mutations/index.ts";
+import type { DaemonContext } from "../mutations/index.ts";
 import { buildSketchbook } from "../sketchbook/build.ts";
 import { type SketchbookChatSession, sketchbookChatId } from "../sketchbook/chat.ts";
 import { drawQuote, fetchSketchbookOffer, type SketchbookOffer } from "../sketchbook/offer.ts";
@@ -94,11 +94,11 @@ const isKept = (d: SketchbookDirection): boolean =>
   !d.dropped && d.picked && d.toMocks && d.toScreens && d.toDesign;
 
 /** Changes when a screen does, so the view asks for its picture again. */
-const drawnFrom = (ctx: MutationContext, screenId: string): string =>
+const drawnFrom = (ctx: DaemonContext, screenId: string): string =>
   Bun.hash(JSON.stringify(ctx.folder.screens.get(screenId) ?? null)).toString(36);
 
 /** What the view draws from: the sketchbook cut to what it shows, and what each draw would cost. */
-function viewOf(ctx: MutationContext, state: SketchbookState, offer: SketchbookOffer) {
+function viewOf(ctx: DaemonContext, state: SketchbookState, offer: SketchbookOffer) {
   const { sketchbook } = state;
   const kept = keepsLook(sketchbook);
   const label = (kind: string) => kindLabel(kind, offer.kinds);
@@ -255,7 +255,7 @@ async function started(draw: DrawStart): Promise<McpResult | null> {
 
 export function registerSketchbookViewApp(
   mcp: McpServer,
-  ctx: MutationContext,
+  ctx: DaemonContext,
   cloud: CloudAuth | undefined,
   jit: TailwindJit,
   bundler: LiveBundler,

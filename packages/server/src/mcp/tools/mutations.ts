@@ -33,7 +33,7 @@ import {
   addScreen,
   addSnippet,
   connectFrames,
-  type MutationContext,
+  type DaemonContext,
   type MutationError,
   moveNode,
   removeBoard,
@@ -106,7 +106,7 @@ async function toMcpWithWarnings<T>(
  * only unique within its board, so two boards holding the same ids is a real
  * ambiguity and is answered with both rather than guessed at.
  */
-function boardHoldingFrames(ctx: MutationContext, frameIds: string[]): string | MutationError {
+function boardHoldingFrames(ctx: DaemonContext, frameIds: string[]): string | MutationError {
   const holding = [...ctx.folder.boards.values()].filter((board) =>
     frameIds.every((id) => board.frames.some((frame) => frame.id === id)),
   );
@@ -126,7 +126,7 @@ function boardHoldingFrames(ctx: MutationContext, frameIds: string[]): string | 
  * arrows between; where exactly one frame shows that screen, that frame is the
  * one meant. Anything else is left as sent, for the mutation to answer.
  */
-function frameNamed(ctx: MutationContext, id: string, boardId: string | undefined): string {
+function frameNamed(ctx: DaemonContext, id: string, boardId: string | undefined): string {
   const boards = [...ctx.folder.boards.values()].filter(
     (board) => boardId === undefined || board.id === boardId,
   );
@@ -137,7 +137,7 @@ function frameNamed(ctx: MutationContext, id: string, boardId: string | undefine
 
 export function registerMutationTools(
   mcp: McpServer,
-  ctx: MutationContext,
+  ctx: DaemonContext,
   jit?: TailwindJit,
   frames: FrameFitter | undefined = ctx.frames,
 ): void {

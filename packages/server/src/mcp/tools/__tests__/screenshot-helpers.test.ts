@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import type { Board, Node } from "@velloo/schema";
-import type { MutationContext } from "../../../mutations/context.ts";
+import type { DaemonContext } from "../../../mutations/context.ts";
 import { collapsedImages, framesShorterThan, unmountedDiagnostics } from "../screenshot-helpers.ts";
 
-function ctxWithBoards(boards: Board[]): MutationContext {
+function ctxWithBoards(boards: Board[]): DaemonContext {
   return {
     folder: { boards: new Map(boards.map((b) => [b.id, b])) },
-  } as unknown as MutationContext;
+  } as unknown as DaemonContext;
 }
 
 const board: Board = {

@@ -1,4 +1,3 @@
-import { readdir, readFile } from "node:fs/promises";
 import { basename, extname, join, resolve } from "node:path";
 import { shellArg, vellooCommand } from "@velloo/renderer/velloo-command";
 import {
@@ -23,12 +22,20 @@ import {
   type Theme,
   ThemeSchema,
 } from "@velloo/schema";
+import {
+  type FolderReader,
+  type FolderStore,
+  fsFolderReader,
+  memoryFolderReader,
+} from "./folder-store.ts";
 import { HistoryManager } from "./history.ts";
 import { readRepoFeedback } from "./repo-config.ts";
 import { readFeedbackContactOk } from "./user-prefs.ts";
 
 export interface DesignFolder {
   root: string;
+  /** Where writes land; files under `root` when absent (see folder-store.ts). */
+  store?: FolderStore;
   config: Config;
   theme: Theme;
   /** Per-folder undo/redo stacks — see history.ts. */
@@ -85,18 +92,20 @@ function snippetIdFromFilename(filename: string): string {
   return basename(filename, extname(filename));
 }
 
-async function readJson<T>(path: string): Promise<T> {
-  const raw = await readFile(path, "utf8");
+async function readJson<T>(path: string, reader: FolderReader = fsFolderReader): Promise<T> {
+  const raw = await reader.read(path);
+  if (raw === null) {
+    throw Object.assign(new Error(`ENOENT: no such file, open '${path}'`), { code: "ENOENT" });
+  }
   return JSON.parse(raw) as T;
 }
 
-async function readJsonOrNull<T>(path: string): Promise<T | null> {
-  try {
-    return await readJson<T>(path);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw err;
-  }
+async function readJsonOrNull<T>(
+  path: string,
+  reader: FolderReader = fsFolderReader,
+): Promise<T | null> {
+  const raw = await reader.read(path);
+  return raw === null ? null : (JSON.parse(raw) as T);
 }
 
 async function loadDir<T>(
@@ -104,15 +113,11 @@ async function loadDir<T>(
   parse: (raw: unknown) => T,
   idFromFile: (file: string) => string,
   predicate?: (file: string) => boolean,
+  reader: FolderReader = fsFolderReader,
 ): Promise<Map<string, T>> {
   const out = new Map<string, T>();
-  let entries: string[];
-  try {
-    entries = await readdir(dir);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return out;
-    throw err;
-  }
+  const entries = await reader.list(dir);
+  if (entries === null) return out;
   // Sort so the canvas sidebar displays boards/screens/snippets in a
   // deterministic order across machines and `readdir` implementations.
   // Alphabetical by filename matches what users see in the filesystem.
@@ -120,7 +125,7 @@ async function loadDir<T>(
   for (const file of entries) {
     if (extname(file) !== ".json") continue;
     if (predicate && !predicate(file)) continue;
-    const raw = await readJson(join(dir, file));
+    const raw = await readJson(join(dir, file), reader);
     out.set(idFromFile(file), parse(raw));
   }
   return out;
@@ -133,19 +138,16 @@ async function loadDir<T>(
  */
 export async function readLooks(
   root: string,
+  reader: FolderReader = fsFolderReader,
 ): Promise<{ looks: Map<string, Look>; problems: string[] }> {
   const looks = new Map<string, Look>();
   const problems: string[] = [];
-  let entries: string[];
-  try {
-    entries = await readdir(join(root, "looks"));
-  } catch {
-    return { looks, problems };
-  }
+  const entries = await reader.list(join(root, "looks"));
+  if (entries === null) return { looks, problems };
   for (const file of entries.sort((a, b) => a.localeCompare(b))) {
     if (extname(file) !== ".json") continue;
     try {
-      const parsed = LookSchema.safeParse(await readJson(join(root, "looks", file)));
+      const parsed = LookSchema.safeParse(await readJson(join(root, "looks", file), reader));
       if (parsed.success) looks.set(basename(file, ".json"), parsed.data);
       else problems.push(`looks/${file}`);
     } catch {
@@ -158,11 +160,13 @@ export async function readLooks(
 async function loadAnnotations(
   root: string,
   screenIds: Iterable<string>,
+  reader: FolderReader = fsFolderReader,
 ): Promise<Map<string, Annotation[]>> {
   const annotations = new Map<string, Annotation[]>();
   for (const screenId of screenIds) {
     const raw = await readJsonOrNull<unknown>(
       join(root, "screens", `${screenId}.annotations.json`),
+      reader,
     );
     annotations.set(
       screenId,
@@ -179,10 +183,14 @@ async function loadAnnotations(
 async function loadBoardNotes(
   root: string,
   boardIds: Iterable<string>,
+  reader: FolderReader = fsFolderReader,
 ): Promise<Map<string, CanvasNote[]>> {
   const notes = new Map<string, CanvasNote[]>();
   for (const boardId of boardIds) {
-    const raw = await readJsonOrNull<unknown>(join(root, "boards", `${boardId}.notes.json`));
+    const raw = await readJsonOrNull<unknown>(
+      join(root, "boards", `${boardId}.notes.json`),
+      reader,
+    );
     notes.set(
       boardId,
       raw === null ? [] : (raw as unknown[]).map((r) => CanvasNoteSchema.parse(r)),
@@ -198,8 +206,12 @@ function isPlainJson(file: string): boolean {
 }
 
 /** Read, version-gate and validate `.design/config.json`, overlaying the machine's preferences. */
-async function readConfig(root: string, options: { preferences?: boolean } = {}): Promise<Config> {
-  const configRaw = await readJson(join(root, ".design", "config.json"));
+async function readConfig(
+  root: string,
+  options: { preferences?: boolean } = {},
+  reader: FolderReader = fsFolderReader,
+): Promise<Config> {
+  const configRaw = await readJson(join(root, ".design", "config.json"), reader);
   // Format-version gate, BEFORE schema validation so the user gets a
   // versioning message rather than a wall of zod issues.
   const version = schemaVersionOf(configRaw);
@@ -231,11 +243,16 @@ async function readConfig(root: string, options: { preferences?: boolean } = {})
 
 export async function loadDesignFolder(
   folder: string,
-  options: { preferences?: boolean } = {},
+  options: {
+    preferences?: boolean;
+    /** Where the folder's files are read from: the filesystem unless a host says otherwise. */
+    reader?: FolderReader;
+  } = {},
 ): Promise<DesignFolder> {
   const root = resolve(folder);
-  const config = await readConfig(root, options);
-  const themeRaw = await readJson(join(root, "theme", "default.json"));
+  const reader = options.reader ?? fsFolderReader;
+  const config = await readConfig(root, options, reader);
+  const themeRaw = await readJson(join(root, "theme", "default.json"), reader);
   const theme = ThemeSchema.parse(themeRaw);
 
   const screens = await loadDir(
@@ -243,28 +260,34 @@ export async function loadDesignFolder(
     (raw) => ScreenSchema.parse(raw),
     screenIdFromFilename,
     isPlainJson,
+    reader,
   );
   const snippets = await loadDir(
     join(root, "snippets"),
     (raw) => SnippetSchema.parse(raw),
     snippetIdFromFilename,
+    undefined,
+    reader,
   );
   const boards = await loadDir(
     join(root, "boards"),
     (raw) => BoardSchema.parse(raw),
     boardIdFromFilename,
     isPlainJson,
+    reader,
   );
-  const annotations = await loadAnnotations(root, screens.keys());
-  const notes = await loadBoardNotes(root, boards.keys());
-  const customCss = await readCustomCss(root);
+  const annotations = await loadAnnotations(root, screens.keys(), reader);
+  const notes = await loadBoardNotes(root, boards.keys(), reader);
+  const customCss = await readCustomCss(root, reader);
   const themes = await loadDir(
     join(root, "theme"),
     (raw) => ThemeSchema.parse(raw),
     snippetIdFromFilename,
+    undefined,
+    reader,
   );
   themes.set("default", theme);
-  const { looks } = await readLooks(root);
+  const { looks } = await readLooks(root, reader);
 
   return {
     root,
@@ -532,13 +555,8 @@ export function pinnedSchemeForScreen(
   };
 }
 
-async function readCustomCss(root: string): Promise<string> {
-  try {
-    return await readFile(join(root, "theme", "custom.css"), "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return "";
-    throw err;
-  }
+async function readCustomCss(root: string, reader: FolderReader = fsFolderReader): Promise<string> {
+  return (await reader.read(join(root, "theme", "custom.css"))) ?? "";
 }
 
 /** Reload one snippet from disk and update the cache in place. */
@@ -580,4 +598,17 @@ export async function reloadNotes(folder: DesignFolder, boardId: string): Promis
   const parsed = raw === null ? [] : (raw as unknown[]).map((r) => CanvasNoteSchema.parse(r));
   folder.notes.set(boardId, parsed);
   return parsed;
+}
+
+/**
+ * Load a design folder held in memory — a host without a working tree, such as
+ * Velloo cloud. `files` maps folder-relative paths to file text; `root` is a
+ * name for the folder (nothing is read from or written to it). Machine
+ * preferences don't apply: there is no machine.
+ */
+export function loadDesignFolderFromFiles(
+  root: string,
+  files: ReadonlyMap<string, string>,
+): Promise<DesignFolder> {
+  return loadDesignFolder(root, { preferences: false, reader: memoryFolderReader(root, files) });
 }

@@ -18,7 +18,7 @@ import type { CanvasBundler } from "../live/canvas-bundler.ts";
 import type { LiveBundler } from "../live/component-bundler.ts";
 import { liveExtensions } from "../live/component-bundler.ts";
 import { makeCanvasBundle, mountDiagnostics } from "../mcp/tools/screenshot-helpers.ts";
-import type { MutationContext } from "../mutations/index.ts";
+import type { DaemonContext } from "../mutations/index.ts";
 import { appStylesheetFor } from "../repo/app-stylesheet.ts";
 import type { TailwindJit } from "../styles/tailwind-jit.ts";
 
@@ -32,7 +32,7 @@ import type { TailwindJit } from "../styles/tailwind-jit.ts";
  * localOnlyMiddleware).
  */
 export function createExportRouter(
-  ctxFor: () => MutationContext,
+  ctxFor: () => DaemonContext,
   jit: TailwindJit,
   bundler: LiveBundler,
   canvasBundler: CanvasBundler,

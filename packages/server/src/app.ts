@@ -7,7 +7,7 @@ import type { DesignFolder } from "./design-folder.ts";
 import type { CanvasBundler } from "./live/canvas-bundler.ts";
 import type { LiveBundler } from "./live/component-bundler.ts";
 import { LocalCommentsService } from "./local-comments.ts";
-import type { MutationContext } from "./mutations/index.ts";
+import type { DaemonContext } from "./mutations/index.ts";
 import type { PublishRequests } from "./publish-request.ts";
 import type { PublishRunner } from "./publish-run.ts";
 import { createAgentRouter } from "./routes/agent.ts";
@@ -50,7 +50,7 @@ import type { CanvasUpdates } from "./updates.ts";
  * server bind time (in index.ts) since they need the Bun runtime.
  */
 export function createApp(
-  ctxFor: () => MutationContext,
+  ctxFor: () => DaemonContext,
   jit: TailwindJit,
   bundler: LiveBundler,
   canvasBundler: CanvasBundler,

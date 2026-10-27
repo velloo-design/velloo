@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { HOST_FILES_PREFIX } from "@velloo/renderer";
+import { HOST_FILES_PREFIX } from "@velloo/renderer/host-files";
 
 /** Where a design keeps the app's own files — stylesheets and what they and its trees load. */
 export const HOST_FILES_DIR = join("assets", "host");

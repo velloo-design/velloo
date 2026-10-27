@@ -24,7 +24,7 @@ import {
 import type { CanvasBundleResult } from "../../live/canvas-bundle.ts";
 import type { CanvasBundleFor, CanvasBundler } from "../../live/canvas-bundler.ts";
 import { type LiveBundler, liveExtensions } from "../../live/component-bundler.ts";
-import type { MutationContext } from "../../mutations/index.ts";
+import type { DaemonContext } from "../../mutations/context.ts";
 import {
   hostStylesheetsForScreen,
   libraryIdForScreen,
@@ -90,7 +90,7 @@ export function defaultViewport(folder: {
  * `render:"live"` extensions. Re-evaluated per render so a fresh bundle version
  * is picked up after a host edit.
  */
-export function makeLiveUrl(ctx: MutationContext, bundler: LiveBundler): () => string | undefined {
+export function makeLiveUrl(ctx: DaemonContext, bundler: LiveBundler): () => string | undefined {
   return () =>
     Object.keys(liveExtensions(ctx.folder.config.extensions)).length > 0
       ? `/api/live/bundle.js?v=${bundler.version}`
@@ -122,7 +122,7 @@ export type ScreenMount =
     };
 
 export async function screenMount(
-  ctx: MutationContext,
+  ctx: DaemonContext,
   canvasBundler: CanvasBundler,
   screen: Screen,
 ): Promise<ScreenMount> {
@@ -173,7 +173,7 @@ function blockingErrors(bundle: CanvasBundleResult | undefined): string[] {
  * Button's height — while `component_status` insists they are `exact`.
  */
 export async function mountDiagnostics(
-  ctx: MutationContext,
+  ctx: DaemonContext,
   canvasBundler: CanvasBundler,
   screen: Screen,
 ): Promise<DesignDiagnostic[]> {
@@ -234,7 +234,7 @@ export function unmountedDiagnostics(canvas: CanvasMountState | undefined): Desi
  * mount too. Awaits the cached build so a build miss never embeds a dead URL.
  */
 export function makeCanvasBundle(
-  ctx: MutationContext,
+  ctx: DaemonContext,
   canvasBundler: CanvasBundler,
 ): CanvasBundleFor {
   return async (screen, theme, dark) => {
@@ -288,7 +288,7 @@ export interface CaptureRenderOptions {
  * (light, dark) instead of every path paying for both.
  */
 export async function renderForCapture(
-  ctx: MutationContext,
+  ctx: DaemonContext,
   screen: Screen,
   opts: CaptureRenderOptions,
 ): Promise<string> {
@@ -324,7 +324,7 @@ export interface CaptureDeps {
  * frame to its screen; never worth failing a write over.
  */
 export async function measureContentHeight(
-  ctx: MutationContext,
+  ctx: DaemonContext,
   deps: CaptureDeps,
   screen: Screen,
   viewport: Viewport,
@@ -365,7 +365,7 @@ const PICTURE_QUALITY = 70;
  * null where it can't be taken (no browser installed, a render that fails).
  */
 export async function framePicture(
-  ctx: MutationContext,
+  ctx: DaemonContext,
   deps: CaptureDeps,
   screen: Screen,
   theme: Theme,
@@ -500,7 +500,7 @@ export interface FrameOverflow {
  * height would mis-grow it.
  */
 export function framesShorterThan(
-  ctx: MutationContext,
+  ctx: DaemonContext,
   screenId: string,
   contentHeight: number,
   viewportW: number,
@@ -581,7 +581,7 @@ export function showsLoadingState(tree: unknown): boolean {
  * score it and call it done while the canvas and a share — both of which show
  * boards — have nothing to show.
  */
-export function notOnBoardNote(ctx: MutationContext, screenId: string): string | null {
+export function notOnBoardNote(ctx: DaemonContext, screenId: string): string | null {
   const boards = [...ctx.folder.boards.values()];
   if (boards.some((board) => board.frames.some((frame) => frame.screen === screenId))) return null;
   const place = `add_frame { boardId, screenId: ${JSON.stringify(screenId)} } places it`;

@@ -7,7 +7,7 @@ import { createApp } from "../app.ts";
 import { type DesignFolder, loadDesignFolder } from "../design-folder.ts";
 import { CanvasBundler } from "../live/canvas-bundler.ts";
 import { LiveBundler, liveExtensions } from "../live/component-bundler.ts";
-import type { MutationContext } from "../mutations/index.ts";
+import type { DaemonContext } from "../mutations/index.ts";
 import { preflightScreens, screensForBoards, screensForExportTarget } from "../preflight.ts";
 import { TailwindJit } from "../styles/tailwind-jit.ts";
 import { designConfig, designTheme } from "../testing/design-folder.ts";
@@ -196,7 +196,7 @@ describe("GET /api/preflight", () => {
       () => folder.config.hostApp,
       () => undefined,
     );
-    const ctx: MutationContext = {
+    const ctx: DaemonContext = {
       folder,
       providers: { default: provider },
       defaultProvider: provider,

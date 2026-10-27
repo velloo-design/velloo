@@ -7,7 +7,7 @@ import { CURRENT_SCHEMA_VERSION } from "@velloo/schema";
 import { createProvider as createShadcnProvider } from "@velloo/shadcn-snapshot";
 import type { ActivityEvent } from "../activity.ts";
 import { type DesignFolder, loadDesignFolder } from "../design-folder.ts";
-import type { MutationContext } from "../mutations/index.ts";
+import type { DaemonContext } from "../mutations/index.ts";
 import type { WatchEvent } from "../watcher.ts";
 
 /**
@@ -206,7 +206,7 @@ export async function scaffoldDesignFolder(
 
 export interface TestContext extends ScaffoldedFolder {
   folder: DesignFolder;
-  ctx: MutationContext;
+  ctx: DaemonContext;
   /** Everything `ctx.broadcast` was handed, in order. */
   events: (WatchEvent | ActivityEvent)[];
   /** Re-read the folder from disk into the same ctx, as the watcher does. */
@@ -220,14 +220,14 @@ export interface TestContextOptions extends ScaffoldOptions {
   providers?: Record<string, ComponentProvider>;
 }
 
-/** Scaffold a folder, load it, and wrap it in a MutationContext that records broadcasts. */
+/** Scaffold a folder, load it, and wrap it in a DaemonContext that records broadcasts. */
 export async function testContext(options: TestContextOptions = {}): Promise<TestContext> {
   const { provider, providers, ...scaffold } = options;
   const defaultProvider = provider ?? createShadcnProvider();
   const folderFiles = await scaffoldDesignFolder(scaffold);
   const folder = await loadDesignFolder(folderFiles.root);
   const events: (WatchEvent | ActivityEvent)[] = [];
-  const ctx: MutationContext = {
+  const ctx: DaemonContext = {
     folder,
     providers: { default: defaultProvider, ...providers },
     defaultProvider,

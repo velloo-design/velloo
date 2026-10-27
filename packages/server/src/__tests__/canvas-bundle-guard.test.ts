@@ -9,7 +9,7 @@ import { createProvider as createShadcnProvider } from "@velloo/shadcn-snapshot"
 import { type DesignFolder, loadDesignFolder } from "../design-folder.ts";
 import { CanvasBundler } from "../live/canvas-bundler.ts";
 import { makeCanvasBundle } from "../mcp/tools/screenshot-helpers.ts";
-import type { MutationContext } from "../mutations/index.ts";
+import type { DaemonContext } from "../mutations/index.ts";
 
 /**
  * Canvas bundles (#18) are per-library: a non-default-library (MUI) screen in a
@@ -97,7 +97,7 @@ const shadcnScreen: Screen = {
   tree: { $ref: "Card" },
 };
 
-let ctx: MutationContext;
+let ctx: DaemonContext;
 let folder: DesignFolder;
 
 beforeEach(async () => {

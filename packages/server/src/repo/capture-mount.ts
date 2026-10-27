@@ -3,7 +3,7 @@ import type { Screen } from "@velloo/schema";
 import type { DesignFolder } from "../design-folder.ts";
 import { type CanvasBundleFor, folderCanvasBundler } from "../live/canvas-bundler.ts";
 import { makeCanvasBundle, mountDiagnostics } from "../mcp/tools/screenshot-helpers.ts";
-import type { MutationContext } from "../mutations/context.ts";
+import type { DaemonContext } from "../mutations/context.ts";
 import { appStylesheetFor } from "./app-stylesheet.ts";
 import { createRepoComponents } from "./store.ts";
 
@@ -41,7 +41,7 @@ export function createCaptureMount(
 } {
   const repo = createRepoComponents(folder, providers);
   const bundler = folderCanvasBundler(folder, providers, repo, true);
-  const ctx: MutationContext = {
+  const ctx: DaemonContext = {
     folder,
     providers,
     defaultProvider,

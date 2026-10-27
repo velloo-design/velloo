@@ -21,7 +21,7 @@ import { createProvider as createShadcnProvider } from "@velloo/shadcn-snapshot"
 import { loadDesignFolder } from "../../design-folder.ts";
 import { emitFrameworkContextFor } from "../../emit-context.ts";
 import { createFrameFitter } from "../../frame-fit.ts";
-import { type MutationContext, updateFrames } from "../../mutations/index.ts";
+import { type DaemonContext, updateFrames } from "../../mutations/index.ts";
 import { resolveProviders } from "../../providers.ts";
 import { designConfig, designScreen, testContext } from "../../testing/design-folder.ts";
 import { printJsx } from "../jsx-print.ts";
@@ -31,7 +31,7 @@ import { registerDiscoveryTools } from "../tools/discovery.ts";
 import { registerMutationTools } from "../tools/mutations.ts";
 
 let tmp: string;
-let ctx: MutationContext;
+let ctx: DaemonContext;
 
 beforeAll(async () => {
   tmp = join(tmpdir(), `velloo-jsx-${Date.now()}-${Math.random().toString(36).slice(2)}`);
@@ -1481,7 +1481,7 @@ describe("a string style on the app's own components", () => {
 async function libraryContext(
   id: Library["id"],
   framework?: CssFramework,
-): Promise<{ ctx: MutationContext; provider: ComponentProvider; cleanup: () => Promise<void> }> {
+): Promise<{ ctx: DaemonContext; provider: ComponentProvider; cleanup: () => Promise<void> }> {
   const scaffold = await testContext({
     label: `jsx-${id}`,
     config: designConfig({ library: { id }, ...(framework ? { styling: { framework } } : {}) }),

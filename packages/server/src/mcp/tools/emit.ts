@@ -19,8 +19,8 @@ import { type RepoComponentRef, repoKey, type Screen, type Theme } from "@velloo
 import { z } from "zod";
 import { themeByName } from "../../design-folder.ts";
 import { hostAppRootFrom } from "../../live/bundle-core.ts";
+import type { DaemonContext } from "../../mutations/context.ts";
 import { screenNotFound, snippetNotFound } from "../../mutations/errors.ts";
-import type { MutationContext } from "../../mutations/index.ts";
 import {
   emitFrameworkContext,
   ensureKnownComponent,
@@ -38,7 +38,7 @@ import { codeResult, errorResult, jsonResult } from "./result.ts";
  * from `emit_theme`. The design folder is left out of the stylesheet scan —
  * its CSS is the canvas's, not the app's.
  */
-function hostAdvisoryFor(ctx: MutationContext, classes: string[]): HostTailwindAdvisory {
+function hostAdvisoryFor(ctx: DaemonContext, classes: string[]): HostTailwindAdvisory {
   const hostRoot = hostAppRootFrom(ctx.folder.root, ctx.folder.config.hostApp);
   return hostTailwindAdvisory(hostRoot, classes, [ctx.folder.root]);
 }
@@ -61,7 +61,7 @@ function withAdvisory<T extends { warnings: string[] }>(
  * bare name is Velloo's own `Text` — so emitted JSX pasted back as compose
  * input loses the app's component. Said in the result, only when it applies.
  */
-async function appCodeNote(ctx: MutationContext, screen: Screen): Promise<string | null> {
+async function appCodeNote(ctx: DaemonContext, screen: Screen): Promise<string | null> {
   if (!ctx.repo) return null;
   const catalog = await ctx.repo.catalog().catch(() => null);
   const shadowed = new Map<string, string>();
@@ -107,7 +107,7 @@ interface NativeThemeSource {
 }
 
 function nativeThemeSources(
-  ctx: MutationContext,
+  ctx: DaemonContext,
   adapter: FrameworkAdapter,
   theme: Theme,
 ): NativeThemeSource[] {
@@ -142,7 +142,7 @@ function qualifyThemePath(path: string, id: string): string {
     : `${path}-${id}`;
 }
 
-export function registerEmitTools(mcp: McpServer, ctx: MutationContext, jit?: TailwindJit): void {
+export function registerEmitTools(mcp: McpServer, ctx: DaemonContext, jit?: TailwindJit): void {
   mcp.registerTool(
     "emit_code",
     {

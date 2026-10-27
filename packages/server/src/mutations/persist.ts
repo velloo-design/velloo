@@ -1,4 +1,3 @@
-import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { $, DoAsync, type Result } from "@velloo/result";
 import {
@@ -20,7 +19,7 @@ import {
 } from "@velloo/schema";
 import { isAgentWrite } from "../activity.ts";
 import { type DesignFolder, withBootBound } from "../design-folder.ts";
-import { writeJsonAtomic } from "../fs.ts";
+import { storeOf } from "../folder-store.ts";
 import { fingerprint, type HistoryEntry } from "../history.ts";
 import { noteScreenWrite } from "../screen-reads.ts";
 import type { MutationError } from "./errors.ts";
@@ -48,7 +47,7 @@ export async function persistScreen(
   const validated = ScreenSchema.parse(screen);
   const prev = folder.screens.get(screenId) ?? null;
   recordHistory(folder, { kind: "screen", screenId, screen: prev, coalesceKey }, validated);
-  await writeJsonAtomic(join(folder.root, "screens", `${screenId}.json`), validated);
+  await storeOf(folder).writeJson(join(folder.root, "screens", `${screenId}.json`), validated);
   noteScreenWrite(folder, screenId, prev?.tree, validated.tree);
   folder.screens.set(screenId, validated);
   return validated;
@@ -87,8 +86,8 @@ export function commitScreen(
 export async function deletePersistedScreen(folder: DesignFolder, screenId: string): Promise<void> {
   const prev = folder.screens.get(screenId) ?? null;
   recordHistory(folder, { kind: "screen", screenId, screen: prev }, null);
-  await rm(join(folder.root, "screens", `${screenId}.json`), { force: true });
-  await rm(join(folder.root, "screens", `${screenId}.annotations.json`), { force: true });
+  await storeOf(folder).remove(join(folder.root, "screens", `${screenId}.json`));
+  await storeOf(folder).remove(join(folder.root, "screens", `${screenId}.annotations.json`));
   folder.screens.delete(screenId);
   folder.annotations.delete(screenId);
 }
@@ -115,7 +114,7 @@ export async function persistBoard(
   const validated = writableBoard(board);
   const prev = folder.boards.get(boardId) ?? null;
   recordHistory(folder, { kind: "board", boardId, board: prev }, validated);
-  await writeJsonAtomic(join(folder.root, "boards", `${boardId}.json`), validated);
+  await storeOf(folder).writeJson(join(folder.root, "boards", `${boardId}.json`), validated);
   folder.boards.set(boardId, validated);
   return validated;
 }
@@ -146,7 +145,7 @@ export async function persistBoards(
     validated.map((v) => v.board),
   );
   for (const { boardId, board } of validated) {
-    await writeJsonAtomic(join(folder.root, "boards", `${boardId}.json`), board);
+    await storeOf(folder).writeJson(join(folder.root, "boards", `${boardId}.json`), board);
     folder.boards.set(boardId, board);
   }
   return validated.map((v) => v.board);
@@ -155,8 +154,8 @@ export async function persistBoards(
 export async function deletePersistedBoard(folder: DesignFolder, boardId: string): Promise<void> {
   const prev = folder.boards.get(boardId) ?? null;
   recordHistory(folder, { kind: "board", boardId, board: prev }, null);
-  await rm(join(folder.root, "boards", `${boardId}.json`), { force: true });
-  await rm(join(folder.root, "boards", `${boardId}.notes.json`), { force: true });
+  await storeOf(folder).remove(join(folder.root, "boards", `${boardId}.json`));
+  await storeOf(folder).remove(join(folder.root, "boards", `${boardId}.notes.json`));
   folder.boards.delete(boardId);
   folder.notes.delete(boardId);
 }
@@ -177,7 +176,7 @@ async function persistTheme(
     },
     validated,
   );
-  await writeJsonAtomic(join(folder.root, "theme", "default.json"), validated);
+  await storeOf(folder).writeJson(join(folder.root, "theme", "default.json"), validated);
   folder.theme = validated;
   folder.themes.set("default", validated);
   return validated;
@@ -212,7 +211,7 @@ export async function persistNamedTheme(
     },
     validated,
   );
-  await writeJsonAtomic(join(folder.root, "theme", `${name}.json`), validated);
+  await storeOf(folder).writeJson(join(folder.root, "theme", `${name}.json`), validated);
   folder.themes.set(name, validated);
   return validated;
 }
@@ -226,7 +225,7 @@ export async function persistSnippet(
   const validated = SnippetSchema.parse(snippet);
   const prev = folder.snippets.get(snippetId) ?? null;
   recordHistory(folder, { kind: "snippet", snippetId, snippet: prev, coalesceKey }, validated);
-  await writeJsonAtomic(join(folder.root, "snippets", `${snippetId}.json`), validated);
+  await storeOf(folder).writeJson(join(folder.root, "snippets", `${snippetId}.json`), validated);
   folder.snippets.set(snippetId, validated);
   return validated;
 }
@@ -237,7 +236,7 @@ export async function deletePersistedSnippet(
 ): Promise<void> {
   const prev = folder.snippets.get(snippetId);
   if (prev) recordHistory(folder, { kind: "snippet", snippetId, snippet: prev }, null);
-  await rm(join(folder.root, "snippets", `${snippetId}.json`), { force: true });
+  await storeOf(folder).remove(join(folder.root, "snippets", `${snippetId}.json`));
   folder.snippets.delete(snippetId);
 }
 
@@ -249,9 +248,9 @@ export async function persistAnnotations(
   const validated = annotations.map((a) => AnnotationSchema.parse(a));
   const path = join(folder.root, "screens", `${screenId}.annotations.json`);
   if (validated.length === 0) {
-    await rm(path, { force: true });
+    await storeOf(folder).remove(path);
   } else {
-    await writeJsonAtomic(path, validated);
+    await storeOf(folder).writeJson(path, validated);
   }
   folder.annotations.set(screenId, validated);
   return validated;
@@ -271,7 +270,7 @@ export async function persistConfig(folder: DesignFolder, config: Config): Promi
   const onDisk = folder.pendingRestart
     ? withBootBound(validated, folder.pendingRestart)
     : validated;
-  await writeJsonAtomic(join(folder.root, ".design", "config.json"), onDisk);
+  await storeOf(folder).writeJson(join(folder.root, ".design", "config.json"), onDisk);
   folder.config = validated;
   if (folder.pendingRestart) folder.pendingRestart = onDisk;
   return validated;
@@ -291,9 +290,9 @@ export async function persistCanvasNotes(
   );
   const path = join(folder.root, "boards", `${boardId}.notes.json`);
   if (validated.length === 0) {
-    await rm(path, { force: true });
+    await storeOf(folder).remove(path);
   } else {
-    await writeJsonAtomic(path, validated);
+    await storeOf(folder).writeJson(path, validated);
   }
   folder.notes.set(boardId, validated);
   return validated;
