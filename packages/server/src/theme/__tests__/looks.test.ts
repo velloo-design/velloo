@@ -2,6 +2,7 @@ import { beforeEach, expect, test } from "bun:test";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { loadDesignFolder } from "../../design-folder.ts";
+import { lookFromSketchbook } from "../../sketchbook/look.ts";
 import {
   deleteSketchbook,
   removeSketchbookImage,
@@ -9,7 +10,7 @@ import {
 } from "../../sketchbook/sketchbook.ts";
 import { type TestContext, testContext } from "../../testing/design-folder.ts";
 import { removeTheme, renameTheme } from "../index.ts";
-import { listLooks, lookFromSketchbook, updateLook } from "../looks.ts";
+import { listLooks, updateLook } from "../looks.ts";
 
 let t: TestContext;
 const SB = "sb1";

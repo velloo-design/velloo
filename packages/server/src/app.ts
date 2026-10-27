@@ -17,31 +17,20 @@ import { createCanvasRouter, createLiveRouter } from "./routes/bundles.ts";
 import { createCapturesRouter } from "./routes/captures.ts";
 import { type CanvasCloudSetup, createCloudSetupRouter } from "./routes/cloud-design.ts";
 import { createCommentsRouter } from "./routes/comments.ts";
-import {
-  createBoardRouter,
-  createComponentsRouter,
-  createConfigRouter,
-  createDesignRouter,
-  createScreenRouter,
-  createSnippetsRouter,
-} from "./routes/design.ts";
-import { createDesignLanguageRouter } from "./routes/design-language.ts";
+import { createDesignApi } from "./routes/design-api.ts";
 import { createExportRouter } from "./routes/export.ts";
 import { createFeedbackRouter } from "./routes/feedback.ts";
 import { hostFilesFetch } from "./routes/host-files.ts";
-import { createAnnotationsRouter, createNotesRouter } from "./routes/markup.ts";
-import { createMutateRouter } from "./routes/mutate.ts";
 import { createPreflightRouter } from "./routes/preflight.ts";
 import { createPrefsRouter } from "./routes/prefs.ts";
 import { createPublishRouter } from "./routes/publish.ts";
 import { createRenderRouter } from "./routes/render.ts";
 import { createRepoRouter } from "./routes/repo.ts";
-import { createSearchRouter } from "./routes/search.ts";
 import { type AppRoutes, createSketchbookRouter } from "./routes/sketchbook.ts";
-import { createThemeRouter } from "./routes/theme.ts";
 import { createUndoRouter } from "./routes/undo.ts";
 import { createUpdatesRouter } from "./routes/updates.ts";
 import { localOnlyMiddleware } from "./security.ts";
+import { lookFromSketchbook } from "./sketchbook/look.ts";
 import type { TailwindJit } from "./styles/tailwind-jit.ts";
 import type { CanvasUpdates } from "./updates.ts";
 
@@ -79,12 +68,8 @@ export function createApp(
   // Recent agent/canvas activity — the bounded in-memory log the canvas
   // backfills from on open; live entries ride the WS as `activity` events.
   app.get("/api/activity", (c) => c.json({ events: activityLog(ctxFor().folder.root) }));
-  app.route("/api/design", createDesignRouter(ctxFor));
-  app.route("/api/config", createConfigRouter(ctxFor));
-  app.route("/api/screen", createScreenRouter(folder));
-  app.route("/api/board", createBoardRouter(folder));
-  app.route("/api/snippets", createSnippetsRouter(folder));
-  app.route("/api/search", createSearchRouter(folder));
+  // Reading the design and every edit to it — the same routes any host serves.
+  app.route("/", createDesignApi(ctxFor, { canvasBundler, lookFromSketchbook }));
   app.route("/api/captures", createCapturesRouter(folder));
   app.route("/api/comments", createCommentsRouter(comments ?? new LocalCommentsService(ctxFor)));
   app.route("/api/assets", createAssetsRouter(folder, cloud));
@@ -99,14 +84,8 @@ export function createApp(
     "/api/canvas",
     createCanvasRouter(canvasBundler, () => ctxFor().folder.config.defaultLibrary),
   );
-  app.route("/api/components", createComponentsRouter(ctxFor, canvasBundler));
   app.route("/api/repo", createRepoRouter(ctxFor, canvasBundler));
-  app.route("/api/mutate", createMutateRouter(ctxFor));
-  app.route("/api/theme", createThemeRouter(ctxFor));
-  app.route("/api/design-language", createDesignLanguageRouter(ctxFor));
   app.route("/api/sketchbook", createSketchbookRouter(ctxFor, cloud, appRoutes));
-  app.route("/api/annotations", createAnnotationsRouter(ctxFor));
-  app.route("/api/notes", createNotesRouter(ctxFor));
   app.route("/api/auth", createAuthRouter(auth));
   app.route("/api/publish", createPublishRouter(publish, publishRequests));
   app.route(

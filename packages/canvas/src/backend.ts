@@ -16,7 +16,9 @@
  * - `events` — server-sent events instead of the socket;
  * - `requestHeaders` — added to every API request (the cloud's edits name the
  *   version they were made against);
- * - `capabilities` — local-only surfaces to hide.
+ * - `capabilities` — local-only surfaces to hide;
+ * - `onResponse` / `onEvent` — see every API response and live-update frame,
+ *   so the host can follow what version of the design the canvas is showing.
  *
  * With nothing set the canvas behaves exactly as it does against the daemon.
  */
@@ -44,6 +46,8 @@ export interface CanvasBackend {
   frameSandbox?: string | undefined;
   events: { kind: "ws" } | { kind: "sse"; url: string };
   requestHeaders?: (() => Record<string, string>) | undefined;
+  onResponse?: ((res: Response) => void) | undefined;
+  onEvent?: ((data: unknown) => void) | undefined;
   capabilities: CanvasCapabilities;
 }
 
@@ -105,5 +109,8 @@ export function apiFetch(path: string, init: RequestInit = {}): Promise<Response
   for (const [name, value] of Object.entries(apiHeaders())) {
     if (!headers.has(name)) headers.set(name, value);
   }
-  return fetch(apiUrl(path), { ...init, headers });
+  return fetch(apiUrl(path), { ...init, headers }).then((res) => {
+    backend.onResponse?.(res);
+    return res;
+  });
 }

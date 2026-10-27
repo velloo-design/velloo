@@ -10,7 +10,11 @@
     "./dynamic-icon": "./src/emit-code/dynamic-icon.ts",
     "./target": "./src/emit-code/target.ts",
     "./velloo-primitives": "./src/velloo-primitives.ts",
-    "./globals-css": "./src/emit-theme/globals-css.ts"
+    "./globals-css": "./src/emit-theme/globals-css.ts",
+    "./design-md-sections": "./src/emit-theme/design-md-sections.ts",
+    "./parse-css": "./src/import-theme/parse-css.ts",
+    "./parse-tailwind-config": "./src/import-theme/parse-tailwind-config.ts",
+    "./radius": "./src/import-theme/radius.ts"
   },
   "dependencies": {
     "@velloo/helpers": "workspace:*",

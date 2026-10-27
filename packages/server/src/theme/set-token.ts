@@ -1,4 +1,4 @@
-import { SEMANTIC_SLOTS } from "@velloo/codegen";
+import { SEMANTIC_SLOTS } from "@velloo/codegen/globals-css";
 import { err, ok, type Result, tryCatchAsync } from "@velloo/result";
 import { type Theme, ThemeSchema } from "@velloo/schema";
 import { parse as parseColor } from "culori";

@@ -34,6 +34,7 @@ export {
   orderedBoards,
   themeByName,
 } from "./design-folder.ts";
+export { type EditConflict, editConflicts } from "./edit-guard.ts";
 export {
   collectingFolderStore,
   type FolderReader,
@@ -50,6 +51,7 @@ export {
   frameErrorDocument,
   renderFrame,
 } from "./render-frame.ts";
+export { createDesignApi } from "./routes/design-api.ts";
 export * as mutationBodies from "./routes/mutate-schemas.ts";
 export { TailwindJit } from "./styles/tailwind-jit.ts";
 export { extraThemeBlock } from "./styles/theme-block.ts";

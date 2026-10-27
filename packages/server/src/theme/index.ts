@@ -1,4 +1,3 @@
-import { rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { $, DoAsync, err, ok, type Result } from "@velloo/result";
 import {
@@ -13,6 +12,7 @@ import {
 import { type ActivityEvent, emitActivity } from "../activity.ts";
 import { type DesignFolder, themeByName } from "../design-folder.ts";
 import { designSystemConfigPath } from "../design-system.ts";
+import { storeOf } from "../folder-store.ts";
 import { hostAppRootFrom } from "../live/bundle-core.ts";
 import { createLockMap } from "../locks.ts";
 import { persistBoard, persistConfig, persistNamedTheme } from "../mutations/persist.ts";
@@ -193,9 +193,9 @@ export async function renameTheme(
     // "night" → "Night" is one file on a disk that ignores case: writing the
     // new name and deleting the old would delete what was just written.
     const sameFile = renameTo.toLowerCase() === name.toLowerCase();
-    if (sameFile) await rename(file(name), file(renameTo));
+    if (sameFile) await storeOf(ctx.folder).rename(file(name), file(renameTo));
     await persistNamedTheme(ctx.folder, renameTo, { ...source, name: renameTo });
-    if (!sameFile) await rm(file(name), { force: true });
+    if (!sameFile) await storeOf(ctx.folder).remove(file(name));
     ctx.folder.themes.delete(name);
     await moveLook(ctx.folder, name, renameTo);
 
@@ -228,7 +228,7 @@ export async function removeTheme(
         `theme "${name}" is pinned by ${pinned.join(", ")} — repoint or unpin those boards first (update_board { patch: { theme: null } })`,
       );
     }
-    await rm(join(ctx.folder.root, "theme", `${name}.json`), { force: true });
+    await storeOf(ctx.folder).remove(join(ctx.folder.root, "theme", `${name}.json`));
     ctx.folder.themes.delete(name);
     await dropLook(ctx.folder, name);
     broadcastThemeChanged(ctx);

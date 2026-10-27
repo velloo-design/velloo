@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { ok, type Result } from "@velloo/result";
 import type { DesignFolder } from "../design-folder.ts";
-import { writeText } from "../fs.ts";
+import { storeOf } from "../folder-store.ts";
 import type { ThemeError } from "./errors.ts";
 
 export interface CustomCssResult {
@@ -20,7 +20,7 @@ export async function setCustomCss(
   folder: DesignFolder,
   css: string,
 ): Promise<Result<CustomCssResult, ThemeError>> {
-  await writeText(join(folder.root, "theme", "custom.css"), css);
+  await storeOf(folder).writeText(join(folder.root, "theme", "custom.css"), css);
   folder.customCss = css;
   return ok({ css, bytes: Buffer.byteLength(css, "utf8") });
 }

@@ -54,7 +54,11 @@ test("importing the design core loads neither Playwright nor the code generator"
   expect(codegen).toEqual([
     "emit-code/dynamic-icon.ts",
     "emit-code/target.ts",
+    "emit-theme/design-md-sections.ts",
     "emit-theme/globals-css.ts",
+    "import-theme/parse-css.ts",
+    "import-theme/parse-tailwind-config.ts",
+    "import-theme/radius.ts",
     "velloo-primitives.ts",
   ]);
 });

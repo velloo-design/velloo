@@ -3,7 +3,8 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { UpdateLookBodySchema } from "@velloo/protocol";
 import type { Look } from "@velloo/schema";
 import type { MutationContext } from "../../mutations/index.ts";
-import { lookFromSketchbook, updateLook } from "../../theme/looks.ts";
+import { lookFromSketchbook } from "../../sketchbook/look.ts";
+import { updateLook } from "../../theme/looks.ts";
 import { errorResult, jsonResult } from "./result.ts";
 
 /**

@@ -17,8 +17,8 @@ import { addFrame } from "../../mutations/api/frames.ts";
 import { addScreen } from "../../mutations/api/screens.ts";
 import { createSketchbookRouter } from "../../routes/sketchbook.ts";
 import { type TestContext, testContext } from "../../testing/design-folder.ts";
-import { lookFromSketchbook } from "../../theme/looks.ts";
 import { buildSketchbook } from "../build.ts";
+import { lookFromSketchbook } from "../look.ts";
 import { screensStep } from "../next.ts";
 import {
   kindPrompt,

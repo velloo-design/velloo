@@ -36,6 +36,8 @@ export interface DesignFolder {
   root: string;
   /** Where writes land; files under `root` when absent (see folder-store.ts). */
   store?: FolderStore;
+  /** Where reads after loading come from; files under `root` when absent. */
+  reader?: FolderReader;
   config: Config;
   theme: Theme;
   /** Per-folder undo/redo stacks — see history.ts. */
@@ -291,6 +293,7 @@ export async function loadDesignFolder(
 
   return {
     root,
+    ...(options.reader ? { reader: options.reader } : {}),
     config,
     theme,
     history: new HistoryManager(),

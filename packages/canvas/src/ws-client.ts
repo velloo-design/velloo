@@ -133,6 +133,7 @@ export function connectWs(): () => void {
     };
 
     ws.onmessage = (ev) => {
+      backend.onEvent?.(ev.data);
       const payload = parseSocketFrame(ev.data);
       if (!payload) return;
       // Activity events are presentation-only metadata riding the same

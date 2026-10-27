@@ -1,8 +1,10 @@
 import { UpdateLookBodySchema } from "@velloo/protocol";
-import { map } from "@velloo/result";
+import { err, map } from "@velloo/result";
 import { Hono } from "hono";
 import { z } from "zod";
 import { themeByName } from "../design-folder.ts";
+import type { lookFromSketchbook } from "../sketchbook/look.ts";
+import { themeBadRequest } from "../theme/errors.ts";
 import {
   addTheme,
   applyStartingPoint,
@@ -19,7 +21,7 @@ import {
   setTypeset,
   type ThemeContext,
 } from "../theme/index.ts";
-import { listLooks, lookFromSketchbook, updateLook } from "../theme/looks.ts";
+import { listLooks, updateLook } from "../theme/looks.ts";
 import { makeThemeRoute } from "./route.ts";
 
 /**
@@ -108,7 +110,13 @@ const SetFontsBody = z.object({
   theme: z.string().min(1).optional(),
 });
 
-export function createThemeRouter(ctxFor: () => ThemeContext): Hono {
+/** Makes a Look from a sketchbook direction; absent where there are no sketchbooks. */
+export type LookFromSketchbook = typeof lookFromSketchbook;
+
+export function createThemeRouter(
+  ctxFor: () => ThemeContext,
+  opts: { lookFromSketchbook?: LookFromSketchbook | undefined } = {},
+): Hono {
   const r = new Hono();
   const route = makeThemeRoute(ctxFor);
 
@@ -209,7 +217,11 @@ export function createThemeRouter(ctxFor: () => ThemeContext): Hono {
   r.post(
     "/update_look",
     route(UpdateLookBodySchema, async ({ theme, fromSketchbook, ...patch }, ctx) => {
-      if (fromSketchbook) return lookFromSketchbook(ctx, fromSketchbook, theme, patch);
+      if (fromSketchbook) {
+        return opts.lookFromSketchbook
+          ? opts.lookFromSketchbook(ctx, fromSketchbook, theme, patch)
+          : err(themeBadRequest("Sketchbooks aren't available here."));
+      }
       const name = theme ?? "default";
       return map(await updateLook(ctx, name, patch), (look) => ({ name, look, created: false }));
     }),

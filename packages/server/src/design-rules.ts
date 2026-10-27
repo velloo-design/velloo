@@ -1,11 +1,14 @@
-import { readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { type DesignMdSection, designMdSection, markdownSections } from "@velloo/codegen";
+import {
+  type DesignMdSection,
+  designMdSection,
+  markdownSections,
+} from "@velloo/codegen/design-md-sections";
 import { err, ok, type Result } from "@velloo/result";
 import { emitActivity } from "./activity.ts";
 import type { DesignFolder } from "./design-folder.ts";
 import { designSystemDoc, GUIDANCE_FILENAME, readDesignSystemDoc } from "./design-system.ts";
-import { writeText } from "./fs.ts";
+import { readerOf, storeOf } from "./folder-store.ts";
 import { type MutationContext, withConfigLock } from "./mutations/context.ts";
 import { badRequest, type MutationError } from "./mutations/errors.ts";
 
@@ -175,8 +178,10 @@ export function writeDesignRules(
     const doc = designSystemDoc(ctx.folder);
     const path = guidancePath(ctx.folder);
     if (doc && doc.absolutePath !== path) return err(designRulesReadOnly(doc.path));
-    const existing = await readFile(path, "utf8").catch(() => null);
-    await writeText(path, mergeRules(existing, ctx.folder.config.name, next));
+    const existing = await readerOf(ctx.folder)
+      .read(path)
+      .catch(() => null);
+    await storeOf(ctx.folder).writeText(path, mergeRules(existing, ctx.folder.config.name, next));
     // The rules ride the theme's refresh: they are the same design language,
     // and a dedicated event would be one more type every client has to learn.
     ctx.broadcast({ type: "theme-changed" });
@@ -200,12 +205,15 @@ export function restoreDesignRules(
     const doc = designSystemDoc(ctx.folder);
     const path = guidancePath(ctx.folder);
     if (doc && doc.absolutePath !== path) return err(designRulesReadOnly(doc.path));
-    const existing = await readFile(path, "utf8").catch(() => null);
+    const existing = await readerOf(ctx.folder)
+      .read(path)
+      .catch(() => null);
     if (existing !== null) {
       const name = ctx.folder.config.name;
       const emptied = mergeRules(existing, name, { intent: "", rules: [] });
-      if (emptied === mergeRules(null, name, { intent: "", rules: [] })) await rm(path);
-      else await writeText(path, emptied);
+      if (emptied === mergeRules(null, name, { intent: "", rules: [] })) {
+        await storeOf(ctx.folder).remove(path);
+      } else await storeOf(ctx.folder).writeText(path, emptied);
       ctx.broadcast({ type: "theme-changed" });
     }
     return ok(await readDesignRules(ctx.folder));
