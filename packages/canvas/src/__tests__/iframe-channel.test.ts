@@ -46,6 +46,10 @@ class FakeWindow {
 
 class FakeIframe {
   private listeners: Record<string, ((ev: Event) => void)[]> = {};
+  constructor(private readonly attributes: Record<string, string> = {}) {}
+  hasAttribute(name: string): boolean {
+    return name in this.attributes;
+  }
   contentWindow = new FakeWindow();
   contentDocument = { readyState: "loading" as "loading" | "complete" };
   addEventListener(type: string, fn: (ev: Event) => void): void {
@@ -252,5 +256,37 @@ describe("IframeChannel", () => {
     await tick();
     expect(anchors).toEqual([{ bounds: { x: 1, y: 2, w: 3, h: 4 }, text: "Hello" }]);
     channel.destroy();
+  });
+
+  test("a sandboxed frame's keystrokes never reach canvas shortcuts; its selection does", async () => {
+    const key = {
+      type: "key" as const,
+      key: "Backspace",
+      metaKey: false,
+      ctrlKey: false,
+      shiftKey: false,
+      altKey: false,
+    };
+    for (const [attributes, expected] of [
+      [{ sandbox: "allow-scripts" }, 0],
+      [{}, 1],
+    ] as const) {
+      const iframe = new FakeIframe(attributes);
+      const keys: KeyboardEventInit[] = [];
+      const selected: (string | null)[] = [];
+      const channel = new IframeChannel(iframe as unknown as HTMLIFrameElement, {
+        onKey: (init) => keys.push(init),
+        onSelect: (path) => selected.push(path),
+      });
+      channel.attach();
+      iframe.contentWindow.reply({ type: "ready" });
+      iframe.contentWindow.reply(key);
+      iframe.contentWindow.reply({ type: "select", path: "0.1" });
+      await tick();
+      await tick();
+      expect(keys.length).toBe(expected);
+      expect(selected).toEqual(["0.1"]);
+      channel.destroy();
+    }
   });
 });
