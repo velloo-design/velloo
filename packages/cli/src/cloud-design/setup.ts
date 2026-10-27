@@ -26,7 +26,7 @@ import {
   recordedDesignName,
   resolveProviders,
 } from "@velloo/server";
-import { ensureFolderId, gitCommitSha, gitContext } from "../publish/core.ts";
+import { ensureFolderId, gitCommitSha, gitContext, gitFolderPath } from "../publish/core.ts";
 import {
   acceptCloudDesignTerms,
   type CloudTarget,
@@ -43,7 +43,8 @@ export interface CloudSetupPlan {
   manifest: CloudSetupManifest;
   terms: CloudDesignTermsStatus;
   /** The commit the design folder is uploaded from; null when the tree has changes. */
-  base: { commitSha: string | null; repo: string | null };
+  /** The commit, repository and in-repository folder a design pull request is made against. */
+  base: { commitSha: string | null; repo: string | null; folder: string | null };
   kit: CloudKit;
   design: DesignFolderUpload;
 }
@@ -77,7 +78,11 @@ export async function planCloudSetup(
     folderId: folder.config.folderId,
     manifest: cloudSetupManifest(design, kit),
     terms: terms.value,
-    base: { commitSha: gitCommitSha(folder.root), repo: gitContext(folder.root).repo },
+    base: {
+      commitSha: gitCommitSha(folder.root),
+      repo: gitContext(folder.root).repo,
+      folder: gitFolderPath(folder.root),
+    },
     kit,
     design,
   });

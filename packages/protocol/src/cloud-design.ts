@@ -246,6 +246,8 @@ export const PutSetupVersionBodySchema = z.strictObject({
   files: CloudFileMapSchema,
   baseCommitSha: z.string().nullable(),
   baseRepo: z.string().nullable(),
+  /** Where the design folder sits in the repository (`git rev-parse --show-prefix`). */
+  baseFolder: z.string().max(500).nullable().optional(),
   termsVersion: z.string().min(1),
 });
 export type PutSetupVersionBody = z.infer<typeof PutSetupVersionBodySchema>;

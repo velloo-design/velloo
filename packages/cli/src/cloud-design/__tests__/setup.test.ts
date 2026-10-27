@@ -64,7 +64,7 @@ const plan = (t: CloudDesignTermsStatus): CloudSetupPlan => ({
   folderId: "f1",
   manifest: { entries: [], totalBytes: 0, skipped: [], neverUploaded: [], problems: [] },
   terms: t,
-  base: { commitSha: null, repo: null },
+  base: { commitSha: null, repo: null, folder: null },
   kit: { format: 1, files: [], libraries: {}, problems: [], failures: [] },
   design: { files: [], skipped: [] },
 });

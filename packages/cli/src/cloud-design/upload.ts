@@ -159,6 +159,7 @@ export async function uploadCloudDesign(
       files: mapOf(design),
       baseCommitSha: plan.base.commitSha,
       baseRepo: plan.base.repo,
+      baseFolder: plan.base.folder,
       termsVersion: plan.terms.version,
     }),
   });

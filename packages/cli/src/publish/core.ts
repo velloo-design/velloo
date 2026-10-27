@@ -337,6 +337,22 @@ export function gitCommitSha(folder: string): string | null {
 }
 
 /**
+ * Where `folder` sits inside its git repository, as `git rev-parse
+ * --show-prefix` says it ("velloo/", "" at the root). Null outside a repository.
+ */
+export function gitFolderPath(folder: string): string | null {
+  try {
+    return execFileSync(
+      "git",
+      ["-C", folder, "rev-parse", "--show-prefix"],
+      gitProbe(folder),
+    ).trim();
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Normalize a git remote URL to `host/owner/repo` for display on the share
  * card: `git@github.com:owner/repo.git`, `ssh://git@host/owner/repo`, and
  * `https://host/owner/repo.git` all collapse to the same form. Null when the
