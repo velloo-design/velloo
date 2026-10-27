@@ -2,9 +2,10 @@
 
 People without the repository — a designer, a PM — design in Velloo cloud with
 the app's own components. A developer with the repository sets this up once per
-design folder; CI can keep it current. This is the technical reference for that
-setup and for the design core the cloud runs. (Product spec: velloo-biz doc-38;
-architecture decision: doc-40.)
+design folder; CI can keep it current. This page covers that setup, editing,
+the design agent, sharing, design pull requests and deletion, and the design
+core the cloud runs. (Product spec: velloo-biz doc-38; architecture decision:
+doc-40.)
 
 ## Setup
 
@@ -89,6 +90,68 @@ jobs:
 
 Create the token with `velloo login` on a machine, or from the account page,
 and store it as a repository secret.
+
+## Editing in the browser
+
+Velloo cloud lists an organization's cloud designs under **Cloud designs**;
+**Open** starts the editor at `/designs/<id>`. It is the canvas you know —
+boards, layers, inspector, theme, annotations — with the app's components drawn
+in sandboxed frames from the uploaded kit. Every change is saved as a new
+version of the design.
+
+- **Several people at once.** An edit is refused only when someone else changed
+  the same node after you last read it; the editor then shows their version and
+  says so. Edits elsewhere on the screen go through.
+- **Undo** puts back the version before your own latest edit while it is still
+  the newest.
+- **Reviewers** can open a design and comment, but not change it.
+- A screen that uses a component the uploaded bundle doesn't have shows a
+  static preview with a notice naming it; `velloo cloud sync` uploads it.
+
+## The design agent
+
+The editor's **Agent** tab runs Velloo's design agent in the cloud. It reads and
+changes the open design through the same operations `velloo mcp` offers, limited
+to the design: it can't read files, the app's code or a browser, and never sees
+or changes application code. Like a person, it is refused a change to a node
+someone edited after it read it, and reads again. Attach the board, screen or
+node you mean as context, and pick any of the offered models.
+
+Runs use the organization's AI & automation credits; each conversation stops at
+a spending limit and says so. Your conversations are yours; others in the
+organization don't see them.
+
+## Sharing
+
+**Publish** in the editor publishes the design's newest version to a share link,
+the same way a board published from the CLI is: the same viewer, visibility
+choices, plan limits and comments. The share records the design version and
+component kit it shows, and its viewers see those screens drawn by the cloud, in
+sandboxed frames. Comments left on the share appear in the editor's comments
+panel, and replies from there go back to the share.
+
+## Design pull requests
+
+Once an owner or admin connects the Velloo GitHub App (Cloud designs → **Connect
+GitHub**, choosing repositories on GitHub), **Open pull request** on a cloud
+design opens a pull request on the app's repository with the design-folder files
+the design changed since setup, on a new branch from the commit setup came from.
+It writes nothing outside the design folder. Its description lists the changed
+boards and screens and links a share preview. If the repository changed one of
+the same files since that commit, you see the conflict first; `velloo cloud
+sync` brings the change in. Merge it, then implement the design with your local
+agent.
+
+The App asks only for contents and pull requests (write) and metadata (read).
+Disconnecting it in Velloo doesn't uninstall it from GitHub, and removing a
+member or revoking a cloud design never changes GitHub permissions.
+
+## Deleting
+
+An owner or admin can **Revoke and delete** a cloud design under Cloud designs:
+the design, its whole version history, its component kits and every uploaded
+file no share link still uses are deleted, and the page confirms nothing of it
+remains. Published share links stay up until you take them down.
 
 ## The design core
 
