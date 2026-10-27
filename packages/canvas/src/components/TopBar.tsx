@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { Fragment } from "react";
 import { redo as redoApi, undo as undoApi } from "../api.ts";
+import { backend } from "../backend.ts";
 import { type CursorMode, useCanvas } from "../store.ts";
 import { toastError } from "../toast.ts";
 import { AgentActivityIndicator } from "./ActivityFeed.tsx";
@@ -93,7 +94,15 @@ function ModeSwitch() {
   const modes: { value: Mode; label: string; icon: React.ReactNode }[] = [
     { value: "boards", label: "Boards", icon: <LayoutDashboard /> },
     { value: "language", label: "Language", icon: <SwatchBook /> },
-    { value: "sketchbook", label: "Sketchbook", icon: <SketchbookMark className="size-4" /> },
+    ...(backend.capabilities.sketchbook
+      ? [
+          {
+            value: "sketchbook" as const,
+            label: "Sketchbook",
+            icon: <SketchbookMark className="size-4" />,
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -388,12 +397,14 @@ export function TopBar() {
 
           <Separator orientation="vertical" className="mx-1 h-5" />
 
-          <HotkeyTip label="Publish this board as a share link">
-            <Button variant="outline" size="sm" data-hint="publish" onClick={onPublish}>
-              <Share2 />
-              <span className="max-xl:sr-only">Publish</span>
-            </Button>
-          </HotkeyTip>
+          {backend.capabilities.publish ? (
+            <HotkeyTip label="Publish this board as a share link">
+              <Button variant="outline" size="sm" data-hint="publish" onClick={onPublish}>
+                <Share2 />
+                <span className="max-xl:sr-only">Publish</span>
+              </Button>
+            </HotkeyTip>
+          ) : null}
 
           <SettingsMenu />
         </div>

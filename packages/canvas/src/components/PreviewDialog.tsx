@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { backend } from "../backend.ts";
 import { previewRenderSrc } from "../frame-render-src.ts";
 import { useRenderOrigin } from "../render-origin.ts";
 import { useCanvas } from "../store.ts";
@@ -145,6 +146,7 @@ export function PreviewDialog() {
             style={{ width: effectiveW, minWidth: effectiveW }}
           >
             <iframe
+              sandbox={backend.frameSandbox}
               title={`Preview: ${target.name}`}
               src={src}
               onLoad={() => setPainted(true)}

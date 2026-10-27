@@ -1,4 +1,5 @@
 import type { StateCreator } from "zustand";
+import { apiFetch } from "../backend.ts";
 import type { CanvasState } from "./index.ts";
 
 /**
@@ -148,7 +149,7 @@ export const createActivitySlice: StateCreator<CanvasState, [], [], ActivitySlic
 
   async backfillActivity() {
     try {
-      const res = await fetch("/api/activity");
+      const res = await apiFetch("/api/activity");
       if (!res.ok) return;
       const body = (await res.json()) as { events?: unknown[] };
       const incoming = (body.events ?? [])

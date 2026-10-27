@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useEffect } from "react";
 import { auth } from "../api.ts";
+import { backend } from "../backend.ts";
 import { resetHints } from "../hints.ts";
 import { useCanvas } from "../store.ts";
 import { pushToast, toastError } from "../toast.ts";
@@ -122,7 +123,8 @@ export function SettingsMenu() {
     void resetHints();
   };
   const { status: update, upgrading } = useUpdateState();
-  const updateReady = Boolean(update?.available && update.upgradable);
+  const updateReady =
+    backend.capabilities.updates && Boolean(update?.available && update.upgradable);
 
   // Fired, never subscribed: the action is reached through getState so this
   // stays a mount-only (and menu-open) refresh with no reactive dependencies.
@@ -267,17 +269,19 @@ export function SettingsMenu() {
           <SwatchBook />
           Design language
         </DropdownMenuItem>
-        <DropdownMenuItem
-          onSelect={() =>
-            void openSketchbook().catch((err) => toastError(err, "Could not open the sketchbook"))
-          }
-        >
-          <SketchbookMark />
-          Sketchbook
-        </DropdownMenuItem>
+        {backend.capabilities.sketchbook ? (
+          <DropdownMenuItem
+            onSelect={() =>
+              void openSketchbook().catch((err) => toastError(err, "Could not open the sketchbook"))
+            }
+          >
+            <SketchbookMark />
+            Sketchbook
+          </DropdownMenuItem>
+        ) : null}
         {/* Publishing was one-way from the canvas: the board menu made links
               and nothing here ever showed them again. This is the way back. */}
-        {loggedIn ? (
+        {loggedIn && backend.capabilities.publish ? (
           <DropdownMenuItem
             data-testid="settings-published-boards"
             onSelect={() => setPublishedBoardsOpen(true)}
@@ -286,7 +290,7 @@ export function SettingsMenu() {
             Published boards…
           </DropdownMenuItem>
         ) : null}
-        {loggedIn ? (
+        {loggedIn && backend.capabilities.cloudSetup ? (
           <DropdownMenuItem
             data-testid="settings-cloud-setup"
             onSelect={() => setCloudSetupOpen(true)}
@@ -337,18 +341,20 @@ export function SettingsMenu() {
         ) : null}
         {/* Open to everyone: signed out, the dialog explains why sending
               needs an account and offers the sign-in, keeping the draft. */}
-        <DropdownMenuItem
-          data-testid="settings-feedback"
-          onSelect={() => setFeedbackOpen(true)}
-          title={
-            loggedIn && !expired
-              ? undefined
-              : "Sending feedback needs a velloo cloud account — you can sign in from the dialog."
-          }
-        >
-          <Bug />
-          Send feedback…
-        </DropdownMenuItem>
+        {backend.capabilities.feedback ? (
+          <DropdownMenuItem
+            data-testid="settings-feedback"
+            onSelect={() => setFeedbackOpen(true)}
+            title={
+              loggedIn && !expired
+                ? undefined
+                : "Sending feedback needs a velloo cloud account — you can sign in from the dialog."
+            }
+          >
+            <Bug />
+            Send feedback…
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem data-testid="settings-hints" onSelect={showTips}>
           <Compass />
           Show tips again
@@ -368,8 +374,8 @@ export function SettingsMenu() {
             </a>
           </DropdownMenuItem>
         ) : null}
-        <DropdownMenuSeparator />
-        {loggedIn && !expired ? (
+        {backend.capabilities.accountSignIn ? <DropdownMenuSeparator /> : null}
+        {!backend.capabilities.accountSignIn ? null : loggedIn && !expired ? (
           <DropdownMenuItem onSelect={onLogout}>
             <LogOut />
             Log out

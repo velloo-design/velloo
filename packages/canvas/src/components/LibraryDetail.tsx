@@ -3,6 +3,7 @@ import type { SnippetParam } from "@velloo/schema";
 import { PanelsTopLeft } from "lucide-react";
 import { useMemo } from "react";
 import type { SnippetMeta } from "../api.ts";
+import { backend } from "../backend.ts";
 import { categoryForComponent } from "../library-categories.ts";
 import { onRenderOrigin, useRenderOrigin } from "../render-origin.ts";
 import { formatParamDefault } from "../snippet-params.ts";
@@ -100,6 +101,7 @@ function ComponentDetail({ item }: { item: LibraryItemRef }) {
           <Card className="py-0">
             <div className={PREVIEW_INSET}>
               <iframe
+                sandbox={backend.frameSandbox}
                 src={renderUrl(undefined, { w: 720, h: 220 })}
                 title={`${item.id} preview`}
                 loading="lazy"
@@ -185,6 +187,7 @@ function VariantsMatrix({
                 return (
                   <TableCell key={`${row ?? ri}-${col ?? ci}`} className="p-3">
                     <iframe
+                      sandbox={backend.frameSandbox}
                       src={renderUrl(props, { w: 280, h: 80 })}
                       title={`${componentId} ${row ?? ""} ${col ?? ""}`}
                       loading="lazy"
@@ -306,6 +309,7 @@ function SnippetDetail({ item, snippets }: { item: LibraryItemRef; snippets: Sni
           <Card className="py-0">
             <div className={PREVIEW_INSET}>
               <iframe
+                sandbox={backend.frameSandbox}
                 src={onRenderOrigin(
                   `/api/render/snippet/${encodeURIComponent(item.id)}?w=720&h=260&v=${themeVersion}${previewModeQs}`,
                 )}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { backend } from "../../backend.ts";
 
 /**
  * The daemon takes two pictures at once and a board asks for hundreds; more in
@@ -55,8 +56,9 @@ function loadPicture(url: string, done: (ok: boolean) => void): () => void {
   };
 }
 
-/** The frame's render URL, as the daemon's picture of it. */
-export function pictureUrl(renderSrc: string): string {
+/** The frame's render URL, as the daemon's picture of it; null for a host that takes none. */
+export function pictureUrl(renderSrc: string): string | null {
+  if (backend.frameUrl) return null;
   return renderSrc.replace("/api/render/", "/api/render/picture/");
 }
 

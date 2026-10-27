@@ -14,6 +14,7 @@ import type {
   UpdateSketchbookBody,
 } from "@velloo/protocol";
 import type { SketchbookFile } from "@velloo/schema";
+import { apiFetch } from "../backend.ts";
 import { onRenderOrigin } from "../render-origin.ts";
 import { getJson } from "./discovery.ts";
 import { postJson, toApiError } from "./http.ts";
@@ -45,7 +46,7 @@ export const sketchbook = {
   },
   /** Null when there is no such sketchbook (deleted, or a stale link). */
   async fetch(id: string): Promise<SketchbookState | null> {
-    const res = await fetch(`/api/sketchbook/state?id=${encodeURIComponent(id)}`);
+    const res = await apiFetch(`/api/sketchbook/state?id=${encodeURIComponent(id)}`);
     if (res.status === 404) return null;
     if (!res.ok) throw await toApiError(res, "sketchbook");
     return (await res.json()) as SketchbookState;

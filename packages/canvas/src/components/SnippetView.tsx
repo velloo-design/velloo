@@ -3,6 +3,7 @@ import { ArrowLeft, MousePointerClick, Pencil, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { postMutate } from "../api/http.ts";
 import { fetchSnippet, type SnippetMeta } from "../api.ts";
+import { backend } from "../backend.ts";
 import { IframeChannel } from "../iframe-channel.ts";
 import { onRenderOrigin, useRenderOrigin } from "../render-origin.ts";
 import { useCanvas } from "../store.ts";
@@ -307,6 +308,7 @@ export function SnippetView({ snippetId, snippetMeta, presets }: Props) {
                 style={{ width: viewport.w, height: viewport.h }}
               >
                 <iframe
+                  sandbox={backend.frameSandbox}
                   ref={iframeRef}
                   title={`${snippet.name} preview`}
                   src={previewUrl}

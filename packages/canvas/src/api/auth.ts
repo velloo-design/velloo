@@ -1,4 +1,5 @@
 import type { FreePlan, InitOffer } from "@velloo/protocol";
+import { apiFetch } from "../backend.ts";
 import { postJson } from "./http.ts";
 
 export interface CloudAccount {
@@ -64,7 +65,7 @@ const LOGGED_OUT: AuthStatus = { loggedIn: false, verified: null, login: { state
 export const auth = {
   /** Current velloo-cloud account state (served live from the CLI's ~/.velloo). */
   async status(): Promise<AuthStatus> {
-    const res = await fetch("/api/auth/status");
+    const res = await apiFetch("/api/auth/status");
     if (!res.ok) return LOGGED_OUT;
     return (await res.json()) as AuthStatus;
   },

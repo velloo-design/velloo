@@ -1,5 +1,6 @@
 import type { Manifest, StyleChannel } from "@velloo/provider";
 import type { Board, Screen, Snippet, SnippetParam, Theme, ViewportPreset } from "@velloo/schema";
+import { apiFetch } from "../backend.ts";
 import { onRenderOrigin } from "../render-origin.ts";
 import type { AnnotationEntry, CanvasNoteEntry } from "../store.ts";
 import { toApiError } from "./http.ts";
@@ -93,7 +94,7 @@ export interface SnippetMeta {
  * shape across the whole API layer.
  */
 export async function getJson<T>(path: string, label: string): Promise<T> {
-  const res = await fetch(path);
+  const res = await apiFetch(path);
   if (!res.ok) throw await toApiError(res, label);
   return (await res.json()) as T;
 }
@@ -152,7 +153,16 @@ export function fetchTheme(name?: string): Promise<Theme> {
   return getJson(`/api/theme${q}`, "fetchTheme");
 }
 
-export function renderUrl(screenId: string, w: number, h: number, theme?: string): string {
+/** A screen's render, `query` carrying what else decides it (`mode=dark&v=3`). */
+export function renderUrl(
+  screenId: string,
+  w: number,
+  h: number,
+  theme?: string,
+  query?: string,
+): string {
   const themeParam = theme ? `&theme=${encodeURIComponent(theme)}` : "";
-  return onRenderOrigin(`/api/render/${encodeURIComponent(screenId)}?w=${w}&h=${h}${themeParam}`);
+  return onRenderOrigin(
+    `/api/render/${encodeURIComponent(screenId)}?w=${w}&h=${h}${themeParam}${query ? `&${query}` : ""}`,
+  );
 }

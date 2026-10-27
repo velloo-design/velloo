@@ -1,5 +1,9 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { frameRenderSrc, previewRenderSrc } from "../frame-render-src.ts";
+import { setRenderOrigin } from "../render-origin.ts";
+
+beforeAll(() => setRenderOrigin("http://127.0.0.1:7400"));
+afterAll(() => setRenderOrigin(null));
 
 const frame = { screen: "home", w: 1440, h: 900 };
 

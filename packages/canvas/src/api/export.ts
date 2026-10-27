@@ -4,6 +4,7 @@
  * server's error message (the routes answer `{error}` JSON) so callers can
  * toast them; inlining caveats come back as strings for an info toast.
  */
+import { apiFetch } from "../backend.ts";
 
 export type ExportFormat = "png" | "pdf" | "html";
 export type ExportMode = "light" | "dark" | "compare";
@@ -21,7 +22,7 @@ export async function downloadExport(req: ExportRequest): Promise<string[]> {
   const params = new URLSearchParams({ mode: req.mode });
   if (req.scale && req.scale !== 1) params.set("scale", String(req.scale));
   const url = `/api/export/${req.kind}/${encodeURIComponent(req.id)}.${req.format}?${params}`;
-  const res = await fetch(url);
+  const res = await apiFetch(url);
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(body.error ?? `export failed (${res.status})`);

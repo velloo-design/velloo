@@ -2,6 +2,7 @@ import { parseSocketFrame } from "@velloo/protocol";
 import { parseAgentFrame } from "@velloo/protocol/agent";
 import { setApiConnected } from "./api/connection.ts";
 import { fetchSnippet } from "./api.ts";
+import { backend } from "./backend.ts";
 import { announceCommentArrival } from "./comment-arrivals.ts";
 import { announceLanguageChange } from "./language-notice.ts";
 import { refreshRenderOrigin } from "./render-origin.ts";
@@ -30,19 +31,75 @@ function openIfNoBoard(boardId: string): void {
   void s.selectBoard(boardId);
 }
 
+/** What the live-update loop needs from a connection, whichever transport carries it. */
+interface LiveSocket {
+  onopen: (() => void) | null;
+  onmessage: ((ev: { data: unknown }) => void) | null;
+  onclose: (() => void) | null;
+  onerror: (() => void) | null;
+  close(): void;
+  /** Whether it is still connected: it can drop while a handler awaits. */
+  isOpen(): boolean;
+}
+
 /** `WebSocket.OPEN`, spelled out: tests stand a fake in for the global. */
 const OPEN = 1;
 
+/**
+ * Server-sent events, shaped like the socket: a host serving the canvas over
+ * plain HTTP (Velloo cloud) sends the same frames this way. An error ends the
+ * stream and hands reconnection to the loop below, as a closed socket does.
+ */
+function sseSocket(url: string): LiveSocket {
+  const source = new EventSource(url, { withCredentials: true });
+  let closed = false;
+  const socket: LiveSocket = {
+    onopen: null,
+    onmessage: null,
+    onclose: null,
+    onerror: null,
+    isOpen: () => !closed,
+    close() {
+      if (closed) return;
+      closed = true;
+      source.close();
+      socket.onclose?.();
+    },
+  };
+  source.onopen = () => socket.onopen?.();
+  source.onmessage = (ev) => socket.onmessage?.({ data: ev.data });
+  source.onerror = () => socket.close();
+  return socket;
+}
+
+function openLiveSocket(): LiveSocket {
+  const events = backend.events;
+  if (events.kind === "sse") return sseSocket(events.url);
+  const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+  const ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+  const socket: LiveSocket = {
+    onopen: null,
+    onmessage: null,
+    onclose: null,
+    onerror: null,
+    isOpen: () => ws.readyState === OPEN,
+    close: () => ws.close(),
+  };
+  ws.onopen = () => socket.onopen?.();
+  ws.onmessage = (ev) => socket.onmessage?.({ data: ev.data });
+  ws.onclose = () => socket.onclose?.();
+  ws.onerror = () => socket.onerror?.();
+  return socket;
+}
+
 export function connectWs(): () => void {
-  let socket: WebSocket | null = null;
+  let socket: LiveSocket | null = null;
   let stopped = false;
   let retryDelay = 250;
 
   function open() {
     if (stopped) return;
-    const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const url = `${proto}//${window.location.host}/ws`;
-    const ws = new WebSocket(url);
+    const ws = openLiveSocket();
     socket = ws;
 
     ws.onopen = async () => {
@@ -54,7 +111,7 @@ export function connectWs(): () => void {
       // The daemon may have dropped again while we asked, or the canvas let
       // go of it. Calling a dead socket connected would leave the next one
       // thinking nothing was missed, and skip the resync that refetches it.
-      if (stopped || socket !== ws || ws.readyState !== OPEN) return;
+      if (stopped || socket !== ws || !ws.isOpen()) return;
       setApiConnected(true);
       const state = useCanvas.getState();
       const wasDisconnected = state.wsEverConnected && !state.wsConnected;
