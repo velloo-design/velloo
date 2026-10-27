@@ -26,6 +26,7 @@ import type { Screen, Theme } from "@velloo/schema";
 import type { MutationContext } from "./mutations/context.ts";
 import { libraryIdForScreen, providerForScreen } from "./mutations/lookup.ts";
 
+export { expandPrompt, type ThreadLookup } from "./agent/context.ts";
 export {
   activeBoards,
   type DesignFolder,
