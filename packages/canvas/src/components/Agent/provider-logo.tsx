@@ -1,9 +1,10 @@
-import { SquareTerminal } from "lucide-react";
+import { Bot, SquareTerminal } from "lucide-react";
 
 /**
  * The marks of the agents people bring, from Simple Icons (CC0). Each is the
  * vendor's own logo, used only to say which agent a session runs; an agent
- * without one here gets the generic terminal.
+ * without one here gets the generic terminal. Velloo's own design agent (in
+ * Velloo cloud) isn't a CLI, so it gets the agent mark the tab uses.
  */
 const MARKS: Record<string, { path: string; color?: string }> = {
   codex: {
@@ -42,6 +43,7 @@ const MARKS: Record<string, { path: string; color?: string }> = {
 };
 
 export function ProviderLogo({ provider, size = 16 }: { provider: string; size?: number }) {
+  if (provider === "velloo") return <Bot size={size} aria-hidden />;
   const mark = MARKS[provider];
   if (!mark) return <SquareTerminal size={size} aria-hidden />;
   return (

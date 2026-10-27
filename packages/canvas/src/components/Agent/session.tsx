@@ -23,6 +23,7 @@ import {
   X,
 } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { backend } from "../../backend.ts";
 import { PulseDot } from "../PulseDot.tsx";
 import {
   AlertDialog,
@@ -621,6 +622,8 @@ interface StartModels {
   onPick(provider: string, model: string | undefined): void;
 }
 
+const agentsLabel = () => (backend.capabilities.localAgents ? "Agents on this computer" : "Agents");
+
 /** A returning person's agents shown as cards, with their account and model; the rest are rows. */
 const FEATURED = 3;
 
@@ -699,9 +702,11 @@ function StartButton(props: PickerProps & { provider: AgentProviderInfo; compact
 
 /** First use: every agent as a card that says what it is and what it needs. */
 function ProviderCards(props: PickerProps) {
-  const notYetListed = MORE_AGENTS.filter((name) => !props.providers.some((p) => p.label === name));
+  const notYetListed = backend.capabilities.localAgents
+    ? MORE_AGENTS.filter((name) => !props.providers.some((p) => p.label === name))
+    : [];
   return (
-    <ItemGroup className="gap-2" aria-label="Agents on this computer">
+    <ItemGroup className="gap-2" aria-label={agentsLabel()}>
       {props.providers.map((p) => {
         const ready = p.status === "ready";
         return (
@@ -769,7 +774,7 @@ function ProviderRows(props: PickerProps) {
   return (
     <div className="flex flex-col gap-2">
       {featured.length > 0 ? (
-        <ItemGroup className="gap-2" aria-label="Agents on this computer">
+        <ItemGroup className="gap-2" aria-label={agentsLabel()}>
           {featured.map((p) => (
             <FeaturedProvider key={p.id} {...props} provider={p} />
           ))}
@@ -1210,7 +1215,9 @@ export function AgentStart(props: AgentStartProps) {
                 </EmptyMedia>
                 <EmptyTitle className="text-sm">Start an agent session</EmptyTitle>
                 <EmptyDescription className="text-xs">
-                  Your coding agent works on this design and its code, beside the canvas.
+                  {backend.capabilities.localAgents
+                    ? "Your coding agent works on this design and its code, beside the canvas."
+                    : "Velloo's design agent changes this design with the app's own components. It never sees or changes the app's code."}
                 </EmptyDescription>
               </EmptyHeader>
             </Empty>
@@ -1223,8 +1230,9 @@ export function AgentStart(props: AgentStartProps) {
       <div className="flex items-start gap-2 border-t border-border px-3 py-3 text-[11px] leading-snug text-muted-foreground">
         <Lock size={12} className="mt-0.5 shrink-0" aria-hidden />
         <span>
-          Agents run on this computer, signed in with your own accounts. Velloo never sees your
-          credentials.
+          {backend.capabilities.localAgents
+            ? "Agents run on this computer, signed in with your own accounts. Velloo never sees your credentials."
+            : "Runs in Velloo cloud on your organization's AI credits, and changes this design only."}
         </span>
       </div>
     </div>

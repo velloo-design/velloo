@@ -63,6 +63,7 @@ const cloud = () =>
       export: false,
       feedback: false,
       sketchbook: false,
+      localAgents: false,
     },
   });
 
