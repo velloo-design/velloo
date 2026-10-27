@@ -765,6 +765,7 @@ export type {
   SignInRequired,
 } from "./cloud.ts";
 export { asBoardLimit, asSignInRequired, boardLimitReached, signInRequired } from "./cloud.ts";
+export * from "./cloud-design/index.ts";
 export { SharedCommentsClient, type SharedRefreshResult } from "./cloud-comments.ts";
 export type { DesignFolder } from "./design-folder.ts";
 export {

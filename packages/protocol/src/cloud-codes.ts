@@ -39,6 +39,11 @@ export const CLOUD_ERROR_CODES = [
   "unavailable",
   /** Blob-store outage — distinguishable from a genuine 500 bug. */
   "storage_unavailable",
+  /**
+   * Designing from the cloud needs the organization to accept the current
+   * cloud design terms first — or again, after they change.
+   */
+  "terms_not_accepted",
   /** The catch-all the gateway emits for an unhandled throw. */
   "internal",
 ] as const;

@@ -275,7 +275,7 @@ function defaultPublishTitle(folderRoot: string): string {
  * folders get one on their first publish — written back through the raw file
  * (not the parsed Config) so unknown fields survive the round-trip.
  */
-async function ensureFolderId(
+export async function ensureFolderId(
   folder: string,
   existing: string | undefined,
   report: PublishReporter,
@@ -325,7 +325,7 @@ function gitProbe(folder: string): ExecFileSyncOptionsWithStringEncoding {
   return { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: designGitEnv(folder) };
 }
 
-function gitCommitSha(folder: string): string | null {
+export function gitCommitSha(folder: string): string | null {
   try {
     const probe = gitProbe(folder);
     const dirty = execFileSync("git", ["-C", folder, "status", "--porcelain"], probe);
