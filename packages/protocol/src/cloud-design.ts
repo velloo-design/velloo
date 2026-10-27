@@ -162,7 +162,96 @@ export type StartCloudSetupBody = z.infer<typeof StartCloudSetupBodySchema>;
 export const CloudSetupOutcomeSchema = z.object({
   design: CloudDesignSummarySchema,
   created: z.boolean(),
+  upload: z.object({
+    uploadedFiles: z.number(),
+    uploadedBytes: z.number(),
+    reusedFiles: z.number(),
+    kitChanged: z.boolean(),
+    designChanged: z.boolean(),
+    keptCloudEdits: z.boolean(),
+  }),
+  fidelity: z.union([
+    z.object({
+      ran: z.literal(true),
+      screens: z.array(
+        z.object({
+          screenId: z.string(),
+          name: z.string(),
+          changedRatio: z.number(),
+          comparePath: z.string(),
+        }),
+      ),
+    }),
+    z.object({ ran: z.literal(false), reason: z.string() }),
+  ]),
   acceptedTerms: z.string().nullable(),
   notes: z.array(z.string()),
 });
 export type CloudSetupOutcome = z.infer<typeof CloudSetupOutcomeSchema>;
+
+// Uploads. Every file is content-addressed by the sha256 of the bytes setup
+// read, so running setup again with nothing changed uploads nothing.
+
+const Sha256 = z.string().regex(/^[a-f0-9]{64}$/);
+
+/** One uploaded file: its content hash, size and media type. */
+export const CloudFileEntrySchema = z.object({
+  sha: Sha256,
+  size: z.number().int().nonnegative(),
+  type: z.string().min(1),
+});
+export type CloudFileEntry = z.infer<typeof CloudFileEntrySchema>;
+
+/** Folder- or kit-relative path → file. */
+export const CloudFileMapSchema = z.record(z.string().min(1).max(512), CloudFileEntrySchema);
+export type CloudFileMap = z.infer<typeof CloudFileMapSchema>;
+
+/** `POST /v1/cloud-designs/:id/objects/missing`: which of these the cloud doesn't hold yet. */
+export const MissingObjectsBodySchema = z.strictObject({ shas: z.array(Sha256).max(5000) });
+export const MissingObjectsResponseSchema = z.object({ missing: z.array(Sha256) });
+
+/**
+ * `POST /v1/cloud-designs/:id/objects`, multipart: each `file` part named by
+ * its path. The cloud hashes what arrives itself.
+ */
+export const UploadObjectsResponseSchema = z.object({
+  stored: z.array(z.object({ path: z.string(), sha: Sha256 })),
+});
+
+export const CloudKitLibrarySchema = z.object({
+  bundle: z.string(),
+  refs: z.array(z.string()),
+  unavailable: z.array(z.string()),
+  /** Drawn from the server render inside the mount; see the kit's own note. */
+  staticRefs: z.array(z.string()).default([]),
+});
+
+/** `PUT /v1/cloud-designs/:id/kit`: the app's component kit. Unchanged ⇒ nothing new. */
+export const PutCloudKitBodySchema = z.strictObject({
+  format: z.number().int().positive(),
+  files: CloudFileMapSchema,
+  libraries: z.record(z.string(), CloudKitLibrarySchema),
+  termsVersion: z.string().min(1),
+});
+export type PutCloudKitBody = z.infer<typeof PutCloudKitBodySchema>;
+export const PutCloudKitResponseSchema = z.object({ kitId: z.string(), changed: z.boolean() });
+
+/**
+ * `PUT /v1/cloud-designs/:id/setup-version`: the design folder as setup read
+ * it. It becomes the cloud design's head unless people have edited the design
+ * in the cloud since the last setup — then the cloud keeps their work and says
+ * so (`kept`), and a design pull request is the way to bring the two together.
+ */
+export const PutSetupVersionBodySchema = z.strictObject({
+  files: CloudFileMapSchema,
+  baseCommitSha: z.string().nullable(),
+  baseRepo: z.string().nullable(),
+  termsVersion: z.string().min(1),
+});
+export type PutSetupVersionBody = z.infer<typeof PutSetupVersionBodySchema>;
+export const PutSetupVersionResponseSchema = z.object({
+  versionId: z.string().nullable(),
+  changed: z.boolean(),
+  kept: z.boolean(),
+});
+export type PutSetupVersionResponse = z.infer<typeof PutSetupVersionResponseSchema>;

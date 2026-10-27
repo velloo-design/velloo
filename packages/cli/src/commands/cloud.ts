@@ -5,6 +5,7 @@ import pc from "picocolors";
 import { defaultCloudUrl } from "../cloud.ts";
 import { loadCredential, normalizeCloudUrl } from "../cloud-credentials.ts";
 import type { CloudTarget } from "../cloud-design/client.ts";
+import { fidelityVerdict } from "../cloud-design/fidelity.ts";
 import {
   type CloudSetupPlan,
   describeCloudSetupError,
@@ -38,9 +39,11 @@ async function cloudTarget(
 }
 
 const kb = (bytes: number) =>
-  bytes >= 1024 * 1024
-    ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
-    : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  bytes === 0
+    ? "0 KB"
+    : bytes >= 1024 * 1024
+      ? `${(bytes / 1024 / 1024).toFixed(1)} MB`
+      : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 
 const KIND_LABEL: Record<CloudSetupManifest["entries"][number]["kind"], string> = {
   design: "Design folder: screens, boards, snippets, theme",
@@ -99,6 +102,140 @@ function describeManifest(plan: CloudSetupPlan, everyFile: boolean): string {
   return lines.join("\n");
 }
 
+interface SetupArgs {
+  design?: string | undefined;
+  url?: string | undefined;
+  token?: string | undefined;
+  team?: string | undefined;
+  "accept-terms"?: string | undefined;
+  yes?: boolean | undefined;
+  list?: boolean | undefined;
+  "no-fidelity"?: boolean | undefined;
+}
+
+/**
+ * `setup` and `sync` are one flow. `sync` is setup for CI: it never asks,
+ * prints only what changed, and refreshes the cloud design from the commit it
+ * runs on — the component kit always, the design folder unless people have
+ * edited the design in the cloud since.
+ */
+async function runSetup(cmd: "cloud setup" | "cloud sync", args: SetupArgs): Promise<void> {
+  const interactive = cmd === "cloud setup";
+  const root = await resolveDesign(args.design, cmd);
+  const cloud = await cloudTarget(cmd, args);
+  if (interactive) console.log(pc.dim(`velloo ${cmd}: building your components for the browser…`));
+  const planned = await planCloudSetup(root, cloud);
+  if (!planned.ok) fail(cmd, describeCloudSetupError(planned.error));
+  const plan = planned.value;
+  if (interactive) {
+    console.log(`\n${pc.bold(plan.name)} → ${plan.terms.organizationName}\n`);
+    console.log(describeManifest(plan, args.list ?? false));
+    console.log("");
+  }
+  if (plan.kit.failures.length > 0) {
+    fail(cmd, describeCloudSetupError({ kind: "KitFailed", failures: plan.kit.failures }));
+  }
+
+  const terms = plan.terms;
+  let acceptTerms = false;
+  if (!terms.current) {
+    if (!terms.canAccept) {
+      fail(
+        cmd,
+        `${terms.organizationName} hasn't accepted the cloud design terms (version ${terms.version}), and only its owner or an admin can. Ask one of them to run \`velloo cloud setup\` or accept at ${terms.url}.`,
+      );
+    }
+    const given = args["accept-terms"];
+    if (given !== undefined) {
+      if (given !== terms.version) {
+        fail(
+          cmd,
+          `--accept-terms ${given} doesn't match the terms in force (version ${terms.version}). Review them at ${terms.url}.`,
+        );
+      }
+      acceptTerms = true;
+    } else if (!interactive || !process.stdin.isTTY) {
+      fail(
+        cmd,
+        `the cloud design terms (version ${terms.version}) need accepting. Review them at ${terms.url}, then run \`velloo cloud setup\` or pass --accept-terms ${terms.version}.`,
+      );
+    } else {
+      const answer = await confirm({
+        message: `Accept the cloud design terms (version ${terms.version}) for ${terms.organizationName} and upload?`,
+        initialValue: false,
+      });
+      if (isCancel(answer) || !answer) fail(cmd, "nothing was uploaded.");
+      acceptTerms = true;
+    }
+  } else if (interactive && !args.yes) {
+    if (!process.stdin.isTTY) fail(cmd, "pass --yes to upload without a prompt.");
+    const answer = await confirm({ message: "Upload?", initialValue: false });
+    if (isCancel(answer) || !answer) fail(cmd, "nothing was uploaded.");
+  }
+
+  const result = await runCloudSetup(plan, cloud, {
+    acceptTerms,
+    teamId: args.team,
+    fidelity: args["no-fidelity"] !== true,
+  });
+  if (!result.ok) fail(cmd, describeCloudSetupError(result.error));
+  const out = result.value;
+  for (const note of out.notes) console.log(pc.dim(`velloo ${cmd}: ${note}`));
+  if (out.acceptedTerms) {
+    console.log(
+      `velloo ${cmd}: ${terms.organizationName} accepted the cloud design terms (version ${out.acceptedTerms}).`,
+    );
+  }
+  const u = out.upload;
+  console.log(
+    `velloo ${cmd}: uploaded ${u.uploadedFiles} file${u.uploadedFiles === 1 ? "" : "s"} (${kb(u.uploadedBytes)}); ${u.reusedFiles} already in the cloud.`,
+  );
+  console.log(
+    `velloo ${cmd}: components ${u.kitChanged ? "updated" : "unchanged"}; design folder ${u.designChanged ? "updated" : "unchanged"}.`,
+  );
+  const f = out.fidelity;
+  if (f.ran) {
+    console.log(
+      `velloo ${cmd}: compared ${f.screens.length} screen(s) rendered locally and in the cloud:`,
+    );
+    for (const screen of f.screens) {
+      const verdict = fidelityVerdict(screen.changedRatio);
+      const pct = `${(screen.changedRatio * 100).toFixed(1)}% of pixels differ`;
+      const line = `  ${screen.name}: ${verdict} (${pct})`;
+      console.log(verdict === "differs" ? pc.yellow(line) : line);
+      if (verdict !== "matches") console.log(pc.dim(`    local │ cloud: ${screen.comparePath}`));
+    }
+  } else if (f.reason !== "skipped") {
+    console.log(pc.dim(`velloo ${cmd}: skipped comparing local and cloud renders: ${f.reason}`));
+  }
+  if (u.keptCloudEdits) {
+    console.log(
+      `velloo ${cmd}: the design was edited in the cloud since the last setup, so the cloud kept those edits instead of this folder. Open a design pull request from the cloud to bring them into the repository.`,
+    );
+  }
+  const verb = out.created
+    ? "set up"
+    : u.kitChanged || u.designChanged
+      ? "updated"
+      : "nothing new for";
+  console.log(`velloo ${cmd}: ${verb} ${pc.bold(out.design.name)} → ${out.design.url}`);
+}
+
+const FIDELITY_ARG = {
+  "no-fidelity": {
+    type: "boolean",
+    description: "Skip comparing local and cloud renders of sample screens",
+    default: false,
+  },
+} as const;
+
+const TERMS_ARG = {
+  "accept-terms": {
+    type: "string",
+    description: "Accept this version of the cloud design terms without asking (owners and admins)",
+  },
+} as const;
+
 const setup = defineCommand({
   meta: {
     name: "setup",
@@ -112,11 +249,8 @@ const setup = defineCommand({
       type: "string",
       description: "Team to set the design up in (default: your default team)",
     },
-    "accept-terms": {
-      type: "string",
-      description:
-        "Accept this version of the cloud design terms without asking (owners and admins; for CI)",
-    },
+    ...TERMS_ARG,
+    ...FIDELITY_ARG,
     yes: { type: "boolean", description: "Upload without asking to confirm", default: false },
     list: {
       type: "boolean",
@@ -124,69 +258,26 @@ const setup = defineCommand({
       default: false,
     },
   },
-  async run({ args }) {
-    const root = await resolveDesign(args.design, "cloud setup");
-    const cloud = await cloudTarget("cloud setup", args);
-    console.log(pc.dim("velloo cloud setup: building your components for the browser…"));
-    const planned = await planCloudSetup(root, cloud);
-    if (!planned.ok) fail("cloud setup", describeCloudSetupError(planned.error));
-    const plan = planned.value;
-    console.log(`\n${pc.bold(plan.name)} → ${plan.terms.organizationName}\n`);
-    console.log(describeManifest(plan, args.list));
-    console.log("");
+  run: ({ args }) => runSetup("cloud setup", args),
+});
 
-    const terms = plan.terms;
-    let acceptTerms = false;
-    if (!terms.current) {
-      if (!terms.canAccept) {
-        fail(
-          "cloud setup",
-          `${terms.organizationName} hasn't accepted the cloud design terms (version ${terms.version}), and only its owner or an admin can. Ask one of them to run setup or accept at ${terms.url}.`,
-        );
-      }
-      const given = args["accept-terms"];
-      if (given !== undefined) {
-        if (given !== terms.version) {
-          fail(
-            "cloud setup",
-            `--accept-terms ${given} doesn't match the terms in force (version ${terms.version}). Review them at ${terms.url}.`,
-          );
-        }
-        acceptTerms = true;
-      } else if (!process.stdin.isTTY) {
-        fail(
-          "cloud setup",
-          `the cloud design terms need accepting. Review them at ${terms.url}, then pass --accept-terms ${terms.version}.`,
-        );
-      } else {
-        const answer = await confirm({
-          message: `Accept the cloud design terms (version ${terms.version}) for ${terms.organizationName} and upload?`,
-          initialValue: false,
-        });
-        if (isCancel(answer) || !answer) fail("cloud setup", "nothing was uploaded.");
-        acceptTerms = true;
-      }
-    } else if (!args.yes) {
-      if (!process.stdin.isTTY) fail("cloud setup", "pass --yes to upload without a prompt.");
-      const answer = await confirm({ message: "Upload?", initialValue: false });
-      if (isCancel(answer) || !answer) fail("cloud setup", "nothing was uploaded.");
-    }
-
-    const result = await runCloudSetup(plan, cloud, { acceptTerms, teamId: args.team });
-    if (!result.ok) fail("cloud setup", describeCloudSetupError(result.error));
-    for (const note of result.value.notes) console.log(pc.dim(`velloo cloud setup: ${note}`));
-    if (result.value.acceptedTerms) {
-      console.log(
-        `velloo cloud setup: ${terms.organizationName} accepted the cloud design terms (version ${result.value.acceptedTerms}).`,
-      );
-    }
-    console.log(
-      `velloo cloud setup: ${result.value.created ? "set up" : "found"} ${pc.bold(result.value.design.name)} → ${result.value.design.url}`,
-    );
+const sync = defineCommand({
+  meta: {
+    name: "sync",
+    description:
+      "Refresh a cloud design's components and design folder without prompts — for CI, e.g. on merge to main (token from $VELLOO_CLOUD_TOKEN)",
   },
+  args: {
+    design: { type: "positional", required: false, description: DESIGN_ARG_DESCRIPTION },
+    ...CLOUD_ARGS,
+    team: { type: "string", description: "Team the design is set up in, the first time" },
+    ...TERMS_ARG,
+    ...FIDELITY_ARG,
+  },
+  run: ({ args }) => runSetup("cloud sync", args),
 });
 
 export default defineCommand({
   meta: { name: "cloud", description: "Design in velloo cloud with your app's components" },
-  subCommands: { setup },
+  subCommands: { setup, sync },
 });

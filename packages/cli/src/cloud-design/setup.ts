@@ -33,6 +33,8 @@ import {
   createCloudDesign,
   getCloudDesignTerms,
 } from "./client.ts";
+import { checkCloudFidelity, type FidelityReport } from "./fidelity.ts";
+import { type CloudUploadOutcome, uploadCloudDesign } from "./upload.ts";
 
 export interface CloudSetupPlan {
   root: string;
@@ -48,6 +50,10 @@ export interface CloudSetupPlan {
 
 export type CloudSetupError =
   | CloudError
+  /** A design-folder file changed between review and upload. */
+  | { kind: "ChangedSinceReview"; path: string }
+  /** The kit can't be uploaded: a bundle failed to build, imports server code, or is too large. */
+  | { kind: "KitFailed"; failures: CloudKit["failures"] }
   /** The organization hasn't accepted the current terms, and this person can't. */
   | { kind: "TermsNotAccepted"; terms: CloudDesignTermsStatus }
   /** The terms need accepting and the person running setup didn't. */
@@ -80,6 +86,9 @@ export async function planCloudSetup(
 export interface CloudSetupResult {
   design: CloudDesignSummary;
   created: boolean;
+  upload: CloudUploadOutcome;
+  /** Sample screens rendered locally and in the cloud, compared. */
+  fidelity: FidelityReport;
   /** The terms acceptance this run recorded, when it recorded one. */
   acceptedTerms: string | null;
   notes: string[];
@@ -88,8 +97,9 @@ export interface CloudSetupResult {
 export async function runCloudSetup(
   plan: CloudSetupPlan,
   cloud: CloudTarget,
-  opts: { acceptTerms: boolean; teamId?: string | undefined },
+  opts: { acceptTerms: boolean; teamId?: string | undefined; fidelity?: boolean },
 ): Promise<Result<CloudSetupResult, CloudSetupError>> {
+  if (plan.kit.failures.length > 0) return err({ kind: "KitFailed", failures: plan.kit.failures });
   const notes: string[] = [];
   let acceptedTerms: string | null = null;
   if (!plan.terms.current) {
@@ -114,13 +124,26 @@ export async function runCloudSetup(
     ...(opts.teamId ? { teamId: opts.teamId } : {}),
   });
   if (!created.ok) return created;
-  return ok({ ...created.value, acceptedTerms, notes });
+  const upload = await uploadCloudDesign(plan, cloud, created.value.design.id);
+  if (!upload.ok) return upload;
+  const fidelity: FidelityReport =
+    opts.fidelity === false
+      ? { ran: false, reason: "skipped" }
+      : await checkCloudFidelity(plan.root, cloud, created.value.design.id);
+  return ok({ ...created.value, upload: upload.value, fidelity, acceptedTerms, notes });
 }
 
 export function describeCloudSetupError(error: CloudSetupError): string {
   switch (error.kind) {
     case "TermsNotAccepted":
       return `${error.terms.organizationName} hasn't accepted the cloud design terms (version ${error.terms.version}), and only its owner or an admin can. Ask one of them to run setup, or to accept at ${error.terms.url}.`;
+    case "ChangedSinceReview":
+      return `${error.path} changed after you reviewed what would upload, so setup stopped. Run it again to review the current files.`;
+    case "KitFailed":
+      return [
+        "your components can't be uploaded yet:",
+        ...error.failures.map((f) => `  ${f.file} ${f.message}\n    Fix: ${f.fix}`),
+      ].join("\n");
     case "TermsNotConfirmed":
       return `Setting up a cloud design needs ${error.terms.organizationName} to accept the cloud design terms (version ${error.terms.version}): ${error.terms.url}`;
     default:

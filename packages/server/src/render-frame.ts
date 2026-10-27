@@ -35,6 +35,13 @@ export interface FrameRenderInput {
   canvasBundle?: RenderOptions["canvasBundle"];
   liveBundleUrl?: string | undefined;
   selectionRing?: boolean;
+  /**
+   * The app's global stylesheet. The daemon reads it from the repository
+   * (`ctx.repo`); a host without one passes what setup uploaded.
+   */
+  appCss?: string;
+  /** Where root-relative URLs resolve: a capture server, when the frame is rendered for a screenshot. */
+  baseHref?: string;
 }
 
 export async function renderFrame(ctx: MutationContext, input: FrameRenderInput): Promise<string> {
@@ -48,13 +55,14 @@ export async function renderFrame(ctx: MutationContext, input: FrameRenderInput)
     renderPass: renderPassForScreen(ctx, owner, theme, dark),
     snippets: ctx.folder.snippets,
     customCss: ctx.folder.customCss,
-    appCss: await appStylesheetFor(ctx.repo, screen.tree),
+    appCss: input.appCss ?? (await appStylesheetFor(ctx.repo, screen.tree)),
     dark,
     ...(input.liveBundleUrl ? { liveBundleUrl: input.liveBundleUrl } : {}),
     ...(input.canvasBundle ? { canvasBundle: input.canvasBundle } : {}),
     ...(input.selectionRing ? { selectionRing: true } : {}),
     scriptNonce: input.nonce,
     ...(input.canvasOrigins ? { canvasOrigins: input.canvasOrigins } : {}),
+    ...(input.baseHref ? { baseHref: input.baseHref } : {}),
     hostStylesheets: hostStylesheetsForScreen(ctx, owner),
   });
   return html;

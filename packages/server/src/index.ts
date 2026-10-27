@@ -710,6 +710,7 @@ export {
   orderedBoards,
   pinnedThemeForScreen,
   resolveNamedTheme,
+  themeByName,
 } from "./design-folder.ts";
 export { findDesignSystemIn } from "./design-system.ts";
 export {
@@ -813,6 +814,7 @@ export {
   writeLocalDesign,
 } from "./project-location.ts";
 export { createServerProviderLoader, resolveProviders } from "./providers.ts";
+export { type FrameRenderInput, frameCsp, renderFrame } from "./render-frame.ts";
 export { createCaptureMount } from "./repo/capture-mount.ts";
 export {
   findRepoManifest,

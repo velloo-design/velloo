@@ -59,6 +59,8 @@ export interface UploadedPalette {
   /** Where frames load the bundle from — the host's own URL for it. */
   url: string;
   refs: ReadonlySet<string>;
+  /** Refs the bundle leaves to the server render (`CloudKitLibrary.staticRefs`). */
+  staticRefs?: readonly string[];
 }
 
 /**
@@ -84,6 +86,12 @@ export function paletteMount(
   const provider = providerForScreen(ctx, screen) as FrameworkAdapter;
   return {
     mounted: true,
-    option: { url: palette.url, themeOptions: provider.themeToNative?.(theme, dark) ?? null },
+    option: {
+      url: palette.url,
+      themeOptions: provider.themeToNative?.(theme, dark) ?? null,
+      ...(palette.staticRefs && palette.staticRefs.length > 0
+        ? { staticRefs: [...palette.staticRefs] }
+        : {}),
+    },
   };
 }

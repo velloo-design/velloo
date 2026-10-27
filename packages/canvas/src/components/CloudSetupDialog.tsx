@@ -168,6 +168,19 @@ export function CloudSetupDialog() {
               {outcome.created ? "Set up" : "Found"} <strong>{outcome.design.name}</strong> in{" "}
               {preview.terms.organizationName}.
             </p>
+            <p className="text-muted-foreground" data-testid="cloud-setup-upload">
+              Uploaded {outcome.upload.uploadedFiles}{" "}
+              {outcome.upload.uploadedFiles === 1 ? "file" : "files"} (
+              {size(outcome.upload.uploadedBytes)}); {outcome.upload.reusedFiles} were already in
+              the cloud.
+            </p>
+            {outcome.upload.keptCloudEdits ? (
+              <p>
+                People edited this design in the cloud since it was last set up, so the cloud kept
+                their work. Open a design pull request from the cloud to bring it into the
+                repository.
+              </p>
+            ) : null}
             {outcome.notes.map((note) => (
               <p key={note} className="text-muted-foreground">
                 {note}

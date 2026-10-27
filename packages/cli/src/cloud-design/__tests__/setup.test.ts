@@ -9,7 +9,7 @@ const server = Bun.serve({
   port: 0,
   async fetch(req) {
     const url = new URL(req.url);
-    const body = req.method === "POST" ? await req.json() : null;
+    const body = req.method === "GET" ? null : await req.json();
     calls.push({ path: url.pathname, body });
     if (url.pathname === "/v1/cloud-design/terms/accept") {
       return Response.json({ ...terms(true), current: true });
@@ -34,6 +34,11 @@ const server = Bun.serve({
         },
         { status: 201 },
       );
+    }
+    if (url.pathname.endsWith("/objects/missing")) return Response.json({ missing: [] });
+    if (url.pathname.endsWith("/kit")) return Response.json({ kitId: "k1", changed: true });
+    if (url.pathname.endsWith("/setup-version")) {
+      return Response.json({ versionId: "v1", changed: true, kept: false });
     }
     return new Response("not found", { status: 404 });
   },
@@ -60,7 +65,7 @@ const plan = (t: CloudDesignTermsStatus): CloudSetupPlan => ({
   manifest: { entries: [], totalBytes: 0, skipped: [], neverUploaded: [], problems: [] },
   terms: t,
   base: { commitSha: null, repo: null },
-  kit: { format: 1, files: [], libraries: {}, problems: [] },
+  kit: { format: 1, files: [], libraries: {}, problems: [], failures: [] },
   design: { files: [], skipped: [] },
 });
 
@@ -90,21 +95,48 @@ describe("cloud setup consent", () => {
   });
 
   test("accepting records the version shown, then sets the design up against it", async () => {
-    const out = await runCloudSetup(plan(terms(false)), cloud, { acceptTerms: true });
+    const out = await runCloudSetup(plan(terms(false)), cloud, {
+      acceptTerms: true,
+      fidelity: false,
+    });
     expect(out.ok).toBe(true);
     if (out.ok) expect(out.value.acceptedTerms).toBe("2026-10-27");
+    // No files in this plan, so nothing to ask about or send: the kit and the
+    // folder are still named, against the terms version shown.
     expect(calls.map((c) => c.path)).toEqual([
       "/v1/cloud-design/terms/accept",
       "/v1/cloud-designs",
+      "/v1/cloud-designs/d1/kit",
+      "/v1/cloud-designs/d1/setup-version",
     ]);
+    expect(calls.at(-1)?.body).toMatchObject({ termsVersion: "2026-10-27" });
     expect(calls[0]?.body).toMatchObject({ version: "2026-10-27" });
     expect(calls[1]?.body).toMatchObject({ folderId: "f1", termsVersion: "2026-10-27" });
   });
 
   test("an organization that already accepted goes straight to setup", async () => {
-    const out = await runCloudSetup(plan(terms(true)), cloud, { acceptTerms: false });
+    const out = await runCloudSetup(plan(terms(true)), cloud, {
+      acceptTerms: false,
+      fidelity: false,
+    });
     expect(out.ok).toBe(true);
     if (out.ok) expect(out.value.acceptedTerms).toBeNull();
-    expect(calls.map((c) => c.path)).toEqual(["/v1/cloud-designs"]);
+    expect(calls[0]?.path).toBe("/v1/cloud-designs");
+  });
+
+  test("a kit that failed to build stops setup before anything is sent", async () => {
+    const failing = plan(terms(true));
+    failing.kit.failures.push({
+      file: "@/lib/db",
+      message: "imports a module that only runs on a server",
+      fix: "Move it.",
+    });
+    const out = await runCloudSetup(failing, cloud, { acceptTerms: false });
+    expect(out.ok).toBe(false);
+    if (!out.ok) {
+      expect(out.error.kind).toBe("KitFailed");
+      expect(describeCloudSetupError(out.error)).toContain("@/lib/db");
+    }
+    expect(calls).toEqual([]);
   });
 });

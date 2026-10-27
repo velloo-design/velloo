@@ -5,6 +5,7 @@ import type { ComponentProvider } from "@velloo/provider";
 import type { Node } from "@velloo/schema";
 import type { DesignFolder } from "../design-folder.ts";
 import { designSystemDoc } from "../design-system.ts";
+import type { CanvasBundleResult } from "../live/canvas-bundle.ts";
 import { folderCanvasBundler } from "../live/canvas-bundler.ts";
 import { appStylesheetFor } from "../repo/app-stylesheet.ts";
 import { createRepoComponents } from "../repo/store.ts";
@@ -28,6 +29,13 @@ import { createRepoComponents } from "../repo/store.ts";
 /** Bumped when a kit's layout changes in a way an older cloud would misread. */
 export const CLOUD_KIT_FORMAT = 1;
 
+/** A palette bundle over this fails setup: frames would load it on every open. */
+export const CLOUD_KIT_BUNDLE_LIMIT_BYTES = 10 * 1024 * 1024;
+
+/** Node's own modules: a browser bundle that imports one was built from server code. */
+const NODE_BUILTINS =
+  /(?:^|["'\s])(?:node:[a-z_/]+|fs|fs\/promises|path|os|child_process|net|tls|dns|http2?|https|zlib|stream|worker_threads|cluster|crypto|module|v8|vm|readline|perf_hooks|async_hooks)(?:["'\s]|$)/;
+
 export interface CloudKitFile {
   path: string;
   bytes: Uint8Array;
@@ -42,6 +50,19 @@ export interface CloudKitLibrary {
   refs: string[];
   /** Refs the bundler could not compile for the browser; the cloud shows a stand-in. */
   unavailable: string[];
+  /**
+   * Refs the bundle doesn't carry but the mount draws from the server render
+   * (velloo's own components with no browser source). The frame's client mount
+   * must be told, or it treats them as missing.
+   */
+  staticRefs: string[];
+}
+
+/** Something that stops setup: the file it is about and what to do. */
+export interface CloudKitFailure {
+  file: string;
+  message: string;
+  fix: string;
 }
 
 export interface CloudKit {
@@ -50,9 +71,52 @@ export interface CloudKit {
   libraries: Record<string, CloudKitLibrary>;
   /** Why parts of the kit won't render in the cloud, in words a person can act on. */
   problems: string[];
+  /** What stops setup. Empty when the kit can upload. */
+  failures: CloudKitFailure[];
 }
 
 const encode = (text: string) => new TextEncoder().encode(text);
+
+/**
+ * What about one library's palette bundle stops setup: a build that failed, an
+ * import of a module that only runs on a server, or a bundle over the size
+ * limit. Each names the file and the fix. Components the bundler left out
+ * (server-only components, ones with no browser source) don't stop setup —
+ * they show a stand-in, as they do on the local canvas.
+ */
+export function bundleFailures(
+  path: string,
+  built: Pick<CanvasBundleResult, "usable" | "errors" | "code">,
+): CloudKitFailure[] {
+  const out: CloudKitFailure[] = [];
+  const serverOnly = built.errors.filter((e) => NODE_BUILTINS.test(e.message));
+  for (const error of serverOnly) {
+    out.push({
+      file: error.importPath ?? path,
+      message: `imports a module that only runs on a server (${error.message})`,
+      fix: "Move the server code out of that component, or leave the component out of the design with hostApp.components.exclude in .design/config.json, then run setup again.",
+    });
+  }
+  if (!built.usable) {
+    if (serverOnly.length === 0) {
+      const first = built.errors[0];
+      out.push({
+        file: first?.importPath ?? path,
+        message: `didn't build for the browser: ${first?.message ?? "no component compiled"}`,
+        fix: "Fix that build error (the local canvas shows the same one), or leave the component out with hostApp.components.exclude in .design/config.json, then run setup again.",
+      });
+    }
+    return out;
+  }
+  if (built.code.length > CLOUD_KIT_BUNDLE_LIMIT_BYTES) {
+    out.push({
+      file: path,
+      message: `is ${(built.code.length / 1024 / 1024).toFixed(1)} MB, over the ${CLOUD_KIT_BUNDLE_LIMIT_BYTES / 1024 / 1024} MB limit for a palette bundle`,
+      fix: "Leave out components designers don't need with hostApp.components.exclude in .design/config.json, then run setup again.",
+    });
+  }
+  return out;
+}
 
 export async function buildCloudKit(
   folder: DesignFolder,
@@ -63,6 +127,7 @@ export async function buildCloudKit(
   const files: CloudKitFile[] = [];
   const libraries: Record<string, CloudKitLibrary> = {};
   const problems: string[] = [];
+  const failures: CloudKitFailure[] = [];
 
   const catalog = await repo.catalog().catch((error: unknown) => {
     problems.push(
@@ -85,10 +150,20 @@ export async function buildCloudKit(
       continue;
     }
     const built = await bundler.build(libraryId, refs);
-    if (!built.usable) {
-      const first = built.errors[0]?.message ?? "no component compiled";
-      problems.push(`The "${libraryId}" components didn't build for the browser: ${first}`);
+    const path = `bundles/${libraryId}.js`;
+    const blocking = bundleFailures(path, built);
+    if (blocking.length > 0) {
+      failures.push(...blocking);
       continue;
+    }
+    const serverOnlyComponents = built.diagnostics.filter((d) => d.code === "server-only");
+    if (serverOnlyComponents.length > 0) {
+      problems.push(
+        `${serverOnlyComponents.length} of your components only run on a server and show a stand-in in the cloud, as they do on the local canvas: ${serverOnlyComponents
+          .slice(0, 6)
+          .map((d) => d.name ?? d.id)
+          .join(", ")}${serverOnlyComponents.length > 6 ? ", …" : ""}`,
+      );
     }
     const unavailable = built.diagnostics
       .filter((entry) => entry.status === "unavailable")
@@ -99,12 +174,12 @@ export async function buildCloudKit(
         `${unavailable.length} component${unavailable.length === 1 ? "" : "s"} in "${libraryId}" didn't compile for the browser and will show a stand-in: ${unavailable.slice(0, 8).join(", ")}${unavailable.length > 8 ? ", …" : ""}`,
       );
     }
-    const path = `bundles/${libraryId}.js`;
     files.push({ path, bytes: encode(built.code), type: "text/javascript", kind: "bundle" });
     libraries[libraryId] = {
       bundle: path,
       refs: refs.filter((ref) => !unavailable.includes(ref)),
       unavailable,
+      staticRefs: [...(built.staticRefs ?? [])].sort(),
     };
   }
 
@@ -141,5 +216,5 @@ export async function buildCloudKit(
     }
   }
 
-  return { format: CLOUD_KIT_FORMAT, files, libraries, problems };
+  return { format: CLOUD_KIT_FORMAT, files, libraries, problems, failures };
 }

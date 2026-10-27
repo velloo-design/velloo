@@ -76,7 +76,9 @@ export function createCanvasCloudSetup(cloudUrl: string, auth: CanvasAuth): Canv
             ? 401
             : e.kind === "TermsNotAccepted"
               ? 403
-              : e.kind === "TermsNotConfirmed"
+              : e.kind === "TermsNotConfirmed" ||
+                  e.kind === "KitFailed" ||
+                  e.kind === "ChangedSinceReview"
                 ? 400
                 : e.kind === "HttpFailure" && (e.status === 403 || e.status === 409)
                   ? e.status
