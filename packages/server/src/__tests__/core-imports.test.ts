@@ -52,13 +52,16 @@ test("importing the design core loads neither Playwright nor the code generator"
     .map((p) => p.replace(/.*packages\/codegen\/src\//, ""))
     .sort();
   expect(codegen).toEqual([
+    "detect-tailwind.ts",
     "emit-code/dynamic-icon.ts",
+    "emit-code/fold-repeats.ts",
     "emit-code/target.ts",
     "emit-theme/design-md-sections.ts",
     "emit-theme/globals-css.ts",
     "import-theme/parse-css.ts",
     "import-theme/parse-tailwind-config.ts",
     "import-theme/radius.ts",
+    "tailwind-compat.ts",
     "velloo-primitives.ts",
   ]);
 });

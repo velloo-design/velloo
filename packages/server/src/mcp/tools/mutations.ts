@@ -68,7 +68,7 @@ import {
 } from "../diagnostics.ts";
 import { compactMutationValue } from "./compact.ts";
 import { errorResult, jsonResult, type McpResult, toMcp } from "./result.ts";
-import { defaultViewport, notOnBoardNote } from "./screenshot-helpers.ts";
+import { defaultViewport, notOnBoardNote } from "./screen-placement.ts";
 
 /**
  * Like toMcp, but on success attaches advisory `propWarnings` (typo'd

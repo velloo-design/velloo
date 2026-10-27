@@ -14,7 +14,8 @@
     "./render-guard": "./src/render-guard.ts",
     "./render-to-html": "./src/render-to-html.ts",
     "./serialize-tree": "./src/serialize-tree.ts",
-    "./host-files": "./src/host-files.ts"
+    "./host-files": "./src/host-files.ts",
+    "./paragraph-nesting": "./src/paragraph-nesting.ts"
   },
   "dependencies": {
     "@velloo/provider": "workspace:*",

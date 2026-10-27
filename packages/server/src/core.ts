@@ -41,6 +41,12 @@ export {
   type FolderStore,
   memoryFolderReader,
 } from "./folder-store.ts";
+export {
+  createDesignToolSurface,
+  DESIGN_OPERATIONS,
+  type DesignSurfaceTool,
+  type DesignToolSurface,
+} from "./mcp/design-surface.ts";
 export type { RepoComponentsView } from "./mutations/context.ts";
 export * from "./mutations/index.ts";
 export { libraryIdForScreen, providerForScreen } from "./mutations/lookup.ts";

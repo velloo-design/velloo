@@ -236,12 +236,22 @@ export function applyMcpToolSurface(
   mcp: McpServer,
   selection: McpSurfaceSelection,
   frames?: FrameIndex,
+  /**
+   * The native operations this server offers. Others are dropped as they
+   * register — not merely hidden — so no surface, plan or schema lookup can
+   * reach them. Velloo cloud offers only what edits the design.
+   */
+  allow?: (operation: string) => boolean,
 ): { finish(): void; nativeTools(): ReadonlyMap<string, RegisteredTool> } {
   const native = new Map<string, RegisteredNative>();
   let registeringNative = true;
 
   wrapRegisterTool(mcp, (original) => (name, config, handler) => {
     const registered = original(name, config, handler) as RegisteredNative;
+    if (registeringNative && allow && !allow(name)) {
+      registered.remove();
+      return registered;
+    }
     if (registeringNative) {
       native.set(name, registered);
       if (selection.mode !== "full") registered.disable();

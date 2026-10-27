@@ -14,7 +14,10 @@
     "./design-md-sections": "./src/emit-theme/design-md-sections.ts",
     "./parse-css": "./src/import-theme/parse-css.ts",
     "./parse-tailwind-config": "./src/import-theme/parse-tailwind-config.ts",
-    "./radius": "./src/import-theme/radius.ts"
+    "./radius": "./src/import-theme/radius.ts",
+    "./detect-tailwind": "./src/detect-tailwind.ts",
+    "./tailwind-compat": "./src/tailwind-compat.ts",
+    "./fold-repeats": "./src/emit-code/fold-repeats.ts"
   },
   "dependencies": {
     "@velloo/helpers": "workspace:*",

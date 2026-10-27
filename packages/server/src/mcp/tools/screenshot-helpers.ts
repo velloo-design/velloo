@@ -5,11 +5,9 @@ import {
   captureScreenshot,
   captureScreenshotJpeg,
   chromiumInstallCmd,
-  collectSerializedRefs,
   type DiffRegion,
   isCaptureTimeout,
   renderScreen,
-  serializeTree,
 } from "@velloo/renderer";
 import {
   isArchived,
@@ -27,7 +25,6 @@ import { type LiveBundler, liveExtensions } from "../../live/component-bundler.t
 import type { DaemonContext } from "../../mutations/context.ts";
 import {
   hostStylesheetsForScreen,
-  libraryIdForScreen,
   providerForScreen,
   registryForScreen,
   renderPassForScreen,
@@ -36,6 +33,11 @@ import { pathAt, pathFromString } from "../../path.ts";
 import { appStylesheetFor } from "../../repo/app-stylesheet.ts";
 import type { RepoComponents } from "../../repo/catalog.ts";
 import type { DesignDiagnostic } from "../diagnostics.ts";
+
+import { screenMount } from "./screen-mount.ts";
+
+export { defaultViewport, notOnBoardNote } from "./screen-placement.ts";
+export { screenMount };
 
 function playwrightMissingMessage(msg: string): string {
   return `screenshot: Playwright is not installed. Run \`${chromiumInstallCmd()}\`, then retry — no server restart needed. Underlying error: ${msg}`;
@@ -74,16 +76,6 @@ export function browserErrorMessage(err: unknown): string | null {
   return null;
 }
 
-export function defaultViewport(folder: {
-  config: { viewportPresets: Array<{ name: string; w: number; h: number }> };
-}): Viewport {
-  // Prefer Desktop, fall back to first preset.
-  const presets = folder.config.viewportPresets;
-  const desktop = presets.find((p) => p.name.toLowerCase().includes("desktop"));
-  const pick = desktop ?? presets[0] ?? { w: 1440, h: 900 };
-  return { w: pick.w, h: pick.h };
-}
-
 /**
  * A thunk yielding the root-relative live-island bundle URL (served by the
  * canvas server at `assetOrigin`), or undefined when the folder has no
@@ -95,65 +87,6 @@ export function makeLiveUrl(ctx: DaemonContext, bundler: LiveBundler): () => str
     Object.keys(liveExtensions(ctx.folder.config.extensions)).length > 0
       ? `/api/live/bundle.js?v=${bundler.version}`
       : undefined;
-}
-
-/**
- * How a screen renders in the canvas and in every capture. Mounting is per
- * component: a ref the bundle has no source for — one of the folder's
- * extensions, or a file that won't compile — is drawn from its own server
- * render inside the mount, so it costs its neighbours nothing. `server` is
- * only for a screen where nothing would mount at all.
- */
-export type ScreenMount =
-  /** The adapter has no browser mount, or the screen uses no components. */
-  | { kind: "none" }
-  | { kind: "mounted"; libraryId: string; refs: string[]; bundle: CanvasBundleResult }
-  /**
-   * Every component on the screen is one of the folder's extensions, which
-   * Velloo draws itself: the server render already IS the screen, so there is
-   * nothing to mount and nothing to warn about. Live islands still mount.
-   */
-  | { kind: "extensions-only"; libraryId: string; reason: string; bundle: CanvasBundleResult }
-  | {
-      kind: "server";
-      libraryId: string;
-      reason: string;
-      bundle?: CanvasBundleResult;
-    };
-
-export async function screenMount(
-  ctx: DaemonContext,
-  canvasBundler: CanvasBundler,
-  screen: Screen,
-): Promise<ScreenMount> {
-  const refs = collectSerializedRefs(serializeTree(screen.tree, { snippets: ctx.folder.snippets }));
-  if (refs.length === 0) return { kind: "none" };
-  const libraryId = libraryIdForScreen(ctx, screen);
-  if (!canvasBundler.canMount(libraryId, refs)) return { kind: "none" };
-  // The bundler declares extensions static (`extensionStaticRefs`), so each is
-  // drawn from its server render inside the mount beside the components that
-  // do mount for real.
-  const bundle = await canvasBundler.build(libraryId, refs);
-  if (bundle.usable) return { kind: "mounted", libraryId, refs, bundle };
-  const blocked = bundle.diagnostics.filter((entry) => entry.status === "unavailable");
-  const extensionsOnly =
-    blocked.length === 0 &&
-    bundle.errors.length === 0 &&
-    bundle.diagnostics.length > 0 &&
-    bundle.diagnostics.every((entry) => entry.code === "extension");
-  if (extensionsOnly) {
-    const ids = bundle.diagnostics.map((entry) => entry.id);
-    return {
-      kind: "extensions-only",
-      libraryId,
-      reason: `every component it uses is an extension (${ids.join(", ")}), which Velloo draws on the server itself, so there is nothing to client-mount`,
-      bundle,
-    };
-  }
-  const reason = blocked.length
-    ? `${blocked.map((entry) => entry.id).join(", ")} ${blocked.length === 1 ? "has" : "have"} no source that compiles for the browser`
-    : `the browser bundle failed to build: ${bundle.errors[0]?.message ?? "no components resolved"}`;
-  return { kind: "server", libraryId, reason, bundle };
 }
 
 /** The first error of each blocking component, trimmed — enough to act on. */
@@ -573,21 +506,6 @@ export function showsLoadingState(tree: unknown): boolean {
     // A class or an `alt` that says "loading" is not a label on the screen.
     Object.values(slots).some((value) => typeof value === "object" && showsLoadingState(value))
   );
-}
-
-/**
- * What to say about a screen no board has a frame for. It renders for a
- * capture like any other, which is what hides it: an agent can compose it,
- * score it and call it done while the canvas and a share — both of which show
- * boards — have nothing to show.
- */
-export function notOnBoardNote(ctx: DaemonContext, screenId: string): string | null {
-  const boards = [...ctx.folder.boards.values()];
-  if (boards.some((board) => board.frames.some((frame) => frame.screen === screenId))) return null;
-  const place = `add_frame { boardId, screenId: ${JSON.stringify(screenId)} } places it`;
-  return `No board has a frame for this screen, so the canvas and a published share do not show it. ${
-    boards.length === 0 ? `The folder has no board yet: add_board, then ${place}` : place
-  }.`;
 }
 
 /**

@@ -1,4 +1,4 @@
-import { foldRepeats } from "@velloo/codegen";
+import { foldRepeats } from "@velloo/codegen/fold-repeats";
 import { ELEMENT_TAG } from "@velloo/helpers";
 import type { FrameworkAdapter } from "@velloo/provider";
 import {

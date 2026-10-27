@@ -26,7 +26,7 @@ import {
   writeLook,
 } from "../theme/looks.ts";
 import { applyProposal, describeProposalError } from "../theme/proposal.ts";
-import { readSketchbook } from "./sketchbook.ts";
+import { readSketchbook } from "./files.ts";
 
 /** A theme name made from a direction's title, kept clear of the names already taken. */
 function nameFor(title: string, taken: string[]): string {

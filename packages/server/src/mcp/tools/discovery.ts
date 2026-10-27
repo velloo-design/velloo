@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/server";
-import { detectTailwindMajor } from "@velloo/codegen";
+import { detectTailwindMajor } from "@velloo/codegen/detect-tailwind";
 import {
   COMPONENT_GROUPS,
   type ComponentDescriptor,
@@ -10,7 +10,7 @@ import {
   styleChannelOf,
   UNGROUPED_LABEL,
 } from "@velloo/provider";
-import { collectSerializedRefs, serializeTree } from "@velloo/renderer";
+import { collectSerializedRefs, serializeTree } from "@velloo/renderer/serialize-tree";
 import {
   DEFAULT_TYPESET_NAME,
   isComponentNode,
@@ -61,8 +61,8 @@ import {
 } from "../../repo/catalog.ts";
 import { componentsTheAppGives } from "../../repo/library-files.ts";
 import { noteScreenRead } from "../../screen-reads.ts";
+import { readSketchbooks } from "../../sketchbook/files.ts";
 import { screenInspirations } from "../../sketchbook/links.ts";
-import { readSketchbooks } from "../../sketchbook/sketchbook.ts";
 import { sketchbooksUnderWay } from "../../sketchbook/under-way.ts";
 import { javaScriptTheme } from "../../theme/theme-source.ts";
 import { shadowedByVelloo, shadowedDiagnostics } from "../diagnostics.ts";
@@ -72,7 +72,7 @@ import { lookWithFiles, otherLooks } from "./looks.ts";
 import { ListComponentsOutput } from "./outputs.ts";
 import { errorResult, jsonResult, structuredResult } from "./result.ts";
 import { PathSchema } from "./schemas.ts";
-import { screenMount } from "./screenshot-helpers.ts";
+import { screenMount } from "./screen-mount.ts";
 
 /**
  * Snippets mark a param required by the *absence* of `default`/`optional`. Agents reliably
