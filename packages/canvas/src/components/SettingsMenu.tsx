@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   ArrowUpCircle,
   Bug,
+  CloudUpload,
   Compass,
   ExternalLink,
   FileStack,
@@ -113,6 +114,7 @@ export function SettingsMenu() {
   const openLanguage = useCanvas((s) => s.openLanguage);
   const openSketchbook = useCanvas((s) => s.openSketchbook);
   const setPublishedBoardsOpen = useCanvas((s) => s.setPublishedBoardsOpen);
+  const setCloudSetupOpen = useCanvas((s) => s.setCloudSetupOpen);
   const setFeedbackOpen = useCanvas((s) => s.setFeedbackOpen);
   const setHintsSeen = useCanvas((s) => s.setHintsSeen);
   const showTips = () => {
@@ -282,6 +284,15 @@ export function SettingsMenu() {
           >
             <FileStack />
             Published boards…
+          </DropdownMenuItem>
+        ) : null}
+        {loggedIn ? (
+          <DropdownMenuItem
+            data-testid="settings-cloud-setup"
+            onSelect={() => setCloudSetupOpen(true)}
+          >
+            <CloudUpload />
+            Design in the cloud…
           </DropdownMenuItem>
         ) : null}
         {loggedIn && homeUrl ? (

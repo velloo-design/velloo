@@ -129,3 +129,40 @@ export const CloudSetupManifestSchema = z.object({
   problems: z.array(z.string()),
 });
 export type CloudSetupManifest = z.infer<typeof CloudSetupManifestSchema>;
+
+/**
+ * The canvas's "Design in the cloud" dialog, from the daemon: the plan to
+ * review, kept under `planId` so starting setup uploads exactly what was shown.
+ */
+export const CloudSetupPreviewSchema = z.discriminatedUnion("state", [
+  z.object({
+    state: z.literal("ready"),
+    planId: z.string(),
+    name: z.string(),
+    manifest: CloudSetupManifestSchema,
+    terms: CloudDesignTermsStatusSchema,
+    baseCommitSha: z.string().nullable(),
+  }),
+  z.object({ state: z.literal("signed-out") }),
+  z.object({ state: z.literal("expired") }),
+  /** No CLI behind this server, so it can't reach the cloud. */
+  z.object({ state: z.literal("unavailable") }),
+  z.object({ state: z.literal("error"), message: z.string() }),
+]);
+export type CloudSetupPreview = z.infer<typeof CloudSetupPreviewSchema>;
+
+export const StartCloudSetupBodySchema = z.strictObject({
+  planId: z.string().min(1),
+  /** The person ticked "accept the cloud design terms" for their organization. */
+  acceptTerms: z.boolean(),
+  teamId: z.string().optional(),
+});
+export type StartCloudSetupBody = z.infer<typeof StartCloudSetupBodySchema>;
+
+export const CloudSetupOutcomeSchema = z.object({
+  design: CloudDesignSummarySchema,
+  created: z.boolean(),
+  acceptedTerms: z.string().nullable(),
+  notes: z.array(z.string()),
+});
+export type CloudSetupOutcome = z.infer<typeof CloudSetupOutcomeSchema>;

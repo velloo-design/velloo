@@ -15,6 +15,7 @@ import { createAssetsRouter } from "./routes/assets.ts";
 import { createAuthRouter } from "./routes/auth.ts";
 import { createCanvasRouter, createLiveRouter } from "./routes/bundles.ts";
 import { createCapturesRouter } from "./routes/captures.ts";
+import { type CanvasCloudSetup, createCloudSetupRouter } from "./routes/cloud-design.ts";
 import { createCommentsRouter } from "./routes/comments.ts";
 import {
   createBoardRouter,
@@ -61,6 +62,7 @@ export function createApp(
   agents?: AgentSessionManager,
   appRoutes?: AppRoutes,
   publishRequests?: PublishRequests,
+  cloudSetup?: CanvasCloudSetup,
 ): Hono {
   const app = new Hono();
   const folder: () => DesignFolder = () => ctxFor().folder;
@@ -107,6 +109,10 @@ export function createApp(
   app.route("/api/notes", createNotesRouter(ctxFor));
   app.route("/api/auth", createAuthRouter(auth));
   app.route("/api/publish", createPublishRouter(publish, publishRequests));
+  app.route(
+    "/api/cloud-design",
+    createCloudSetupRouter(() => ctxFor().folder.root, cloudSetup),
+  );
   app.route("/api/updates", createUpdatesRouter(updates));
   app.route("/api/prefs", createPrefsRouter());
   app.route(

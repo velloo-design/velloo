@@ -23,6 +23,7 @@ export {
   type LoginState,
   loginAttemptSucceeded,
 } from "./api/auth.ts";
+export { cloudDesign } from "./api/cloud-design.ts";
 export {
   type BoardCommentCounts,
   type CloudCommentAvailability,

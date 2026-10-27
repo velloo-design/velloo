@@ -56,6 +56,7 @@ import {
   withCanvasOriginsHeader,
 } from "./render-origin.ts";
 import { createRepoComponents } from "./repo/store.ts";
+import type { CanvasCloudSetup } from "./routes/cloud-design.ts";
 import { hostAssetRequest } from "./routes/host-files.ts";
 import type { AppRoutes } from "./routes/sketchbook.ts";
 import { hostIsLoopback, requestIsLocal } from "./security.ts";
@@ -101,6 +102,11 @@ export interface ServerOptions {
    * credential and the cloud transport). Omit ⇒ the canvas can't publish.
    */
   publish?: CanvasPublish | undefined;
+  /**
+   * "Design in the cloud" for the canvas, provided by the CLI (it owns the
+   * credential and the cloud transport). Omit ⇒ the canvas says unavailable.
+   */
+  cloudSetup?: CanvasCloudSetup | undefined;
   /**
    * Self-update for the canvas menu, provided by the CLI (it alone knows how
    * this velloo was installed). Omit ⇒ the canvas offers no upgrade.
@@ -473,6 +479,7 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
     agents,
     opts.appRoutes,
     publishRequests,
+    opts.cloudSetup,
   );
 
   // Refresh the machine-local projection of cloud-owned conversations. This
@@ -765,8 +772,8 @@ export type {
   SignInRequired,
 } from "./cloud.ts";
 export { asBoardLimit, asSignInRequired, boardLimitReached, signInRequired } from "./cloud.ts";
-export * from "./cloud-design/index.ts";
 export { SharedCommentsClient, type SharedRefreshResult } from "./cloud-comments.ts";
+export * from "./cloud-design/index.ts";
 export type { DesignFolder } from "./design-folder.ts";
 export {
   activeBoards,
@@ -883,6 +890,7 @@ export {
   readRepoFeedback,
   writeRepoFeedback,
 } from "./repo-config.ts";
+export type { CanvasCloudSetup } from "./routes/cloud-design.ts";
 export { hostAssetRequest, hostFilesFetch } from "./routes/host-files.ts";
 export type { AppRoutes } from "./routes/sketchbook.ts";
 export { hostIsLoopback, requestIsLocal } from "./security.ts";

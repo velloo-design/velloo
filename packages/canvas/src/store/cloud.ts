@@ -33,6 +33,8 @@ export interface CloudSlice {
   publishRequest: AgentPublishRequest | null;
   /** Whether the published-board manager is open. */
   publishedBoardsOpen: boolean;
+  /** Whether the "Design in the cloud" setup dialog is open. */
+  cloudSetupOpen: boolean;
   /** Whether the "report a bug or send feedback" dialog is open. */
   feedbackOpen: boolean;
   /** The published board whose guests are being managed; null when that dialog is closed. */
@@ -51,6 +53,7 @@ export interface CloudSlice {
   closeSignIn(): void;
   setPublishOpen(open: boolean): void;
   setPublishedBoardsOpen(open: boolean): void;
+  setCloudSetupOpen(open: boolean): void;
   setFeedbackOpen(open: boolean): void;
   openGuests(board: { slug: string; title: string } | null): void;
   /**
@@ -156,6 +159,7 @@ export const createCloudSlice: StateCreator<CanvasState, [], [], CloudSlice> = (
   publishScope: null,
   publishRequest: null,
   publishedBoardsOpen: false,
+  cloudSetupOpen: false,
   feedbackOpen: false,
   guestsBoard: null,
   publishSlots: [],
@@ -261,6 +265,10 @@ export const createCloudSlice: StateCreator<CanvasState, [], [], CloudSlice> = (
 
   setPublishedBoardsOpen(publishedBoardsOpen) {
     set({ publishedBoardsOpen });
+  },
+
+  setCloudSetupOpen(cloudSetupOpen) {
+    set({ cloudSetupOpen });
   },
 
   setFeedbackOpen(feedbackOpen) {

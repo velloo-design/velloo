@@ -6,6 +6,7 @@ import { formatBrowserTitle } from "./browser-title.ts";
 import { ActivityFeed } from "./components/ActivityFeed.tsx";
 import { EmptyBoard } from "./components/AddScreen/EmptyBoard.tsx";
 import { Board } from "./components/Board.tsx";
+import { CloudSetupDialog } from "./components/CloudSetupDialog.tsx";
 import { LanguageEntry } from "./components/DesignLanguage/LanguageEntry.tsx";
 import { LanguageHandoffDialog } from "./components/DesignLanguage/LanguageHandoffDialog.tsx";
 import { LanguageStage } from "./components/DesignLanguage/LanguageStage.tsx";
@@ -392,6 +393,7 @@ export function App() {
       <SignInDialog />
       <PublishDialog />
       <PublishedBoardsDialog />
+      <CloudSetupDialog />
       <GuestsDialog />
       <LanguageHandoffDialog />
       <ActivityFeed />

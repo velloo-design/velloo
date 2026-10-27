@@ -13,6 +13,7 @@ import { selfCommand } from "../bun-runtime.ts";
 import { defaultCloudUrl } from "../cloud.ts";
 import { loadCredential } from "../cloud-credentials.ts";
 import { createCanvasAuth } from "../daemon/canvas-auth.ts";
+import { createCanvasCloudSetup } from "../daemon/canvas-cloud-setup.ts";
 import { createCanvasPublish } from "../daemon/canvas-publish.ts";
 import { createCanvasUpdates } from "../daemon/canvas-updates.ts";
 import {
@@ -80,6 +81,8 @@ export default defineCommand({
     // Takes `auth` so both read one verdict on the stored credential: the
     // account menu and the publish dialog must never disagree about it.
     const publish: CanvasPublish = createCanvasPublish(cloudUrl, auth);
+    // "Design in the cloud": the same plan and consent as `velloo cloud setup`.
+    const cloudSetup = createCanvasCloudSetup(cloudUrl, auth);
     // Self-update for the canvas menu. The daemon inherits the launcher's
     // install-method env, so it knows how this velloo replaces itself.
     const updates: CanvasUpdates = createCanvasUpdates();
@@ -110,6 +113,7 @@ export default defineCommand({
     try {
       handle = await createServer({
         folder: root,
+        cloudSetup,
         port: canvasPort,
         host,
         mcp: { transport: "http", port: 0 },
