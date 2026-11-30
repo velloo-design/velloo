@@ -1,10 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import type { CommentThreadView } from "@velloo/schema";
+import { withActor } from "../../activity.ts";
 import type { CreateLocalCommentInput, LocalCommentsService } from "../../local-comments.ts";
 import type { MutationContext } from "../../mutations/index.ts";
 import { designBoard, designScreen, testContext } from "../../testing/design-folder.ts";
-import { clientRendersApps, SCREEN_VIEW_URI } from "../apps.ts";
+import { clientRendersApps, SCREEN_VIEW_URI, threadsOnFrame } from "../apps.ts";
 import { buildMcpServer } from "../server.ts";
 
 const UI = { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] } };
@@ -40,13 +42,37 @@ async function session(ctx: MutationContext, rendersApps: boolean) {
   return { client, created };
 }
 
+const ARCHIVED = "2026-11-01T00:00:00.000Z";
+
 async function folder() {
   return testContext({
     label: "mcp-apps",
-    screens: { home: designScreen("home"), loose: designScreen("loose") },
-    boards: { main: designBoard("main", ["home"]) },
+    screens: {
+      home: designScreen("home", {
+        tree: {
+          $ref: "Card",
+          children: [
+            { $ref: "Heading", $id: "title", props: { children: "Welcome back" } },
+            { $ref: "Button", props: { children: "Go" } },
+          ],
+        },
+      } as never),
+      filed: designScreen("filed"),
+      loose: designScreen("loose"),
+    },
+    // The archived board comes first, so a pick that forgot it would land there.
+    boards: {
+      attic: designBoard("attic", ["home", "filed"], { archivedAt: ARCHIVED }),
+      main: designBoard("main", ["home"]),
+    },
   });
 }
+
+// The view's tools are called by the host on the agent's connection.
+const call = (client: Client, name: string, args: Record<string, unknown>) =>
+  withActor({ source: "mcp" }, () => client.callTool({ name, arguments: args }));
+const errorKind = (result: unknown) =>
+  JSON.parse((result as { content: { text: string }[] }).content[0]?.text ?? "{}").kind;
 
 describe("clientRendersApps", () => {
   test("reads the extension from initialize, alone or in a batch", () => {
@@ -98,10 +124,10 @@ describe("the inline screen view", () => {
     expect((content as { text: string }).text).toContain('"ui/initialize"');
   });
 
-  test("show_screen names the frame and links the canvas to it", async () => {
+  test("show_screen picks a live frame and links the canvas to it", async () => {
     const { ctx } = await folder();
     const { client } = await session(ctx, true);
-    const shown = await client.callTool({ name: "show_screen", arguments: { screenId: "home" } });
+    const shown = await call(client, "show_screen", { screenId: "home" });
     expect(shown.structuredContent).toEqual({
       screenId: "home",
       name: "Home",
@@ -112,31 +138,48 @@ describe("the inline screen view", () => {
     expect((shown.content as { text: string }[])[0]?.text).toContain(
       "http://127.0.0.1:7395/?board=main&screen=home&frame=frame-home",
     );
-    const missing = await client.callTool({ name: "show_screen", arguments: { screenId: "nope" } });
+    const missing = await call(client, "show_screen", { screenId: "nope" });
     expect(missing.isError).toBe(true);
   });
 
-  test("a comment from the view is a node thread on that frame", async () => {
+  test("refuses a frame on an archived board, and says why", async () => {
+    const { ctx } = await folder();
+    const { client } = await session(ctx, true);
+    const named = await call(client, "show_screen", { screenId: "home", boardId: "attic" });
+    const onlyArchived = await call(client, "show_screen", { screenId: "filed" });
+    expect(errorKind(named)).toBe("BoardArchived");
+    expect(errorKind(onlyArchived)).toBe("BoardArchived");
+  });
+
+  test("a comment from the view anchors to its frame the way the canvas does", async () => {
     const { ctx } = await folder();
     const { client, created } = await session(ctx, true);
     const bounds = { x: 10, y: 20, w: 300, h: 40 };
-    const result = await client.callTool({
-      name: "screen_view_comment",
-      arguments: { screenId: "home", path: "1.0", bounds, body: "Tighter, please" },
-    });
-    expect(result.structuredContent).toEqual({ threadId: "thread-1" });
+    const at = { screenId: "home", boardId: "main", frameId: "frame-home", bounds };
+    const byId = await call(client, "screen_view_comment", { ...at, path: "0", body: "Tighter" });
+    await call(client, "screen_view_comment", { ...at, path: "1", body: "Bigger" });
+    expect(byId.structuredContent).toEqual({ threadId: "thread-1" });
+    const anchor = {
+      kind: "node" as const,
+      boardId: "main",
+      frameId: "frame-home",
+      screenId: "home",
+      bounds,
+    } as const;
     expect(created).toEqual([
       {
         boardId: "main",
-        body: "Tighter, please",
+        body: "Tighter",
         anchor: {
-          kind: "node",
-          boardId: "main",
-          frameId: "frame-home",
-          screenId: "home",
-          locator: [1, 0],
-          bounds,
+          ...anchor,
+          locator: "@title",
+          fingerprint: { ref: "Heading", text: "Welcome back" },
         },
+      },
+      {
+        boardId: "main",
+        body: "Bigger",
+        anchor: { ...anchor, locator: [1], fingerprint: { ref: "Button", text: "Go" } },
       },
     ]);
   });
@@ -145,16 +188,56 @@ describe("the inline screen view", () => {
     const { ctx } = await folder();
     const { client, created } = await session(ctx, true);
     const bounds = { x: 0, y: 0, w: 1, h: 1 };
-    const offBoard = await client.callTool({
-      name: "screen_view_comment",
-      arguments: { screenId: "loose", path: "", bounds, body: "Hi" },
+    const home = { screenId: "home", boardId: "main", frameId: "frame-home", bounds, body: "Hi" };
+    const offBoard = await call(client, "screen_view_comment", {
+      ...home,
+      screenId: "loose",
+      path: "",
     });
-    const badPath = await client.callTool({
-      name: "screen_view_comment",
-      arguments: { screenId: "home", path: "a.b", bounds, body: "Hi" },
+    const archived = await call(client, "screen_view_comment", {
+      ...home,
+      boardId: "attic",
+      path: "0",
     });
-    expect(offBoard.isError).toBe(true);
-    expect(badPath.isError).toBe(true);
+    const badPath = await call(client, "screen_view_comment", { ...home, path: "a.b" });
+    const gone = await call(client, "screen_view_comment", { ...home, path: "7" });
+    const badBounds = await call(client, "screen_view_comment", {
+      ...home,
+      path: "0",
+      bounds: { x: 0, y: 0, w: -1, h: 1 },
+    });
+    for (const result of [offBoard, archived, badPath, gone, badBounds]) {
+      expect(result.isError).toBe(true);
+    }
+    expect(errorKind(archived)).toBe("BoardArchived");
     expect(created).toEqual([]);
+  });
+});
+
+describe("threadsOnFrame", () => {
+  const thread = (id: string, frameId: string, createdAt: string, status = "open") =>
+    ({
+      id,
+      status,
+      createdAt,
+      messages: [{ body: id }],
+      anchor: {
+        kind: "node",
+        boardId: "main",
+        frameId,
+        screenId: "home",
+        locator: [0],
+        bounds: { x: 1, y: 2, w: 3, h: 4 },
+      },
+    }) as unknown as CommentThreadView;
+
+  test("keeps the frame's open threads, oldest first, so a pin keeps its number", () => {
+    const threads = [
+      thread("newer", "desktop", "2026-11-02T00:00:00.000Z"),
+      thread("mobile", "phone", "2026-11-01T00:00:00.000Z"),
+      thread("older", "desktop", "2026-11-01T00:00:00.000Z"),
+      thread("done", "desktop", "2026-10-01T00:00:00.000Z", "resolved"),
+    ];
+    expect(threadsOnFrame(threads, "main", "desktop").map((t) => t.id)).toEqual(["older", "newer"]);
   });
 });

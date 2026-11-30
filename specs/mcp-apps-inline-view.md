@@ -15,6 +15,8 @@ Started as a spike on 2026-10-16; built to ship 2026-11-29/30.
 - **Parity by construction.** The view shows a capture taken through `screenshot`'s path (`renderForCapture` → `captureScreenshot`), which mounts the app's components as the canvas does. It uses the frame's width, the board's theme pin and the frame's scheme. A frozen-DOM HTML view would be crisper, but under Claude's CSP its fonts and assets would have to be `data:` URIs and it would drift. Don't give the view a renderer of its own.
 - **Results stay under ~150k characters.** On claude.ai and Desktop a larger tool result never reaches the view. A full-page PNG of a mid-size screen at 1440px measured 100–152k base64 characters, so a capture over ~110k is taken again at a smaller `deviceScaleFactor`, down to 0.25.
 - **Polling, not push.** MCP Apps has no server-to-view channel beyond tool results. The view polls `screen_view_render { since }`, which answers `unchanged` without rendering. It polls every 2 s after a change, backs off to 15 s, and stops while hidden.
+- **The view is one frame, not a screen.** A thread's bounds are in its frame's coordinates and the canvas renders each frame at its own width, scheme and board theme, so the view, its pins and its comments all belong to one `(boardId, frameId)`. `show_screen` takes the frame or picks the screen's first on a live board.
+- **Archived boards are closed to agents.** Any agent write to an archived board, or to a screen only archived boards show, fails with `BoardArchived` and a hint to ask the person; `update_board { archived: false }` is the one change it takes (`mutations/archived.ts`). The view refuses those frames the same way. The canvas and the CLI are not held to it.
 - **The canvas link is one-shot.** `show_screen` returns `?board=…&screen=…&frame=…`. The canvas centers the frame once on arrival and drops `frame` from the URL; `screen` alone stays put across reloads, which restore the person's own view.
 - **"Designs never contact the running app"** is untouched. The view talks only to Velloo's MCP server, which renders from the design folder.
 
@@ -35,7 +37,6 @@ Started as a spike on 2026-10-16; built to ship 2026-11-29/30.
 
 - **Getting Velloo into Claude Desktop's chat.** The plugin targets Claude Code. Desktop chat needs a `claude_desktop_config.json` entry or a Desktop Extension (`.mcpb`), and neither exists in the install story yet.
 - **Very tall pages** shrink toward 0.25 scale; tiles fetched in several calls would keep them legible.
-- **A link to a screen on an archived board** opens the canvas without that board, since the canvas only opens live boards.
 - **Replying to and resolving threads in the view** is not built; the person does that on the canvas.
 - **There's no test of `screen_view_render` itself.** It needs a browser, so it belongs in a `*.e2e.test.ts`.
 - **Not yet checked in VS Code or Goose:** whether they honor `visibility: ["app"]`, and whether they prompt per tool call (which would make polling a prompt storm).

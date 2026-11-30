@@ -68,12 +68,20 @@ const $ = (id) => document.getElementById(id);
 // Poll fast after a change and back off while nothing moves; a hidden view
 // does not poll at all.
 const BASE_MS = 2000, MAX_MS = 15000;
-const state = { screenId: null, version: null, data: null, timer: null, delay: BASE_MS, target: null, mode: "inline", canOpenLinks: false, canvasUrl: null };
+const state = { screenId: null, boardId: null, frameId: null, version: null, data: null, timer: null, delay: BASE_MS, target: null, mode: "inline", canOpenLinks: false, canvasUrl: null };
 
 async function callTool(name, args) {
   const r = await request("tools/call", { name, arguments: args });
-  if (r.isError) throw new Error((r.content && r.content[0] && r.content[0].text) || name + " failed");
+  if (r.isError) throw new Error(errorText(r) || name + " failed");
   return r.structuredContent || {};
+}
+// Errors arrive as a JSON-encoded kinded object; show its sentence, not the JSON.
+function errorText(r) {
+  const text = r.content && r.content[0] && r.content[0].text;
+  try {
+    const e = JSON.parse(text);
+    return e.hint || e.message || e.reason || text;
+  } catch { return text; }
 }
 function schedule(ms) {
   clearTimeout(state.timer);
@@ -82,7 +90,7 @@ function schedule(ms) {
 async function refresh() {
   if (!state.screenId) return;
   try {
-    const d = await callTool("screen_view_render", { screenId: state.screenId, ...(state.version ? { since: state.version } : {}) });
+    const d = await callTool("screen_view_render", { screenId: state.screenId, boardId: state.boardId, frameId: state.frameId, ...(state.version ? { since: state.version } : {}) });
     $("dot").className = "dot live";
     if (d.unchanged) {
       state.delay = Math.min(MAX_MS, state.delay * 1.5);
@@ -161,12 +169,16 @@ $("post").onclick = async () => {
   if (!body || !state.target) return;
   const { path, x, y, w, h } = state.target;
   try {
-    await callTool("screen_view_comment", { screenId: state.screenId, path, bounds: { x, y, w, h }, body });
+    await callTool("screen_view_comment", { screenId: state.screenId, boardId: state.boardId, frameId: state.frameId, path, bounds: { x, y, w, h }, body });
     closeComposer();
-    request("ui/update-model-context", { content: [{ type: "text", text: "The person commented on screen " + state.screenId + " from the inline view; read the threads with list_comment_threads." }] }).catch(() => {});
+    request("ui/update-model-context", { content: [{ type: "text", text: "The person commented on frame " + state.frameId + " of screen " + state.screenId + " from the inline view; read the threads with list_comment_threads." }] }).catch(() => {});
     state.delay = BASE_MS;
     refresh();
-  } catch (err) { $("status").textContent = "Comment failed: " + err.message; }
+  } catch (err) {
+    $("status").textContent = "Comment failed: " + err.message;
+    // The likeliest cause is a render that trailed an edit: draw it again.
+    state.version = null; refresh();
+  }
 };
 $("ask").onclick = () => request("ui/message", {
   role: "user",
@@ -196,16 +208,19 @@ new ResizeObserver(() => {
   if (state.data) drawPins();
 }).observe(document.documentElement);
 
-function start(screenId) {
-  if (!screenId || state.screenId === screenId) return;
-  state.screenId = screenId; state.version = null; state.delay = BASE_MS;
+// The frame comes with the result, not the input: show_screen picks it when
+// the agent names none.
+function start(screenId, boardId, frameId) {
+  if (!screenId || !boardId || !frameId) return;
+  if (state.screenId === screenId && state.boardId === boardId && state.frameId === frameId) return;
+  state.screenId = screenId; state.boardId = boardId; state.frameId = frameId; state.version = null; state.delay = BASE_MS;
   refresh();
 }
-handlers["ui/notifications/tool-input"] = (p) => start(p && p.arguments && p.arguments.screenId);
 handlers["ui/notifications/tool-result"] = (p) => {
   const result = (p && p.structuredContent) || {};
+  if (p && p.isError) { $("status").textContent = errorText(p) || "show_screen failed"; return; }
   if (result.canvasUrl) { state.canvasUrl = result.canvasUrl; showOpen(); }
-  start(result.screenId);
+  start(result.screenId, result.boardId, result.frameId);
 };
 handlers["ui/notifications/host-context-changed"] = applyContext;
 handlers["ui/resource-teardown"] = () => { clearTimeout(state.timer); state.screenId = null; return {}; };
