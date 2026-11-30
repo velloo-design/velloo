@@ -226,6 +226,20 @@ Persistent app state, never repo files. Every open thread is work addressed to t
 | `get_comment_thread` | `threadId` | The complete conversation plus its node/board anchor. A stale anchor keeps its saved bounds + fingerprint as context — never silently re-attach it to a different node |
 | `update_comment_thread` | `threadId, reply?, status?` | Act on a thread: `reply` posts an agent message, `status` moves it to `resolved` / `open` / `deleted`. Both in one call is the normal close-out (the reply lands before the status moves). `deleted` is permanent — only on the user's explicit ask |
 
+### Inline screen view (MCP Apps)
+
+For a client whose `initialize` advertises the MCP Apps extension (`io.modelcontextprotocol/ui` with `text/html;profile=mcp-app` — Claude Desktop's chat, VS Code Copilot, Goose), the session also gets a screen view the host draws inline in the conversation, for the person rather than the model. Any other client, Claude Code included, is offered none of these tools.
+
+| Tool | Args | Notes |
+|---|---|---|
+| `show_screen` | `screenId` | Linked to `ui://velloo/screen-view.html` (`_meta.ui.resourceUri`). The model gets one line and a canvas link to the screen's board, screen and frame (`?board=…&screen=…&frame=…`; the canvas brings the frame into view once on arrival) |
+| `screen_view_render` | `screenId, since?` | App-only (`_meta.ui.visibility: ["app"]`). The view's render: a PNG through the same capture path as `screenshot`, at the frame's width, in the board's theme and the frame's scheme, with the node rects and the open threads on the screen; `since` answers `{ unchanged: true }` when nothing moved. The PNG shrinks to stay under the ~150k-character result limit past which Claude never hands the result to the view |
+| `screen_view_comment` | `screenId, path, bounds, body` | App-only. A comment on the node under the click, written as an ordinary node thread on the screen's first frame — the same thread the canvas and `list_comment_threads` show |
+
+The view (`apps.ts`, `apps-view.ts`) speaks the extension's postMessage protocol itself and needs no network: Claude's sandbox will not let it reach the daemon on loopback, so every render and comment is a tool call the host relays over the agent's own connection. It polls while visible, backing off while nothing changes, and offers Open in Velloo (`ui/open-link`), Ask agent to address comments (`ui/message`) and Expand (fullscreen).
+
+To try it without a chat app, run the extension's reference host (`ext-apps/examples/basic-host`, copied out of its repo) against `bun scripts/mcp-apps-relay.ts <daemon MCP URL>`: the relay forwards the host's browser requests, which the daemon's rebinding guard refuses, and adds the capability the reference host does not advertise.
+
 ### Theme operations
 
 | Tool | Args | Notes |

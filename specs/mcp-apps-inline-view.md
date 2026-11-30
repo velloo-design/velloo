@@ -1,0 +1,41 @@
+# The inline screen view (MCP Apps)
+
+Started as a spike on 2026-10-16; built to ship 2026-11-29/30.
+
+**What it is.** In a chat app that renders [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) (extension `io.modelcontextprotocol/ui`), the agent calls `show_screen` and the person sees the screen inline in the conversation. It stays live as the design changes, and a click on any element leaves a comment there. Before this, the agent saw the design through screenshots and the person had to open the canvas in a browser. The tool surface is in `docs/mcp.md` ("Inline screen view"); the code is `packages/server/src/mcp/apps.ts` and `apps-view.ts`.
+
+**Verified:**
+- **Claude Desktop chat, 2026-11-29**, with `velloo mcp` registered in `claude_desktop_config.json`. Desktop advertises the extension, so the capability gate passes through the stdio proxy unchanged.
+- **The extension's reference host** (`ext-apps/examples/basic-host`), through `scripts/mcp-apps-relay.ts`.
+
+## Decisions
+
+- **The view never contacts the daemon.** Anthropic closed claude-ai-mcp#25 on 2026-05-12 ("we are not going to enable local network access for MCP App iframes"). Claude's sandbox (`*.claudemcpcontent.com`) is reported to send `connect-src 'self'` and `block-all-mixed-content`, strips non-HTTPS origins, and ignores `frameDomains` (#40). Chrome's Local Network Access would block loopback from a public origin regardless. So the view can neither frame nor fetch the canvas. Every render and comment is an app-only tool call (`visibility: ["app"]`) that the host relays over the agent's own MCP connection. As a result the view declares no CSP: the host default, `connect-src 'none'`, is what it needs.
+- **Offered only to hosts that draw it.** `clientRendersApps` reads the client's `initialize`. A client that doesn't advertise the extension gets none of the three tools, so Claude Code (which renders no apps and ignores `visibility`) never sees a base64 PNG tool, and `mcp:budget` is unchanged. The cost: a host has to advertise it. The reference host doesn't, which is why the demo relay adds it.
+- **Parity by construction.** The view shows a capture taken through `screenshot`'s path (`renderForCapture` → `captureScreenshot`), which mounts the app's components as the canvas does. It uses the frame's width, the board's theme pin and the frame's scheme. A frozen-DOM HTML view would be crisper, but under Claude's CSP its fonts and assets would have to be `data:` URIs and it would drift. Don't give the view a renderer of its own.
+- **Results stay under ~150k characters.** On claude.ai and Desktop a larger tool result never reaches the view. A full-page PNG of a mid-size screen at 1440px measured 100–152k base64 characters, so a capture over ~110k is taken again at a smaller `deviceScaleFactor`, down to 0.25.
+- **Polling, not push.** MCP Apps has no server-to-view channel beyond tool results. The view polls `screen_view_render { since }`, which answers `unchanged` without rendering. It polls every 2 s after a change, backs off to 15 s, and stops while hidden.
+- **The canvas link is one-shot.** `show_screen` returns `?board=…&screen=…&frame=…`. The canvas centers the frame once on arrival and drops `frame` from the URL; `screen` alone stays put across reloads, which restore the person's own view.
+- **"Designs never contact the running app"** is untouched. The view talks only to Velloo's MCP server, which renders from the design folder.
+
+## Hosts (survey as of 2026-10-16, except where dated)
+
+| Host | Renders for Velloo's local stdio server? |
+|---|---|
+| Claude Desktop chat | **Yes, verified 2026-11-29**, when registered in `claude_desktop_config.json` |
+| Claude Desktop Code tab | No for plugin and `.mcp.json` servers: its engine doesn't advertise the extension (claude-ai-mcp#274) |
+| Claude Code CLI | No (claude-code#95149) |
+| claude.ai web | No: needs a remote HTTPS connector |
+| VS Code Copilot | Yes, by its docs (`chat.mcp.apps.enabled`, experimental, inline only); untested |
+| Goose | Yes, by its docs (experimental); untested |
+| ChatGPT | No: needs public HTTPS or its Secure MCP Tunnel |
+| Cursor | Shipped in 2.6, regressed in 3.10/3.11; stdio undocumented |
+
+## Known limits and next steps
+
+- **Getting Velloo into Claude Desktop's chat.** The plugin targets Claude Code. Desktop chat needs a `claude_desktop_config.json` entry or a Desktop Extension (`.mcpb`), and neither exists in the install story yet.
+- **Very tall pages** shrink toward 0.25 scale; tiles fetched in several calls would keep them legible.
+- **A link to a screen on an archived board** opens the canvas without that board, since the canvas only opens live boards.
+- **Replying to and resolving threads in the view** is not built; the person does that on the canvas.
+- **There's no test of `screen_view_render` itself.** It needs a browser, so it belongs in a `*.e2e.test.ts`.
+- **Not yet checked in VS Code or Goose:** whether they honor `visibility: ["app"]`, and whether they prompt per tool call (which would make polling a prompt storm).

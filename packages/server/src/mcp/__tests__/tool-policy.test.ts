@@ -8,6 +8,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { createProvider as createShadcnProvider } from "@velloo/shadcn-snapshot";
 import { loadDesignFolder } from "../../design-folder.ts";
 import type { MutationContext } from "../../mutations/index.ts";
+import { registerScreenViewApp } from "../apps.ts";
 import { applyToolPolicy, TOOL_ANNOTATIONS } from "../tool-policy.ts";
 import { registerAssetTools } from "../tools/assets.ts";
 import { registerBatchTool } from "../tools/batch.ts";
@@ -136,6 +137,8 @@ beforeAll(async () => {
   registerLookTools(mcp, ctx);
   // Registered only in an HTML folder.
   registerHostFileTools(mcp, ctx);
+  // Registered only for a host that renders MCP Apps.
+  registerScreenViewApp(mcp, ctx, stub(), stub(), stub(), stub());
   // Registered only in a multi-design session; the table still has to name them.
   registerDesignTools(mcp, ctx, {
     current: "test",

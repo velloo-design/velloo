@@ -68,6 +68,9 @@ export const TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   // Rendering. Local: the browser loads generated HTML, never a remote page.
   screenshot: read,
   render_snippet: read,
+  // The inline screen view (MCP Apps), for a host that renders it.
+  show_screen: read,
+  screen_view_render: read,
   compare_to_url: readRemote,
 
   // Code emission. `emit_code`/`emit_snippet` return IR for the agent to write;
@@ -122,6 +125,7 @@ export const TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   add_annotation: create,
   update_annotation: set,
   remove_annotation: destroy,
+  screen_view_comment: create,
   update_comment_thread: set,
 
   // The app components' preview entry: writes code the canvas then runs locally.

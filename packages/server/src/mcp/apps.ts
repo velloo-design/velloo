@@ -23,7 +23,7 @@ import {
  * the model. The view never reaches the daemon itself — Claude's sandbox
  * refuses loopback and the port is random anyway — so it renders and comments
  * through app-only tool calls the host relays over the agent's own connection.
- * Findings and open questions: specs/spike-mcp-apps.md.
+ * Decisions and the host survey: specs/mcp-apps-inline-view.md.
  */
 
 const UI_EXTENSION = "io.modelcontextprotocol/ui";
@@ -117,9 +117,8 @@ export function registerScreenViewApp(
     "show_screen",
     {
       description:
-        "Show a screen to the person inline in the chat, where they can comment on it. The view is for them, not you: use `screenshot` to look yourself. Their comments arrive as visual feedback threads (list_comment_threads).",
+        "Show a screen to the person inline in the chat, live as you change it, so they can review it and comment on any element without leaving the conversation — use it when you want their eyes on a screen. The view is for them, not you: use `screenshot` to look yourself. Their comments arrive as visual feedback threads (list_comment_threads); the result carries a canvas link to the screen.",
       inputSchema: { screenId: z.string() },
-      annotations: { readOnlyHint: true },
       // The flat key is what hosts built before the nested form read.
       _meta: { ui: { resourceUri: SCREEN_VIEW_URI }, "ui/resourceUri": SCREEN_VIEW_URI },
     },
@@ -151,7 +150,6 @@ export function registerScreenViewApp(
     {
       description: "App-only: render a screen for the inline view.",
       inputSchema: { screenId: z.string(), since: z.string().optional() },
-      annotations: { readOnlyHint: true },
       _meta: APP_ONLY,
     },
     async ({ screenId, since }) => {
