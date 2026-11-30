@@ -5,6 +5,7 @@ import {
   type AddScreenResult,
   addScreen as addScreenImpl,
 } from "../add-screen.ts";
+import { unlessArchived } from "../archived.ts";
 import type { MutationContext } from "../context.ts";
 import { withScreenLock } from "../context.ts";
 import type { MutationError } from "../errors.ts";
@@ -40,7 +41,9 @@ export function removeScreen(
   args: RemoveScreenArgs,
 ): Promise<Result<RemoveScreenResult, MutationError>> {
   return tracked(ctx, "remove_screen", { screenId: args.screenId }, () =>
-    withScreenLock(ctx.folder, args.screenId, () => removeScreenImpl(ctx, args)),
+    unlessArchived(ctx, { screenId: args.screenId }, () =>
+      withScreenLock(ctx.folder, args.screenId, () => removeScreenImpl(ctx, args)),
+    ),
   );
 }
 export function updateScreen(
@@ -48,7 +51,9 @@ export function updateScreen(
   args: UpdateScreenArgs,
 ): Promise<Result<UpdateScreenResult, MutationError>> {
   return tracked(ctx, "update_screen", { screenId: args.screenId }, () =>
-    withScreenLock(ctx.folder, args.screenId, () => updateScreenImpl(ctx, args)),
+    unlessArchived(ctx, { screenId: args.screenId }, () =>
+      withScreenLock(ctx.folder, args.screenId, () => updateScreenImpl(ctx, args)),
+    ),
   );
 }
 export function setScreenTree(
@@ -58,7 +63,9 @@ export function setScreenTree(
   // Whole-tree replace: inherently ONE screen-level activity event — the
   // grouped shape for this verb (never a per-node flood). See activity.ts.
   return tracked(ctx, "set_screen_tree", { screenId: args.screenId }, () =>
-    withScreenLock(ctx.folder, args.screenId, () => setScreenTreeImpl(ctx, args)),
+    unlessArchived(ctx, { screenId: args.screenId }, () =>
+      withScreenLock(ctx.folder, args.screenId, () => setScreenTreeImpl(ctx, args)),
+    ),
   );
 }
 

@@ -64,6 +64,8 @@ function baseMessage(error: ApiError): string {
       return `No frame "${error.frameId}" on board "${error.boardId}".`;
     case "BoardGroupNotFound":
       return `No board group "${error.groupId}".`;
+    case "BoardArchived":
+      return `Board "${error.boardId}" is archived.`;
     case "SnippetNotFound":
       return `No snippet "${error.snippetId}".`;
     case "IdNotFound":
