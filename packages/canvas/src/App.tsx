@@ -142,6 +142,14 @@ export function App() {
       // Only boards carry a node selection in the URL, and openSnippetEditor
       // deliberately clears one — don't hand it back.
       if (seed.view === "boards" && seed.selection) setSelection(seed.selection);
+      if (seed.frameId) {
+        const { boards, currentBoardId } = useCanvas.getState();
+        const frameId = seed.frameId;
+        // After the board rendered, so this wins over its own view restore.
+        if (currentBoardId && boards[currentBoardId]?.frames.some((f) => f.id === frameId)) {
+          requestAnimationFrame(() => useCanvas.getState().centerOnFrame(frameId));
+        }
+      }
       if (seed.view === "sketchbook") {
         await useCanvas
           .getState()

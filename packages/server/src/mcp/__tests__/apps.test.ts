@@ -98,7 +98,7 @@ describe("the inline screen view", () => {
     expect((content as { text: string }).text).toContain('"ui/initialize"');
   });
 
-  test("show_screen names the frame the view comments on", async () => {
+  test("show_screen names the frame and links the canvas to it", async () => {
     const { ctx } = await folder();
     const { client } = await session(ctx, true);
     const shown = await client.callTool({ name: "show_screen", arguments: { screenId: "home" } });
@@ -107,7 +107,11 @@ describe("the inline screen view", () => {
       name: "Home",
       boardId: "main",
       frameId: "frame-home",
+      canvasUrl: "http://127.0.0.1:7395/?board=main&screen=home&frame=frame-home",
     });
+    expect((shown.content as { text: string }[])[0]?.text).toContain(
+      "http://127.0.0.1:7395/?board=main&screen=home&frame=frame-home",
+    );
     const missing = await client.callTool({ name: "show_screen", arguments: { screenId: "nope" } });
     expect(missing.isError).toBe(true);
   });

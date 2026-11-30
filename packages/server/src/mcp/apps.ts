@@ -51,12 +51,27 @@ export function clientRendersApps(body: unknown): boolean {
   });
 }
 
-function placementOf(ctx: MutationContext, screenId: string) {
+/** The first frame showing the screen: where its comments anchor and the link opens. */
+function hostOf(ctx: MutationContext, screenId: string) {
   for (const board of ctx.folder.boards.values()) {
     const frame = board.frames.find((f) => f.screen === screenId);
-    if (frame) return { boardId: board.id, frameId: frame.id };
+    if (frame) return { boardId: board.id, frameId: frame.id, w: frame.w, h: frame.h };
   }
   return null;
+}
+
+/** The canvas opened on the screen's board, with its frame brought into view. */
+function canvasLink(
+  origin: string | undefined,
+  screenId: string,
+  host: ReturnType<typeof hostOf>,
+): string | null {
+  if (!origin) return null;
+  const url = new URL(origin);
+  if (host) url.searchParams.set("board", host.boardId);
+  url.searchParams.set("screen", screenId);
+  if (host) url.searchParams.set("frame", host.frameId);
+  return url.toString();
 }
 
 /** What the view shows changes when the screen, its snippets or its theme do. */
@@ -112,14 +127,21 @@ export function registerScreenViewApp(
       const screen = ctx.folder.screens.get(screenId);
       if (!screen) return errorResult(`Screen not found: ${screenId}`);
       const name = screen.name || screenId;
+      const host = hostOf(ctx, screenId);
+      const link = canvasLink(assetOrigin, screenId, host);
       return {
         content: [
           {
             type: "text",
-            text: `Showing "${name}" inline.${assetOrigin ? ` If it doesn't appear, the canvas is at ${assetOrigin}.` : ""}`,
+            text: `Showing "${name}" inline.${link ? ` To open it in Velloo, give the person this link: ${link}` : ""}`,
           },
         ],
-        structuredContent: { screenId, name, ...(placementOf(ctx, screenId) ?? {}) },
+        structuredContent: {
+          screenId,
+          name,
+          ...(host ? { boardId: host.boardId, frameId: host.frameId } : {}),
+          ...(link ? { canvasUrl: link } : {}),
+        },
       };
     },
   );
@@ -154,7 +176,9 @@ export function registerScreenViewApp(
       }
       const theme = resolveNamedTheme(ctx.folder, pinned.name);
       if (!theme.ok) return errorResult(theme.message);
-      const viewport = defaultViewport(ctx.folder);
+      // At the width the canvas draws it; the height only seeds a full-page capture.
+      const host = hostOf(ctx, screenId);
+      const viewport = host ? { w: host.w, h: host.h } : defaultViewport(ctx.folder);
       const html = await renderForCapture(ctx, screen, {
         theme: theme.theme,
         dark: mode.mode === "dark",
@@ -206,8 +230,10 @@ export function registerScreenViewApp(
       _meta: APP_ONLY,
     },
     async ({ screenId, path, bounds, body }) => {
-      const at = placementOf(ctx, screenId);
-      if (!at) return errorResult(`Screen ${screenId} is on no board; comments anchor to a frame.`);
+      const host = hostOf(ctx, screenId);
+      if (!host)
+        return errorResult(`Screen ${screenId} is on no board; comments anchor to a frame.`);
+      const at = { boardId: host.boardId, frameId: host.frameId };
       const locator = path === "" ? [] : path.split(".").map(Number);
       if (locator.some((step) => !Number.isInteger(step) || step < 0)) {
         return errorResult(`Not a node path: "${path}"`);
