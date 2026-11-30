@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { localDesignOf } from "@velloo/server";
 import { defineCommand } from "citty";
 import pc from "picocolors";
+import { AGENTS } from "../connect/agents.ts";
 import {
   AGENT_IDS,
   askAgentWiring,
@@ -138,8 +139,11 @@ export default defineCommand({
     console.log("");
     console.log(pc.green("✓ Connected velloo to your agent."));
     console.log("");
+    const verb = { created: "wrote   ", updated: "updated ", unchanged: "kept    " } as const;
     for (const c of result.configs) {
-      console.log(`    ${c.action === "created" ? "wrote   " : "updated "} ${pc.cyan(c.path)}`);
+      console.log(`    ${verb[c.action]} ${pc.cyan(c.path)}`);
+      if (c.backup)
+        console.log(`    backup   ${pc.cyan(c.backup)} ${pc.dim("(the file as it was)")}`);
     }
     if (result.plugin) {
       console.log(
@@ -182,6 +186,11 @@ export default defineCommand({
       console.log(
         `    1. Restart your agent so it loads the new MCP config ${pc.dim("— it starts velloo itself")}.`,
       );
+      if (result.configs.some((c) => AGENTS[c.agent]?.gui)) {
+        console.log(
+          `       ${pc.dim(`Claude Desktop: quit it fully (${process.platform === "darwin" ? "⌘Q" : "File → Exit"}) and reopen. In a chat, ask Claude to show you a screen: it draws inline, and you can comment on it there.`)}`,
+        );
+      }
       console.log(
         `    2. ${pc.cyan(`velloo run${designArg}`)} ${pc.dim("— optional: open the canvas to watch")}`,
       );

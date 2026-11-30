@@ -238,6 +238,14 @@ For a client whose `initialize` advertises the MCP Apps extension (`io.modelcont
 
 The view (`apps.ts`, `apps-view.ts`) speaks the extension's postMessage protocol itself and needs no network: Claude's sandbox will not let it reach the daemon on loopback, so every render and comment is a tool call the host relays over the agent's own connection. It polls while visible, backing off while nothing changes, and offers Open in Velloo (`ui/open-link`), Ask agent to address comments (`ui/message`) and Expand (fullscreen).
 
+**In Claude Desktop's chat**, which renders the view but reads neither Claude Code plugins nor `.mcp.json`, Velloo is a server in the app's own `claude_desktop_config.json`:
+
+```bash
+velloo connect --agent claude-desktop
+```
+
+`velloo init` and `velloo connect` also offer it among the global agents when Desktop is installed. The entry pins the design folder by its absolute path (Desktop starts servers from no project directory; `switch_design` still moves among that checkout's designs) and starts Velloo by an absolute command, since Desktop doesn't have the user's shell PATH: the direct install's `bin/velloo` wrapper reached through `~/.velloo/current`, else Velloo's Bun with its CLI script, Homebrew's `Cellar` read through its `opt` link (`connect/gui-launch.ts`). The merge replaces only `mcpServers.velloo`, keeps the file as it was in `claude_desktop_config.json.velloo-backup`, and writes in one rename; re-running with nothing to change leaves the file alone. `velloo upgrade` points an existing entry at the new Velloo, keeping the design it pins, and `--http` is refused for Desktop, whose config file only starts local commands. Quit Desktop fully and reopen it to load the entry.
+
 To try it without a chat app, run the extension's reference host (`ext-apps/examples/basic-host`, copied out of its repo) against `bun scripts/mcp-apps-relay.ts <daemon MCP URL>`: the relay forwards the host's browser requests, which the daemon's rebinding guard refuses, and adds the capability the reference host does not advertise.
 
 ### Theme operations

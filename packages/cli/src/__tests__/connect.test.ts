@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BUN_RUNTIME_FLAGS } from "../bun-runtime.ts";
@@ -484,10 +485,57 @@ describe("connect", () => {
     expect(path.endsWith("claude_desktop_config.json")).toBe(true);
     const cfg = JSON.parse(await readFile(path, "utf8"));
     const entry = cfg.mcpServers.velloo as { command: string; args: string[] };
-    expect(entry.command).toBe(process.execPath);
-    // The config bypasses the launcher, so it carries the launcher's flags.
+    // Run from a script, as here: this Bun and the script, with the flags the
+    // launcher would have added (gui-launch.test.ts covers the installs).
+    expect(entry.command).toBe(await realpath(process.execPath));
     expect(entry.args.slice(0, BUN_RUNTIME_FLAGS.length)).toEqual([...BUN_RUNTIME_FLAGS]);
     expect(entry.args.slice(-2)).toEqual(["mcp", design]);
+    expect(r.configs[0]?.backup).toBeUndefined();
+  });
+
+  test("Claude Desktop's config is backed up before it changes, and only then", async () => {
+    const fakeHome = join(tmp, "home");
+    const { claudeDesktopConfigPath } = await import("../connect/agents.ts");
+    const cfgPath = claudeDesktopConfigPath(fakeHome);
+    await mkdir(join(cfgPath, ".."), { recursive: true });
+    const original = JSON.stringify({ preferences: { menuBarEnabled: false } });
+    await writeFile(cfgPath, original);
+    const wire = () =>
+      connect({
+        designFolder: design,
+        agents: ["claude-desktop"],
+        installSkill: false,
+        homeDir: fakeHome,
+      });
+
+    const first = await wire();
+    expect(first.configs[0]?.action).toBe("updated");
+    expect(first.configs[0]?.backup).toBe(`${cfgPath}.velloo-backup`);
+    expect(await readFile(`${cfgPath}.velloo-backup`, "utf8")).toBe(original);
+
+    // Wiring it again changes nothing, so the backup still holds the original.
+    const again = await wire();
+    expect(again.configs[0]?.action).toBe("unchanged");
+    expect(await readFile(`${cfgPath}.velloo-backup`, "utf8")).toBe(original);
+    expect((await readdir(join(cfgPath, ".."))).sort()).toEqual([
+      "claude_desktop_config.json",
+      "claude_desktop_config.json.velloo-backup",
+    ]);
+  });
+
+  test("Claude Desktop refuses --http: its config only starts local commands", async () => {
+    const fakeHome = join(tmp, "home");
+    await expect(
+      connect({
+        designFolder: design,
+        agents: ["claude-desktop"],
+        transport: "http",
+        mcpUrl: MCP,
+        installSkill: false,
+        homeDir: fakeHome,
+      }),
+    ).rejects.toThrow("claude-desktop can't dial a URL");
+    expect(existsSync(fakeHome)).toBe(false);
   });
 
   test("Claude Desktop merge preserves the app's own preferences", async () => {

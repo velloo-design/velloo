@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { TOOL_VERSION } from "../version.ts";
 import type { AgentTarget, McpConnection } from "./agents.ts";
@@ -6,7 +6,9 @@ import type { AgentTarget, McpConnection } from "./agents.ts";
 export interface WriteResult {
   agent: string;
   path: string;
-  action: "created" | "updated";
+  action: "created" | "updated" | "unchanged";
+  /** The file as it was before this write, kept for an app's own config (Claude Desktop). */
+  backup?: string | undefined;
 }
 
 /**
@@ -53,9 +55,24 @@ export async function writeAgentConfig(
       break;
   }
 
+  if (content === existing) return { agent: agent.id, path, action: "unchanged" };
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, content, "utf8");
-  return { agent: agent.id, path, action: existing === null ? "created" : "updated" };
+  if (!agent.gui) {
+    await writeFile(path, content, "utf8");
+    return { agent: agent.id, path, action: existing === null ? "created" : "updated" };
+  }
+  // A GUI app's config is the app's own settings file, which the app may be
+  // reading or rewriting while this runs: keep what it held, and replace it in
+  // one rename so the app never reads half of it.
+  let backup: string | undefined;
+  if (existing !== null) {
+    backup = `${path}.velloo-backup`;
+    await copyFile(path, backup);
+  }
+  const staged = `${path}.velloo-${process.pid}.tmp`;
+  await writeFile(staged, content, "utf8");
+  await rename(staged, path);
+  return { agent: agent.id, path, action: existing === null ? "created" : "updated", backup };
 }
 
 function invalidConfig(path: string, format: string, err: unknown): Error {

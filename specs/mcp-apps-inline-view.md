@@ -17,6 +17,7 @@ Started as a spike on 2026-10-16; built to ship 2026-11-29/30.
 - **Polling, not push.** MCP Apps has no server-to-view channel beyond tool results. The view polls `screen_view_render { since }`, which answers `unchanged` without rendering. It polls every 2 s after a change, backs off to 15 s, and stops while hidden.
 - **The view is one frame, not a screen.** A thread's bounds are in its frame's coordinates and the canvas renders each frame at its own width, scheme and board theme, so the view, its pins and its comments all belong to one `(boardId, frameId)`. `show_screen` takes the frame or picks the screen's first on a live board.
 - **Archived boards are closed to agents.** Any agent write to an archived board, or to a screen only archived boards show, fails with `BoardArchived` and a hint to ask the person; `update_board { archived: false }` is the one change it takes (`mutations/archived.ts`). The view refuses those frames the same way. The canvas and the CLI are not held to it.
+- **Desktop's chat gets Velloo from `velloo connect`, not a Desktop Extension (2026-11-30).** The `claude-desktop` target writes `mcpServers.velloo` into `claude_desktop_config.json` (backup, one-rename write, refreshed by `velloo upgrade`). A `.mcpb` would install with a double-click and give a folder picker, but it has to carry its own Velloo: a 60 MB Bun per platform built and signed in release CI, and a second Velloo of its own version next to the CLI, both attaching to the same design's daemon, so every release where they differ is a version skew between the proxy and the daemon (and the format gate). Everyone who has a design already has the CLI, because `velloo init` is how a design starts, so the config entry adds no install step and runs the very Velloo that made the design. Revisit `.mcpb` if Velloo ever reaches people who never open a terminal, for instance through Desktop's extension directory.
 - **The canvas link is one-shot.** `show_screen` returns `?board=…&screen=…&frame=…`. The canvas centers the frame once on arrival and drops `frame` from the URL; `screen` alone stays put across reloads, which restore the person's own view.
 - **"Designs never contact the running app"** is untouched. The view talks only to Velloo's MCP server, which renders from the design folder.
 
@@ -24,7 +25,7 @@ Started as a spike on 2026-10-16; built to ship 2026-11-29/30.
 
 | Host | Renders for Velloo's local stdio server? |
 |---|---|
-| Claude Desktop chat | **Yes, verified 2026-11-29**, when registered in `claude_desktop_config.json` |
+| Claude Desktop chat | **Yes, verified 2026-11-29**, when registered in `claude_desktop_config.json` (`velloo connect --agent claude-desktop`) |
 | Claude Desktop Code tab | No for plugin and `.mcp.json` servers: its engine doesn't advertise the extension (claude-ai-mcp#274) |
 | Claude Code CLI | No (claude-code#95149) |
 | claude.ai web | No: needs a remote HTTPS connector |
@@ -35,7 +36,7 @@ Started as a spike on 2026-10-16; built to ship 2026-11-29/30.
 
 ## Known limits and next steps
 
-- **Getting Velloo into Claude Desktop's chat.** The plugin targets Claude Code. Desktop chat needs a `claude_desktop_config.json` entry or a Desktop Extension (`.mcpb`), and neither exists in the install story yet.
+- **Desktop's entry pins one design.** Desktop starts servers from no project directory, so `open_design` (which asks for the project path) has nothing to go on; a session that could list the designs on this machine would let one entry serve them all.
 - **Very tall pages** shrink toward 0.25 scale; tiles fetched in several calls would keep them legible.
 - **Replying to and resolving threads in the view** is not built; the person does that on the canvas.
 - **There's no test of `screen_view_render` itself.** It needs a browser, so it belongs in a `*.e2e.test.ts`.
