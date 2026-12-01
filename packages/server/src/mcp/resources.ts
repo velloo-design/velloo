@@ -211,9 +211,9 @@ File a board you create into the group its work belongs to rather than leaving i
 
 ## Archived boards are the user's filing cabinet
 
-\`list_boards\` shows live boards only. A board the user archived is hidden there, in the canvas sidebar, and in a default publish — but its frames and screens are intact and still editable.
+\`list_boards\` shows live boards only. A board the user archived is hidden there, in the canvas sidebar, and in a default publish — its frames and screens are kept, but you can't change them: a write to an archived board, or to a screen only archived boards show, fails with \`BoardArchived\`.
 
-Pass \`includeArchived: true\` to see them; they carry \`archivedAt\`. Don't design into an archived board unless the user names it, and prefer \`update_board { patch: { archived: true } }\` over \`remove_board\` when they want one out of the way.
+Pass \`includeArchived: true\` to see them; they carry \`archivedAt\`. To work on one, ask the user first; \`update_board { patch: { archived: false } }\` brings it back, the one change an archived board takes. Prefer \`update_board { patch: { archived: true } }\` over \`remove_board\` when they want one out of the way.
 
 ## Themes attach to boards
 

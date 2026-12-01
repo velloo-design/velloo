@@ -12,7 +12,7 @@ positional is something else (`velloo emit <screen> --design=web`).
 
 - **`velloo init [folder]`** — scaffold a new design folder in the app at `folder` (Elsewhere travel sample by default). Writes `.design/config.json`, `theme/default.json`, `screens/*.json`, `boards/*.json`, `snippets/*.json`.
 - **`velloo design list|add|remove|move|rename|upgrade|bind|set-app-root`** — manage the repo's designs.
-- **`velloo connect [design]`** — wire the user's AI agent: write its MCP config (`velloo mcp` over stdio) + the per-tool guidance (Claude skill / Cursor rule).
+- **`velloo connect [design]`** — wire the user's AI agent: write its MCP config (`velloo mcp` over stdio) + the per-tool guidance (Claude skill / Cursor rule). `--agent claude-desktop` registers Velloo in Claude Desktop's chat, where `show_screen` draws a screen inline.
 - **`velloo mcp [design]`** — the MCP server itself, spoken over stdio (the agent starts this; `--http` prints the daemon's HTTP MCP URL instead). Attaches to the design's canvas daemon, spawning one if needed.
 - **`velloo run [design]`** — open the canvas for a design, spawning a persistent per-design daemon if none is running (prefers `:7300`, else a free port). Stays in the foreground on a TTY (`b` background, `s` stop, `o` open the browser); `--open` opens the browser immediately, `--background` returns to the shell. Canvas-only — the MCP server is separate (see `velloo mcp`).
 - **`velloo stop [design]`** — stop the design's canvas daemon (it also auto-stops after 5 min idle).

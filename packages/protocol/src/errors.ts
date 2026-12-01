@@ -17,6 +17,8 @@ export type MutationError =
   | { kind: "BoardNotFound"; boardId: string }
   | { kind: "FrameNotFound"; boardId: string; frameId: string }
   | { kind: "BoardGroupNotFound"; groupId: string }
+  /** An agent tried to change a board the person archived, or a screen only such boards show. */
+  | { kind: "BoardArchived"; boardId: string; hint: string }
   | { kind: "UnknownComponent"; ref: string; suggestions: string[]; hint?: string }
   | { kind: "InvalidPath"; reason: string; path?: number[]; hint?: string }
   | { kind: "InvalidMove"; reason: string }

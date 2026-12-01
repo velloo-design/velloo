@@ -1,6 +1,7 @@
 import type { Result } from "@velloo/result";
 import { tracked } from "../../activity.ts";
 import { type AddFrameArgs, type AddFrameResult, addFrame as addFrameImpl } from "../add-frame.ts";
+import { unlessArchived } from "../archived.ts";
 import type { MutationContext } from "../context.ts";
 import { withBoardLock, withBoardLocks } from "../context.ts";
 import type { MutationError } from "../errors.ts";
@@ -33,7 +34,10 @@ export function addFrame(
     ctx,
     "add_frame",
     (v) => ({ boardId: args.boardId, frameId: v.frame.id, screenId: v.frame.screen }),
-    () => withBoardLock(ctx.folder, args.boardId, () => addFrameImpl(ctx, args)),
+    () =>
+      unlessArchived(ctx, { boardIds: [args.boardId] }, () =>
+        withBoardLock(ctx.folder, args.boardId, () => addFrameImpl(ctx, args)),
+      ),
   );
 }
 export async function updateFrames(
@@ -41,7 +45,9 @@ export async function updateFrames(
   args: UpdateFramesArgs,
 ): Promise<Result<UpdateFramesResult, MutationError>> {
   const result = await tracked(ctx, "update_frame", { boardId: args.boardId }, () =>
-    withBoardLock(ctx.folder, args.boardId, () => updateFramesImpl(ctx, args)),
+    unlessArchived(ctx, { boardIds: [args.boardId] }, () =>
+      withBoardLock(ctx.folder, args.boardId, () => updateFramesImpl(ctx, args)),
+    ),
   );
   if (result.ok) {
     // A frame that follows its screen and was given a new width, or has just
@@ -60,7 +66,9 @@ export function removeFrame(
   args: RemoveFrameArgs,
 ): Promise<Result<RemoveFrameResult, MutationError>> {
   return tracked(ctx, "remove_frame", { boardId: args.boardId, frameId: args.frameId }, () =>
-    withBoardLock(ctx.folder, args.boardId, () => removeFrameImpl(ctx, args)),
+    unlessArchived(ctx, { boardIds: [args.boardId] }, () =>
+      withBoardLock(ctx.folder, args.boardId, () => removeFrameImpl(ctx, args)),
+    ),
   );
 }
 export function moveFrame(
@@ -74,7 +82,9 @@ export function moveFrame(
     "move_frame",
     (v) => ({ boardId: v.toBoardId, frameId: v.frame.id, screenId: v.frame.screen }),
     () =>
-      withBoardLocks(ctx.folder, [args.boardId, args.toBoardId], () => moveFrameImpl(ctx, args)),
+      unlessArchived(ctx, { boardIds: [args.boardId, args.toBoardId] }, () =>
+        withBoardLocks(ctx.folder, [args.boardId, args.toBoardId], () => moveFrameImpl(ctx, args)),
+      ),
   );
 }
 export function connectFrames(
@@ -82,7 +92,9 @@ export function connectFrames(
   args: ConnectFramesArgs,
 ): Promise<Result<ConnectFramesResult, MutationError>> {
   return tracked(ctx, "connect_frames", { boardId: args.boardId }, () =>
-    withBoardLock(ctx.folder, args.boardId, () => connectFramesImpl(ctx, args)),
+    unlessArchived(ctx, { boardIds: [args.boardId] }, () =>
+      withBoardLock(ctx.folder, args.boardId, () => connectFramesImpl(ctx, args)),
+    ),
   );
 }
 

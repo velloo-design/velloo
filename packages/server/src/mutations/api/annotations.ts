@@ -9,6 +9,7 @@ import {
   type UpdateAnnotationArgs,
   updateAnnotation as updateAnnotationImpl,
 } from "../annotations.ts";
+import { unlessArchived } from "../archived.ts";
 import {
   type AddNoteArgs,
   addNote as addNoteImpl,
@@ -27,7 +28,9 @@ export function addAnnotation(
   args: AddAnnotationArgs,
 ): Promise<Result<AnnotationResult, MutationError>> {
   return tracked(ctx, "add_annotation", { screenId: args.screenId }, () =>
-    withScreenLock(ctx.folder, args.screenId, () => addAnnotationImpl(ctx, args)),
+    unlessArchived(ctx, { screenId: args.screenId }, () =>
+      withScreenLock(ctx.folder, args.screenId, () => addAnnotationImpl(ctx, args)),
+    ),
   );
 }
 export function updateAnnotation(
@@ -35,7 +38,9 @@ export function updateAnnotation(
   args: UpdateAnnotationArgs,
 ): Promise<Result<AnnotationResult, MutationError>> {
   return tracked(ctx, "update_annotation", { screenId: args.screenId }, () =>
-    withScreenLock(ctx.folder, args.screenId, () => updateAnnotationImpl(ctx, args)),
+    unlessArchived(ctx, { screenId: args.screenId }, () =>
+      withScreenLock(ctx.folder, args.screenId, () => updateAnnotationImpl(ctx, args)),
+    ),
   );
 }
 export function removeAnnotation(
@@ -43,7 +48,9 @@ export function removeAnnotation(
   args: RemoveAnnotationArgs,
 ): Promise<Result<{ removedId: string }, MutationError>> {
   return tracked(ctx, "remove_annotation", { screenId: args.screenId }, () =>
-    withScreenLock(ctx.folder, args.screenId, () => removeAnnotationImpl(ctx, args)),
+    unlessArchived(ctx, { screenId: args.screenId }, () =>
+      withScreenLock(ctx.folder, args.screenId, () => removeAnnotationImpl(ctx, args)),
+    ),
   );
 }
 export function addNote(
@@ -51,7 +58,9 @@ export function addNote(
   args: AddNoteArgs,
 ): Promise<Result<NoteResult, MutationError>> {
   return tracked(ctx, "add_note", { boardId: args.boardId }, () =>
-    withBoardLock(ctx.folder, args.boardId, () => addNoteImpl(ctx, args)),
+    unlessArchived(ctx, { boardIds: [args.boardId] }, () =>
+      withBoardLock(ctx.folder, args.boardId, () => addNoteImpl(ctx, args)),
+    ),
   );
 }
 export function updateNote(
@@ -59,7 +68,9 @@ export function updateNote(
   args: UpdateNoteArgs,
 ): Promise<Result<NoteResult, MutationError>> {
   return tracked(ctx, "update_note", { boardId: args.boardId }, () =>
-    withBoardLock(ctx.folder, args.boardId, () => updateNoteImpl(ctx, args)),
+    unlessArchived(ctx, { boardIds: [args.boardId] }, () =>
+      withBoardLock(ctx.folder, args.boardId, () => updateNoteImpl(ctx, args)),
+    ),
   );
 }
 export function removeNote(
@@ -67,7 +78,9 @@ export function removeNote(
   args: RemoveNoteArgs,
 ): Promise<Result<{ removedId: string }, MutationError>> {
   return tracked(ctx, "remove_note", { boardId: args.boardId }, () =>
-    withBoardLock(ctx.folder, args.boardId, () => removeNoteImpl(ctx, args)),
+    unlessArchived(ctx, { boardIds: [args.boardId] }, () =>
+      withBoardLock(ctx.folder, args.boardId, () => removeNoteImpl(ctx, args)),
+    ),
   );
 }
 

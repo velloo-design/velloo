@@ -52,6 +52,7 @@ domSuite("readUrlState", () => {
       snippetId: null,
       pane: null,
       sketchbookId: null,
+      frameId: null,
     });
   });
 
@@ -70,6 +71,13 @@ domSuite("readUrlState", () => {
       screenId: "pricing",
       selection: { screenId: "pricing", path: "0.2.1" },
     });
+  });
+
+  test("reads the frame a link asks to bring into view, on a board only", () => {
+    at("?board=marketing&screen=pricing&frame=pricing-desktop");
+    expect(readUrlState().frameId).toBe("pricing-desktop");
+    at("?view=library&frame=pricing-desktop");
+    expect(readUrlState().frameId).toBeNull();
   });
 
   test("treats the root path as a selection, not as absent", () => {
@@ -120,6 +128,19 @@ domSuite("readUrlState", () => {
 
 domSuite("useUrlState — writing", () => {
   test("mirrors the board view into the query string", async () => {
+    const view = await mount(<UrlSync />);
+    try {
+      await interact(() =>
+        useCanvas.setState({ currentBoardId: "marketing", currentScreenId: "pricing" }),
+      );
+      expect(window.location.search).toBe("?board=marketing&screen=pricing");
+    } finally {
+      await view.unmount();
+    }
+  });
+
+  test("drops the frame a link arrived with once the URL is written", async () => {
+    at("?board=marketing&screen=pricing&frame=pricing-desktop");
     const view = await mount(<UrlSync />);
     try {
       await interact(() =>

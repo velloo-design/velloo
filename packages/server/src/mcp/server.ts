@@ -24,6 +24,7 @@ import { requestIsLocal } from "../security.ts";
 import type { TailwindJit } from "../styles/tailwind-jit.ts";
 import { type JavaScriptTheme, javaScriptTheme } from "../theme/theme-source.ts";
 import { MCP_SERVER_INFO } from "../version.ts";
+import { clientRendersApps, registerScreenViewApp } from "./apps.ts";
 import {
   designsInstruction,
   parseMcpSessionUrl,
@@ -335,6 +336,8 @@ export interface SessionServerOptions {
   /** Whether the app has components of its own to build with; null where unknown. */
   appComponents?: boolean | null | undefined;
   inCanvas?: boolean | undefined;
+  /** The client said it renders MCP App views (`io.modelcontextprotocol/ui`). */
+  rendersApps?: boolean | undefined;
 }
 
 /**
@@ -424,6 +427,19 @@ export function buildMcpServer(ctx: MutationContext, opts: SessionServerOptions)
   registerLookTools(mcp, ctx);
   if (designs) registerDesignTools(mcp, ctx, designs);
   toolSurface.finish();
+  // Only for a host that draws the view: anywhere else `show_screen` returns a
+  // sentence and the app-only tools would be listed to the model.
+  if (opts.rendersApps) {
+    registerScreenViewApp(
+      mcp,
+      ctx,
+      comments,
+      jit,
+      bundler,
+      canvasBundler,
+      assetOrigin && trimTrailingSlashes(assetOrigin),
+    );
+  }
   leanToolListing(mcp);
   // Long-form guides live here rather than in tool descriptions: fetched on
   // demand, so a session pays one listing line instead of the whole manual.
@@ -517,6 +533,7 @@ export async function createMcpServer(
             designs: await sessionDesigns(ctx.folder.root, ctx.folder.config.name, sessionOptions),
             appComponents: await appHasComponents(ctx),
             inCanvas: sessionOptions.inCanvas,
+            rendersApps: clientRendersApps(body),
           });
           transport.onclose = () => {
             if (transport.sessionId) sessions.delete(transport.sessionId);
