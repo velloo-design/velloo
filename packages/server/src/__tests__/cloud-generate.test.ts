@@ -161,6 +161,48 @@ test("an unreachable cloud reports the failure without charging language ambigui
   }
 });
 
+// velloo-cloud debits the wallet before calling the image model, so a request
+// whose connection breaks mid-generation may have been charged. Telling the
+// agent otherwise hid 11 charges for images that were never made.
+test("a connection the cloud drops mid-request may have been charged, and says so", async () => {
+  const dropper = Bun.listen({
+    hostname: "127.0.0.1",
+    port: 0,
+    socket: {
+      data: (socket) => {
+        socket.end();
+      },
+    },
+  });
+  try {
+    const r = await generateAsset(
+      tmp,
+      { url: `http://127.0.0.1:${dropper.port}`, token: "vlk_test" },
+      { prompt: "a cloud", intent: "photo" },
+    );
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.error.kind).toBe("Unreachable");
+      const message = describeGenerateFailure(r.error);
+      expect(message).not.toContain("Nothing was generated or charged");
+      expect(message).toContain("may have been charged");
+    }
+  } finally {
+    dropper.stop(true);
+  }
+});
+
+test("a timed-out generation may have been charged", () => {
+  const message = describeGenerateFailure({
+    kind: "Unreachable",
+    detail: "The operation timed out.",
+    url: "http://localhost:7400",
+    timedOut: true,
+  });
+  expect(message).toContain("timed out");
+  expect(message).toContain("may have been charged");
+});
+
 test("a token that appears mid-session is picked up without a restart", async () => {
   // The daemon snapshots the credential at boot; `resolveToken` re-reads it, so
   // signing in after hitting the paywall works on the very next call.
