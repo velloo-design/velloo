@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { $, DoAsync, err, ok, type Result } from "@velloo/result";
 import {
   ColorsSchema,
+  type Look,
+  type LookSource,
   type Theme,
   ThemeSchema,
   type ThemeSource,
@@ -29,6 +31,7 @@ import {
   type ImportDesignMdResult,
   importThemeDesignMd as importThemeDesignMdImpl,
 } from "./import-design-md.ts";
+import { dropLook, moveLook } from "./look-files.ts";
 import { PRESET_NAMES } from "./presets.ts";
 import { type FontSpec, setFonts as setFontsImpl } from "./set-fonts.ts";
 import {
@@ -151,6 +154,13 @@ export async function addTheme(
     if (!overwrite && ctx.folder.themes.has(name)) {
       return themeErr(`theme "${name}" already exists (pass overwrite: true to replace)`);
     }
+    // A Look's images and rules describe its tokens; cloning another theme
+    // over them would leave the sidecar describing a theme it no longer is.
+    if (ctx.folder.themes.has(name) && ctx.folder.looks.has(name)) {
+      return themeErr(
+        `theme "${name}" is a Look (its images, rules and imagery note sit beside it), so add_theme won't overwrite it. Read it with get_theme { theme: "${name}" }; change its tokens on purpose with set_theme { theme: "${name}" }, or give the new theme another name.`,
+      );
+    }
     const problem = themeNameProblem(name, otherThemeNames(ctx, name));
     if (problem) return themeErr(`theme name "${name}" cannot be used: ${problem}`);
     const source = themeByName(ctx.folder, from);
@@ -163,7 +173,7 @@ export async function addTheme(
 }
 
 /**
- * Rename a named theme, repointing every board that pinned it. A rename that
+ * Rename a named theme and its Look, repointing every board that pinned it. A rename that
  * left boards pointing at a gone name would silently fall them back to the
  * default palette, so the two moves are one operation.
  */
@@ -187,6 +197,7 @@ export async function renameTheme(
     await persistNamedTheme(ctx.folder, renameTo, { ...source, name: renameTo });
     if (!sameFile) await rm(file(name), { force: true });
     ctx.folder.themes.delete(name);
+    await moveLook(ctx.folder, name, renameTo);
 
     const repointedBoards: string[] = [];
     for (const board of ctx.folder.boards.values()) {
@@ -194,14 +205,14 @@ export async function renameTheme(
       await persistBoard(ctx.folder, board.id, { ...board, theme: renameTo });
       repointedBoards.push(board.id);
     }
-    broadcastThemeChanged(ctx);
+    ctx.broadcast({ type: "theme-changed", renamed: { from: name, to: renameTo } });
     emitActivity(ctx, "rename_theme", { themeName: renameTo });
     return { ok: true as const, value: { name: renameTo, repointedBoards } };
   });
 }
 
 /**
- * Delete a named theme. Refuses while a board still pins it — unpinning those
+ * Delete a named theme and its Look. Refuses while a board still pins it — unpinning those
  * boards silently would change how their frames render, so the caller decides.
  */
 export async function removeTheme(
@@ -219,6 +230,7 @@ export async function removeTheme(
     }
     await rm(join(ctx.folder.root, "theme", `${name}.json`), { force: true });
     ctx.folder.themes.delete(name);
+    await dropLook(ctx.folder, name);
     broadcastThemeChanged(ctx);
     emitActivity(ctx, "remove_theme", { themeName: name });
     return { ok: true as const, value: { removedTheme: name } };
@@ -242,14 +254,33 @@ function namedThemeGuard(ctx: ThemeContext, name: string, verb: string) {
   return null;
 }
 
+/** What `list_themes` says of a theme's Look: enough to pick one by name, not to read it. */
+interface LookBrief {
+  description: string;
+  images: number;
+  kinds: string[];
+  origin?: LookSource;
+}
+
+function lookBrief(look: Look | undefined): LookBrief | null {
+  if (!look) return null;
+  return {
+    description: look.description,
+    images: look.images.length,
+    kinds: [...new Set(look.images.map((image) => image.kind))],
+    ...(look.origin ? { origin: look.origin } : {}),
+  };
+}
+
 export function listThemes(ctx: ThemeContext): {
-  themes: { name: string; usedByBoards: string[] }[];
+  themes: { name: string; usedByBoards: string[]; look: LookBrief | null }[];
 } {
   const themes = [...ctx.folder.themes.keys()].sort().map((name) => ({
     name,
     usedByBoards: [...ctx.folder.boards.values()]
       .filter((b) => (b.theme ?? "default") === name)
       .map((b) => b.id),
+    look: lookBrief(ctx.folder.looks.get(name)),
   }));
   return { themes };
 }

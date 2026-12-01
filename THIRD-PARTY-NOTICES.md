@@ -19,7 +19,7 @@ The most directly redistributed surfaces are:
 - The few runtime dependencies the bundle can't inline (the Tailwind CSS
   compiler and its native binaries, and `playwright-core`), which npm installs
   beside it and the direct-install archives ship unmodified.
-- Bun 1.4.3, installed from exact official `@oven/bun-*` platform packages for
+- Bun 1.4.5, installed from exact official `@oven/bun-*` platform packages for
   npm users and copied unmodified into the standalone direct-install archives.
   Its complete upstream linked-library notice ships as `BUN-LICENSE.md`.
 
@@ -28,7 +28,7 @@ The most directly redistributed surfaces are:
 | Component | License | Copyright | Source |
 |---|---|---|---|
 | Poppins Bold (`packages/canvas/public/fonts/poppins-700.woff2`) | SIL Open Font License 1.1 (full text alongside the font) | © 2020 The Poppins Project Authors | https://github.com/itfoundry/Poppins |
-| Bun 1.4.3 runtime and embedded libraries (`@oven/bun-darwin-aarch64`, `@oven/bun-darwin-x64-baseline`, `@oven/bun-linux-aarch64`, `@oven/bun-linux-aarch64-musl`, `@oven/bun-linux-x64-baseline`, `@oven/bun-linux-x64-musl-baseline`, `@oven/bun-windows-aarch64`, `@oven/bun-windows-x64-baseline`) | MIT; LGPL-2.0 and additional terms detailed in `BUN-LICENSE.md` | Bun and upstream library contributors | https://github.com/oven-sh/bun/tree/bun-v1.4.3 |
+| Bun 1.4.5 runtime and embedded libraries (`@oven/bun-darwin-aarch64`, `@oven/bun-darwin-x64-baseline`, `@oven/bun-linux-aarch64`, `@oven/bun-linux-aarch64-musl`, `@oven/bun-linux-x64-baseline`, `@oven/bun-linux-x64-musl-baseline`, `@oven/bun-windows-aarch64`, `@oven/bun-windows-x64-baseline`) | MIT; LGPL-2.0 and additional terms detailed in `BUN-LICENSE.md` | Bun and upstream library contributors | https://github.com/oven-sh/bun/tree/bun-v1.4.5 |
 | shadcn/ui component sources (vendored into `packages/shadcn-snapshot/src` and the canvas UI) | MIT | © 2023 shadcn | https://github.com/shadcn-ui/ui |
 | Lucide icon data (the glyphs and icon names reached through `lucide-react`) | ISC | © Lucide Contributors (portions from Feather, MIT, © 2013–present Cole Bemis) | https://github.com/lucide-icons/lucide |
 | Google Fonts catalog (`packages/schema/src/fonts.ts`: family names, categories and axis ranges generated from https://fonts.google.com/metadata/fonts) | Factual metadata; no font files are redistributed — the fonts load at runtime from Google Fonts under their own licenses (mostly SIL OFL 1.1 or Apache-2.0) | Font metadata © Google LLC; fonts © their respective designers | https://github.com/google/fonts |
@@ -89,7 +89,7 @@ archives.
 | `@floating-ui/dom` | 1.8.0 | bundled | © 2021-present Floating UI contributors | https://github.com/floating-ui/floating-ui/tree/HEAD/packages/dom |
 | `@floating-ui/react-dom` | 2.1.9 | bundled | © 2021-present Floating UI contributors | https://github.com/floating-ui/floating-ui/tree/HEAD/packages/react-dom |
 | `@floating-ui/utils` | 0.2.12 | bundled | © 2021-present Floating UI contributors | https://github.com/floating-ui/floating-ui/tree/HEAD/packages/utils |
-| `@hono/node-server` | 1.19.17 | bundled | © 2022 - present, Yusuke Wada and Hono contributors | https://github.com/honojs/node-server |
+| `@hono/node-server` | 2.1.6 | bundled | © 2022 - present, Yusuke Wada and Hono contributors | https://github.com/honojs/node-server |
 | `@jridgewell/gen-mapping` | 0.3.13 | installed | © 2024 Justin Ridgewell | https://github.com/jridgewell/sourcemaps/tree/HEAD/packages/gen-mapping |
 | `@jridgewell/remapping` | 2.3.5 | installed | © 2024 Justin Ridgewell | https://github.com/jridgewell/sourcemaps/tree/HEAD/packages/remapping |
 | `@jridgewell/resolve-uri` | 3.1.2 | installed | © 2019 Justin Ridgewell | https://github.com/jridgewell/resolve-uri |
@@ -200,7 +200,7 @@ archives.
 | `framer-motion` | 12.43.0 | bundled | © 2018 Framer B.V | https://github.com/motiondivision/motion/ |
 | `framesync` | 6.1.2 | bundled | © 2019 Framer BV | https://github.com/Popmotion/popmotion |
 | `get-nonce` | 1.0.1 | bundled | © 2020 Anton Korzunov | https://github.com/theKashey/get-nonce |
-| `hono` | 4.13.13 | bundled | © 2021 - present, Yusuke Wada and Hono contributors | https://github.com/honojs/hono |
+| `hono` | 4.13.16 | bundled | © 2021 - present, Yusuke Wada and Hono contributors | https://github.com/honojs/hono |
 | `html-tokenize` | 2.0.1 | bundled | © James Halliday | https://github.com/substack/html-tokenize |
 | `isarray` | 0.0.1 | bundled | © 2013 Julian Gruber | https://github.com/juliangruber/isarray |
 | `isarray` | 1.0.0 | bundled | © 2013 Julian Gruber | https://github.com/juliangruber/isarray |
@@ -297,7 +297,7 @@ archives.
 |---|---|---|---|---|
 | `diff` | 9.0.0 | bundled | © 2009-2015, Kevin Decker | https://github.com/kpdecker/jsdiff |
 | `duplexer2` | 0.1.4 | bundled | © 2013, Deoxxa Development | https://github.com/deoxxa/duplexer2 |
-| `fast-uri` | 3.1.8 | bundled | © 2011-2021, Gary Court until https://github.com/garycourt/uri-js/commit/a1acf730b4bba3f1097c9f52e7d9d3aba8cdcaae; © 2021-present The Fastify team | https://github.com/fastify/fast-uri |
+| `fast-uri` | 3.1.9 | bundled | © 2011-2021, Gary Court until https://github.com/garycourt/uri-js/commit/a1acf730b4bba3f1097c9f52e7d9d3aba8cdcaae; © 2021-present The Fastify team | https://github.com/fastify/fast-uri |
 | `hoist-non-react-statics` | 3.3.2 | bundled | © 2015, Yahoo! Inc | https://github.com/mridgway/hoist-non-react-statics |
 | `react-transition-group` | 4.4.5 | bundled | © 2018, React Community; © 2013-present, Facebook, Inc | https://github.com/reactjs/react-transition-group |
 | `source-map-js` | 1.2.2 | installed | © 2009-2011, Mozilla Foundation and contributors | https://github.com/7rulnik/source-map-js |

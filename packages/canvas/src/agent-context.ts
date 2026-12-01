@@ -1,7 +1,16 @@
 import type { AgentContextCard } from "@velloo/protocol/agent";
-import type { ArtDirectionStage, Board, CommentThread, Frame, Node, Screen } from "@velloo/schema";
-import { ART_DIRECTION_STEP_LABELS } from "./art-direction-steps.ts";
+import {
+  type Board,
+  type CommentThread,
+  type Frame,
+  isOffBoardAnchor,
+  type Node,
+  offBoardPlace,
+  type Screen,
+  type SketchbookStage,
+} from "@velloo/schema";
 import type { CardStaleness } from "./components/Agent/context-cards.tsx";
+import { SKETCHBOOK_STEP_LABELS } from "./sketchbook-steps.ts";
 import { selectedNode } from "./store/selection.ts";
 import type { CanvasNoteEntry, Selection } from "./store/types.ts";
 
@@ -59,15 +68,15 @@ export function languageCard(theme: string): AgentContextCard {
   };
 }
 
-/** The art direction stage, sent in place of the board while it is open. */
-export function artDirectionCard(
-  step: ArtDirectionStage,
-  artDirection?: string | undefined,
+/** The sketchbook stage, sent in place of the board while it is open. */
+export function sketchbookCard(
+  step: SketchbookStage,
+  sketchbook?: string | undefined,
 ): AgentContextCard {
   return {
-    kind: "art-direction",
-    ref: { step, ...(artDirection ? { artDirection } : {}) },
-    label: `Art direction · ${ART_DIRECTION_STEP_LABELS[step]}`,
+    kind: "sketchbook",
+    ref: { step, ...(sketchbook ? { sketchbook } : {}) },
+    label: `Sketchbook · ${SKETCHBOOK_STEP_LABELS[step]}`,
   };
 }
 
@@ -124,8 +133,9 @@ function commentTarget(
   screens: Record<string, Screen>,
 ): string {
   const anchor = thread.anchor;
+  if (isOffBoardAnchor(anchor)) return offBoardPlace(anchor);
   const boardName = board?.name ?? thread.boardId;
-  if (!anchor || anchor.kind === "board") return boardName;
+  if (!anchor || anchor.kind === "board") return boardName ?? "";
   const screen = screens[anchor.screenId];
   const frame = board ? frameFor(board, anchor.screenId) : undefined;
   const node =
@@ -195,6 +205,8 @@ export function cardStaleness(
   switch (card.kind) {
     case "view":
     case "board":
+    case "look":
+    case "port":
       return ref.boardId && !state.boards[ref.boardId] && Object.keys(state.boards).length
         ? "gone"
         : undefined;
@@ -202,6 +214,8 @@ export function cardStaleness(
     case "preview":
       return board && !board.frames.some((f) => f.id === ref.frameId) ? "gone" : undefined;
     case "screen":
+    case "restyle":
+    case "recompose":
       return undefined;
     case "node": {
       if (!ref.screenId || !state.screens[ref.screenId]) return undefined;
@@ -219,7 +233,7 @@ export function cardStaleness(
     }
     case "note":
     case "language":
-    case "art-direction":
+    case "sketchbook":
       return undefined;
   }
 }

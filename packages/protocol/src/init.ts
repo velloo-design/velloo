@@ -13,7 +13,7 @@ export const InitGoalSchema = z.enum([
   "redesign-screen",
   "redesign-component",
   "custom",
-  "art-direction",
+  "sketchbook",
   "capture-site",
   "sample",
   "blank",

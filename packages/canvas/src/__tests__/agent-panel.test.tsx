@@ -675,7 +675,7 @@ domSuite("the Agent tab", () => {
 });
 
 domSuite("the right panel", () => {
-  test("opens on the agent, beside Design (Node and Theme, which keeps its place) and Comments", async () => {
+  test("opens on the agent, beside Design (Node and Look, which keeps its place) and Comments", async () => {
     const { RightPanel } = await import("../components/RightPanel.tsx");
     const { createInspectorSlice } = await import("../store/inspector.ts");
     expect(
@@ -710,8 +710,8 @@ domSuite("the right panel", () => {
       });
     await press(tab("Design"));
     expect(useCanvas.getState().rightTab).toBe("node");
-    expect(tabNames()).toEqual(["Agent", "Design", "Comments", "Node", "Theme"]);
-    await press(tab("Theme"));
+    expect(tabNames()).toEqual(["Agent", "Design", "Comments", "Node", "Theme look"]);
+    await press(tab("Theme look"));
     expect(useCanvas.getState().rightTab).toBe("theme");
     await press(tab("Comments"));
     expect(useCanvas.getState().rightTab).toBe("comments");
@@ -1185,7 +1185,7 @@ domSuite("starting and switching sessions", () => {
     expect(sections).toEqual([
       "Recent sessions",
       "New session",
-      "Start from a look",
+      "Start from a theme look",
       "Continue a session",
     ]);
     // No first-run explainer above them: the sessions are what a returning person is after.
@@ -1244,13 +1244,46 @@ domSuite("starting and switching sessions", () => {
     await view.unmount();
   });
 
-  test("the way into art direction is offered only while it isn't already open", async () => {
+  test("the way into sketchbook is offered only while it isn't already open", async () => {
     routes["GET /api/agent/sessions"] = { sessions: [{ ...session, state: "exited" }] };
     const view = await mount(<AgentPanel />);
     await settle(10);
-    expect($('[aria-label="Start from a look"] [data-art-direction-nudge]')).not.toBeNull();
-    await interact(() => useCanvas.setState({ view: "art-direction" }));
-    expect($('[aria-label="Start from a look"]')).toBeNull();
+    const rows = () =>
+      $$(
+        '[aria-label="Start from a theme look"] [data-sketchbook-nudge], [aria-label="Start from a theme look"] [data-sketchbook-flow]',
+      ).map(
+        (el) => el.getAttribute("data-sketchbook-nudge") ?? el.getAttribute("data-sketchbook-flow"),
+      );
+    expect(rows()).toEqual(["sketchbook", "page", "look"]);
+    // A Look made in a sketchbook brings that sketchbook back as the first way in.
+    await interact(() =>
+      useCanvas.setState({
+        looks: [
+          {
+            name: "Poster",
+            usedByBoards: [],
+            swatch: [],
+            look: { images: [], origin: { sketchbook: "sb1", direction: "poster" } } as never,
+          },
+        ],
+        sketchbooks: [
+          {
+            id: "sb1",
+            name: "Trailhead",
+            subject: "page",
+            stage: "inspiration",
+            agentSession: null,
+            buildBoards: {},
+            directions: 1,
+            images: 1,
+          },
+        ],
+      }),
+    );
+    expect(rows()).toEqual(["continue", "sketchbook", "page", "look"]);
+    expect(text($('[data-sketchbook-nudge="continue"]'))).toContain("Continue “Trailhead”");
+    await interact(() => useCanvas.setState({ view: "sketchbook" }));
+    expect($('[aria-label="Start from a theme look"]')).toBeNull();
     await interact(() => useCanvas.setState({ view: "boards" }));
     await view.unmount();
   });

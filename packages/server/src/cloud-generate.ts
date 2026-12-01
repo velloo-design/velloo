@@ -6,6 +6,7 @@ import {
   cloudFetch,
   cloudJson,
   describeCloudError,
+  formatCredits,
   GenerateResponseSchema,
   type ImageModels,
   ImageModelsResponseSchema,
@@ -16,6 +17,8 @@ import {
   loggedOut,
   protocolViolation,
   readFailure,
+  SKETCHBOOK_KIND_LABELS,
+  type SketchbookKinds,
   unreachable,
 } from "@velloo/protocol";
 import { err, ok, type Result } from "@velloo/result";
@@ -46,27 +49,14 @@ import { pngSize, storeAsset, storeAssetAt } from "./fs.ts";
  */
 
 /**
- * What the artwork is for. The cloud owns the intent → model mapping and may
- * change it at any time; only these NAMES are a contract, so this list is
- * deliberately short and stable. An unknown intent is a 400 whose message
- * lists the live catalogue, passed through verbatim.
+ * What the artwork is for, by name ("photo", "vector", …). The cloud owns the
+ * list, each intent's shapes and limits, and the model behind it, and may
+ * change any of them without a velloo release (`GET /v1/assets/intents`). An
+ * unknown intent, a shape the intent doesn't take or a prompt past its limit is
+ * a 400 whose message says what would work, passed through verbatim.
  */
-export const INTENTS = [
-  "photo",
-  "illustration",
-  "graphic",
-  "texture",
-  "icon",
-  "vector",
-  "mark",
-  "edit",
-  "cutout",
-  "upscale",
-] as const;
-type Intent = (typeof INTENTS)[number];
-
-export const ASPECTS = ["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3"] as const;
-type Aspect = (typeof ASPECTS)[number];
+type Intent = string;
+type Aspect = string;
 
 type GenerateKind = "image" | "svg";
 
@@ -110,7 +100,7 @@ export interface GeneratedAsset {
   intent: Intent;
   chargedMicros: number;
   balanceMicros: number;
-  /** e.g. "cost $0.12, balance $11.75" — surfaced verbatim in the tool result. */
+  /** e.g. "cost 38 credits, balance 11,750 credits" — surfaced verbatim in the tool result. */
   cost: string;
   /** Convenience mirror of assets[0], the common single-result case. */
   assetPath: string;
@@ -159,17 +149,8 @@ const HINTS: Record<number, string> = {
   402: "Ask the user to top up credits before retrying.",
   404: NOT_AVAILABLE,
   429: "The limit is per-account per minute — wait a minute, then retry.",
-  // The cloud's own 502 text already ends with "no credits were charged" —
-  // restating it here read as a stutter in the agent-facing message.
-  502: "Retry once.",
   503: NOT_AVAILABLE,
 };
-
-export function formatDollars(micros: number): string {
-  const value = micros / 1_000_000;
-  const fixed = value.toFixed(2);
-  return Number(fixed) === value ? `$${fixed}` : `$${value}`;
-}
 
 /**
  * The agent-facing sentence for a failed generation.
@@ -206,7 +187,7 @@ export function describeGenerateFailure(error: GenerateAssetError): string {
 }
 
 const DATA_URL = /^data:image\/(png|svg\+xml);base64,([A-Za-z0-9+/=\s]+)$/;
-/** An art direction image: the cloud sends mood boards and mocks as JPEG (older clouds as PNG). */
+/** A sketchbook image: the cloud sends mood boards and mocks as JPEG (older clouds as PNG). */
 const RASTER_DATA_URL = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=\s]+)$/;
 
 /** Pixel size from a JPEG's start-of-frame marker, or null when there is none. */
@@ -314,6 +295,58 @@ export async function fetchIntentCatalog(
   });
 }
 
+/** The two kinds every cloud drew before it listed them. */
+const FALLBACK_KINDS: IntentPrice[] = [
+  {
+    intent: "moodboard",
+    group: "sketchbook",
+    label: SKETCHBOOK_KIND_LABELS.moodboard,
+    summary: "A designer's mood board for a direction.",
+    priceMicros: 0,
+    output: "image",
+    aspects: ["3:2"],
+    defaultAspect: "3:2",
+    reference: "optional",
+  },
+  {
+    intent: "mock",
+    group: "sketchbook",
+    label: SKETCHBOOK_KIND_LABELS.mock,
+    summary: "A full-length page mock of a direction.",
+    priceMicros: 0,
+    output: "image",
+    aspects: ["9:16"],
+    defaultAspect: "9:16",
+    reference: "optional",
+  },
+];
+
+/**
+ * The kinds of sketchbook image the cloud draws (`?group=sketchbook`), cut to
+ * the ones `prompted` has a prompt for. A cloud from before groups ignores the
+ * query and lists its assets, none of them in the group; that, or no answer,
+ * leaves the mood board and the mock, which every cloud draws.
+ */
+export async function fetchSketchbookKinds(
+  cloud: CloudAuth | undefined,
+  prompted: readonly string[],
+): Promise<SketchbookKinds> {
+  const fallback = { kinds: FALLBACK_KINDS, listed: false };
+  if (!cloud?.url) return fallback;
+  const token = await currentToken(cloud);
+  if (!token || !isSecureCloudUrl(cloud.url)) return fallback;
+  const r = await cloudFetch(
+    `${cloud.url}/v1/assets/intents?group=sketchbook`,
+    IntentCatalogResponseSchema,
+    { operation: "reading the sketchbook kinds", token, timeoutMs: 10_000 },
+  );
+  if (!r.ok) return fallback;
+  const kinds = r.value.intents.filter(
+    (i) => i.group === "sketchbook" && prompted.includes(i.intent),
+  );
+  return kinds.length > 0 ? { kinds, listed: true } : fallback;
+}
+
 /**
  * The image models a person can pick for a mood board or a page mock, with
  * live prices and lock state. Read per request, like the intent catalogue.
@@ -339,7 +372,7 @@ type GenerationPayload = Extract<
 
 /**
  * POST one generation and parse the reply. Shared by `generateAsset` (an
- * intent the catalogue maps to a model) and `generateArtDirectionImage` (a mood
+ * intent the catalogue maps to a model) and `generateSketchbookImage` (a mood
  * board or mock on a model the person picked).
  */
 async function postGeneration(
@@ -353,6 +386,7 @@ async function postGeneration(
     count?: number | undefined;
     reference?: string[] | undefined;
   },
+  timeoutMs: number,
 ): Promise<Result<GenerationPayload, GenerateAssetError>> {
   const token = await currentToken(cloud);
   if (!token) return err(loggedOut("Not signed in to velloo-cloud"));
@@ -388,9 +422,7 @@ async function postGeneration(
         ...(body.count && body.count > 1 ? { count: body.count } : {}),
         ...(references.length > 0 ? { reference: references } : {}),
       }),
-      // The large models answer slowly with a reference image; the cloud
-      // waits on them, so this waits on the cloud.
-      signal: AbortSignal.timeout(body.model ? IMAGE_MODEL_TIMEOUT_MS : FETCH_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (e) {
     return err(unreachable(e, { url: cloud.url }));
@@ -403,8 +435,8 @@ async function postGeneration(
   return cloudJson(res, GenerateResponseSchema, "generation");
 }
 
-/** A mood board or mock from `generateArtDirectionImage`, stored at the path it named. */
-export interface ArtDirectionImageFile {
+/** A mood board or mock from `generateSketchbookImage`, stored at the path it named. */
+export interface SketchbookImageFile {
   assetPath: string;
   url: string;
   bytes: number;
@@ -418,23 +450,27 @@ export interface ArtDirectionImageFile {
 }
 
 /**
- * Generate one art direction image (a mood board or a page mock) on the model the
+ * Generate one sketchbook image (a mood board or a page mock) on the model the
  * person picked, and store it at `storeAt` under `assets/`, the extension
- * following what the cloud sent ("art-direction/poster/board-2" → `.jpg`). The model id is the cloud's public one;
+ * following what the cloud sent ("sketchbook/poster/board-2" → `.jpg`). The model id is the cloud's public one;
  * omitted, the cloud picks its default.
  */
-export async function generateArtDirectionImage(
+export async function generateSketchbookImage(
   root: string,
   cloud: CloudAuth,
   req: {
-    intent: "moodboard" | "mock";
+    intent: string;
     prompt: string;
     model?: string | undefined;
+    aspect?: string | undefined;
     reference?: string[] | undefined;
     storeAt: string;
   },
-): Promise<Result<ArtDirectionImageFile, GenerateAssetError>> {
-  const posted = await postGeneration(root, cloud, req);
+): Promise<Result<SketchbookImageFile, GenerateAssetError>> {
+  // A sketchbook image is a large model drawing a whole page or board, whether
+  // the person picked the model or the cloud's default draws it; the cloud
+  // waits on the model, so this waits on the cloud.
+  const posted = await postGeneration(root, cloud, req, IMAGE_MODEL_TIMEOUT_MS);
   if (!posted.ok) return posted;
   const payload = posted.value;
   const asset = payload.assets[0];
@@ -456,7 +492,7 @@ export async function generateArtDirectionImage(
     model: payload.model ?? req.model ?? "",
     chargedMicros: payload.chargedMicros,
     balanceMicros: payload.balanceMicros,
-    cost: `cost ${formatDollars(payload.chargedMicros)}, balance ${formatDollars(payload.balanceMicros)}`,
+    cost: `cost ${formatCredits(payload.chargedMicros)}, balance ${formatCredits(payload.balanceMicros)}`,
   });
 }
 
@@ -466,7 +502,7 @@ export async function generateAsset(
   req: GenerateAssetRequest,
 ): Promise<Result<GeneratedAsset, GenerateAssetError>> {
   const refPaths = req.reference ?? [];
-  const posted = await postGeneration(root, cloud, req);
+  const posted = await postGeneration(root, cloud, req, FETCH_TIMEOUT_MS);
   if (!posted.ok) return posted;
   const payload = posted.value;
 
@@ -529,7 +565,7 @@ export async function generateAsset(
     intent: req.intent,
     chargedMicros: payload.chargedMicros,
     balanceMicros: payload.balanceMicros,
-    cost: `cost ${formatDollars(payload.chargedMicros)}, balance ${formatDollars(payload.balanceMicros)}`,
+    cost: `cost ${formatCredits(payload.chargedMicros)}, balance ${formatCredits(payload.balanceMicros)}`,
     assetPath: first.assetPath,
     url: first.url,
     kind: first.kind,

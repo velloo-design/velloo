@@ -1,9 +1,21 @@
-import type { AgentContextCard, AgentPromptBody } from "@velloo/protocol/agent";
-import { artDirectionName, type CommentThread, type Node } from "@velloo/schema";
-import { readArtDirection } from "../art-direction/art-direction.ts";
-import { briefStep, screensStep } from "../art-direction/next.ts";
+import type { AgentContextCard, AgentContextRef, AgentPromptBody } from "@velloo/protocol/agent";
+import {
+  type CommentThread,
+  isOffBoardAnchor,
+  type Node,
+  offBoardPlace,
+  sketchbookName,
+} from "@velloo/schema";
 import type { DesignFolder } from "../design-folder.ts";
 import { getNode } from "../mutations/lookup.ts";
+import {
+  briefStep,
+  lookScreenStep,
+  recomposeStep,
+  restyleStep,
+  screensStep,
+} from "../sketchbook/next.ts";
+import { readSketchbook } from "../sketchbook/sketchbook.ts";
 
 /** Replies quoted beside the attached message, newest first to go. */
 const MAX_THREAD_MESSAGES = 6;
@@ -37,30 +49,48 @@ function pathOf(path: string | undefined): number[] | null {
   return parts.every((n) => Number.isInteger(n) && n >= 0) ? parts : null;
 }
 
-const STEP_NAMES: Record<string, string> = { boards: "mood boards" };
+/**
+ * Porting a page onto a board, from what the person picked: the app's own
+ * file when there is one (compose reads it with its data and layout), else a
+ * capture, else the page their message names.
+ */
+function portStep(ref: AgentContextRef, board: { id: string; name: string }): string {
+  const onto = `board "${board.name}" (${board.id})`;
+  const land = `boardId: "${board.id}"`;
+  const page = ref.route ?? ref.file;
+  const opening = ref.file
+    ? `Port the app's page ${page} onto ${onto}: compose { screenId: <a new id>, mode: "replace", file: "${ref.file}", ${land} } reads its file with the data it imports and the layout it renders in.`
+    : ref.captureId
+      ? `Recreate the captured page ${ref.captureId} on ${onto}: get_capture { captureId: "${ref.captureId}" } returns its structure, text and styles; compose it on a new screenId with ${land}.`
+      : `Port the page of the app the person names onto ${onto}, from the app's own file: compose { screenId: <a new id>, mode: "replace", file, ${land} }.`;
+  const compare = ref.captureId
+    ? `compare_to_url { source: { captureId: "${ref.captureId}" } }`
+    : "compare_to_url against the running page (start the app yourself)";
+  return `${opening} Then ${compare} and fix its top mismatches. velloo://guide/porting has the loop.`;
+}
 
 /**
- * The art direction card: where the person is in it and what they picked on
- * the canvas, so the message they send ("Start Velloo art direction for this
+ * The sketchbook card: where the person is in it and what they picked on
+ * the canvas, so the message they send ("Start a Velloo sketchbook for this
  * app") can stay one line.
  */
-async function artDirectionContext(
+async function sketchbookContext(
   root: string,
   id: string | undefined,
   step: string | undefined,
 ): Promise<string> {
-  const read = id ? await readArtDirection(root, id) : null;
-  const where = step ? `, on its ${STEP_NAMES[step] ?? step} step` : "";
+  const read = id ? await readSketchbook(root, id) : null;
+  const where = step ? `, on its ${step} step` : "";
   if (!read || !id) {
-    return `The person has Velloo's art direction open in the canvas${where}. Read it with \`get_art_direction\`, whose \`next\` says what to do; the guide is velloo://guide/art-direction.`;
+    return `The person has Velloo's sketchbook open in the canvas${where}. Read it with \`get_sketchbook\`, whose \`next\` says what to do; the guide is velloo://guide/sketchbook.`;
   }
-  const { artDirection } = read;
+  const { sketchbook } = read;
   const parts = [
-    `The person has Velloo's art direction "${artDirectionName(artDirection)}" (id ${id}) open in the canvas instead of a board${where}: "this", "the brief" and "the directions" mean its. Read it with \`get_art_direction { id: "${id}" }\`, whose \`next\` says what to do now, and pass that id to every art direction call; the guide is velloo://guide/art-direction.`,
+    `The person has Velloo's sketchbook "${sketchbookName(sketchbook)}" (id ${id}) open in the canvas instead of a board${where}: "this", "the brief" and "the directions" mean its. Read it with \`get_sketchbook { id: "${id}" }\`, whose \`next\` says what to do now, and pass that id to every sketchbook call; the guide is velloo://guide/sketchbook.`,
   ];
-  if (!artDirection.brief) parts.push(briefStep(artDirection));
-  if (artDirection.stage === "screens" && artDirection.chosen.length > 0) {
-    parts.push(screensStep(artDirection));
+  if (!sketchbook.brief) parts.push(briefStep(sketchbook));
+  if (sketchbook.stage === "screens" && Object.keys(sketchbook.buildBoards).length > 0) {
+    parts.push(screensStep(sketchbook));
   }
   return parts.join(" ");
 }
@@ -117,8 +147,27 @@ async function describe(
       const pass = theme === "default" ? "" : ` with \`theme: "${theme}"\``;
       return `The person has the design language open in the canvas instead of a board, on ${named}: its colours, type and shape beside a live specimen, and the design's rules in words. "This", "the theme" and "the language" mean these. Read them with \`get_theme\`${pass}, change the tokens with \`set_theme\`${pass} and the rules with \`set_design_language\`; the specimen redraws as you go. The person keeps or undoes the visit's changes with the stage's Done and Cancel.`;
     }
-    case "art-direction":
-      return artDirectionContext(folder.root, ref.artDirection, ref.step);
+    case "sketchbook":
+      return sketchbookContext(folder.root, ref.sketchbook, ref.step);
+    case "restyle":
+      if (!screen) return gone(`Screen ${ref.screenId}`);
+      if (!board) return gone(`Board ${ref.boardId}`);
+      return restyleStep(screen, board.theme ?? "default", board.id);
+    case "recompose": {
+      if (!screen) return gone(`Screen ${ref.screenId}`);
+      const read = ref.sketchbook ? await readSketchbook(folder.root, ref.sketchbook) : null;
+      const output = read?.sketchbook.outputs.find((o) => o.screen === screen.id);
+      if (!read || !output || !ref.sketchbook) {
+        return gone(`The sketchbook ${screenName} was built from`);
+      }
+      return recomposeStep(ref.sketchbook, read.sketchbook, output);
+    }
+    case "look":
+      if (!board) return gone(`Board ${ref.boardId}`);
+      return lookScreenStep(board, ref.theme ?? board.theme ?? "default");
+    case "port":
+      if (!board) return gone(`Board ${ref.boardId}`);
+      return portStep(ref, board);
     case "board":
       return board ? `The ${boardName}.` : gone(`Board ${ref.boardId}`);
     case "screen":
@@ -163,7 +212,7 @@ async function describe(
         .slice(-MAX_THREAD_MESSAGES)
         .map((m) => `${m.author.displayName ?? m.author.kind}: ${quote(m.body, 240)}`);
       return [
-        `Comment thread ${found.id} (${found.scope === "shared" ? "cloud" : "local"})${where}, on the ${boardName}`,
+        `Comment thread ${found.id} (${found.scope === "shared" ? "cloud" : "local"})${where}, on the ${isOffBoardAnchor(found.anchor) ? offBoardPlace(found.anchor) : boardName}`,
         `${author} wrote: ${quote(message?.body ?? "")}.${state}`,
         ...(others.length ? [`Also in the thread — ${others.join("; ")}.`] : []),
         `When you've addressed it, reply on thread ${found.id} with what you changed (velloo \`update_comment_thread\`) — leave resolving it to the person.`,
@@ -212,7 +261,7 @@ export async function expandPrompt(
         card.kind === "comment" ||
         card.kind === "view" ||
         card.kind === "language" ||
-        card.kind === "art-direction",
+        card.kind === "sketchbook",
     );
   const text = body.text.trim() || (onlyComments ? COMMENTS_ONLY : "");
   return [text, "", ATTACHED_HEADING, ...lines.map((line) => `- ${line}`)].join("\n").trim();

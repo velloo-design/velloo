@@ -1,8 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { CloudAuth } from "../../cloud.ts";
-import { ASPECTS, describeGenerateFailure, generateAsset, INTENTS } from "../../cloud-generate.ts";
+import { describeGenerateFailure, generateAsset } from "../../cloud-generate.ts";
 import type { MutationContext } from "../../mutations/index.ts";
+import { imageryStyle, withImageryStyle } from "../../theme/imagery.ts";
 import { errorResult, jsonResult } from "./result.ts";
 
 /**
@@ -31,52 +32,50 @@ export function registerGenerateTools(
         prompt: z
           .string()
           .min(1)
-          .max(2000)
+          .describe("Subject, style, lighting and mood: these models reward detail"),
+        intent: z
+          .string()
           .describe(
-            "What to generate, in plain language. Describe subject, style, lighting and mood — these models reward detail.",
+            "What the artwork is for; picks the model: photo, illustration (textures too), graphic, icon, vector, mark, edit, cutout, upscale; vector-fine and upscale-fine are finer and dearer, once the user has bought credits. An unknown one is refused with the list.",
           ),
-        intent: z.enum(INTENTS).describe("What the artwork is for; picks the model. See above."),
         aspect: z
-          .enum(ASPECTS)
+          .string()
           .optional()
           .describe(
-            'Shape of the output. Defaults per intent ("16:9" for photo/graphic/texture, "1:1" for illustration/icon/vector). Ignored by edit/cutout/upscale, which follow the source.',
+            'Default per intent ("16:9" photo/graphic, "1:1" illustration/icon/vector); edit/cutout/upscale follow the source',
           ),
         count: z
           .number()
           .int()
           .min(1)
-          .max(4)
           .optional()
           .describe(
-            "Variants to generate in one call (default 1, max 4). EACH ONE IS CHARGED. Use 2-4 to give the user a choice on a hero asset; use 1 while iterating on a prompt.",
+            "Variants, EACH ONE CHARGED (default 1, at most 4): 2-4 for a choice on a hero asset, 1 while iterating",
           ),
         reference: z
           .array(z.string())
-          .max(3)
           .optional()
           .describe(
-            'Existing assets to work from, as folder paths ("assets/hero.png"). REQUIRED by edit/cutout/upscale. Optional for photo/illustration/graphic, where it guides style or subject — e.g. "a stylized version of this landscape".',
+            'Folder paths of assets to work from ("assets/hero.png"); required by edit/cutout/upscale',
           ),
         filename: z
           .string()
           .optional()
-          .describe(
-            "Stem for assets/<filename>.<png|svg>; default: the generation id. With count > 1 the variants become <filename>-1, <filename>-2, …",
-          ),
+          .describe("Stem for assets/<filename>.<png|svg>; variants add -1, -2…"),
+        boardId: z
+          .string()
+          .optional()
+          .describe("Its board, whose Look's imagery a photo, illustration or graphic follows"),
       },
     },
-    async ({ prompt, intent, aspect, count, reference, filename }) => {
-      const r = await generateAsset(ctx.folder.root, cloud, {
-        prompt,
-        intent,
-        aspect,
-        count,
-        reference,
-        filename,
-      });
+    async ({ prompt, intent, aspect, count, reference, filename, boardId }) => {
+      const styled = withImageryStyle(
+        { prompt, intent, aspect, count, reference, filename },
+        imageryStyle(ctx, boardId),
+      );
+      const r = await generateAsset(ctx.folder.root, cloud, styled.req);
       if (!r.ok) return errorResult(`generate_asset: ${describeGenerateFailure(r.error)}`);
-      return jsonResult(r.value);
+      return jsonResult(styled.said ? { ...r.value, imagery: styled.said } : r.value);
     },
   );
 }

@@ -308,6 +308,69 @@ describe("native compatibility", () => {
   });
 });
 
+describe("operation aliases", () => {
+  async function aliased(selection: McpSurfaceSelection) {
+    const mcp = new McpServer({ name: "surface-test", version: "0.0.0" });
+    const surface = applyMcpToolSurface(mcp, selection);
+    applyToolPolicy(mcp);
+    mcp.registerTool(
+      "get_theme",
+      {
+        description: "Read a theme",
+        inputSchema: { theme: z.string().optional() },
+        annotations: { readOnlyHint: true },
+      },
+      async ({ theme }) => jsonResult({ read: theme ?? null }),
+    );
+    surface.finish();
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "surface-client", version: "0.0.0" });
+    await Promise.all([client.connect(clientTransport), mcp.connect(serverTransport)]);
+    return {
+      client,
+      async close() {
+        await client.close();
+        await mcp.close();
+      },
+    };
+  }
+
+  test("get_look { name } reads the theme of that name through the façade, without being listed", async () => {
+    const f = await aliased({ mode: "guided" });
+    try {
+      expect(JSON.stringify((await f.client.listTools()).tools)).not.toContain("get_look");
+      for (const args of [
+        { name: "Park poster" },
+        { look: "Park poster" },
+        { theme: "Park poster" },
+      ]) {
+        const read = await f.client.callTool({
+          name: "read_velloo",
+          arguments: { operation: "get_look", arguments: args },
+        });
+        expect(read.isError).not.toBe(true);
+        expect(textOf(read)).toContain('"read":"Park poster"');
+      }
+    } finally {
+      await f.close();
+    }
+  });
+
+  test("the full surface lists and takes only the native name", async () => {
+    const f = await aliased({ mode: "full" });
+    try {
+      expect((await f.client.listTools()).tools.map((tool) => tool.name)).toEqual(["get_theme"]);
+      const read = await f.client.callTool({
+        name: "get_look",
+        arguments: { name: "Park poster" },
+      });
+      expect(read.isError).toBe(true);
+    } finally {
+      await f.close();
+    }
+  });
+});
+
 describe("normalizeArguments", () => {
   test("the façade's envelope sent again inside `arguments` is its arguments", () => {
     expect(
@@ -329,6 +392,22 @@ describe("normalizeArguments", () => {
     ).toEqual({
       screenId: "home",
       patches: [{ path: "@cta", propPatch: { children: "Save" }, style: "px-4" }],
+    });
+  });
+
+  test("a patch addressed by a bare node id is the @id one", () => {
+    expect(
+      normalizeArguments("update_props", {
+        screenId: "home",
+        patches: [{ path: "hero-title", propPatch: { a: 1 } }, { path: [0] }],
+      }),
+    ).toEqual({
+      screenId: "home",
+      patches: [{ path: "@hero-title", propPatch: { a: 1 } }, { path: [0] }],
+    });
+    expect(normalizeArguments("update_props", { screenId: "home", path: "cta" })).toEqual({
+      screenId: "home",
+      patches: [{ path: "@cta" }],
     });
   });
 
@@ -380,6 +459,19 @@ describe("normalizeArguments", () => {
     // Nothing to patch with is left for the schema to answer.
     const bare = { boardId: "b" };
     expect(normalizeArguments("update_board", bare)).toBe(bare);
+  });
+
+  test("get_theme takes the theme as a Look's name", () => {
+    expect(normalizeArguments("get_theme", { name: "Park poster" })).toEqual({
+      theme: "Park poster",
+    });
+    expect(normalizeArguments("get_theme", { look: "Park poster" })).toEqual({
+      theme: "Park poster",
+    });
+    const documented = { theme: "Park poster" };
+    expect(normalizeArguments("get_theme", documented)).toEqual(documented);
+    const none = {};
+    expect(normalizeArguments("get_theme", none)).toBe(none);
   });
 
   test("update_screen with the patch's fields inline becomes the patch", () => {

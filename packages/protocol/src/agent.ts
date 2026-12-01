@@ -192,10 +192,22 @@ export const AgentContextKindSchema = z.enum([
    */
   "language",
   /**
-   * The art direction stage in place of a board: sent as `view` is, while the
+   * The sketchbook stage in place of a board: sent as `view` is, while the
    * person has it open, with the step they are on as `ref.step`.
    */
-  "art-direction",
+  "sketchbook",
+  /** Restyle a screen with its board's Look: `ref.screenId` on `ref.boardId`. */
+  "restyle",
+  /** Rebuild a screen from its sketchbook's newest image: `ref.screenId`, `ref.sketchbook`. */
+  "recompose",
+  /** Design a new screen on `ref.boardId` in the Look `ref.theme`, from its imagery and rules. */
+  "look",
+  /**
+   * Put a page of the app on `ref.boardId`: its route and source file
+   * (`ref.route`, `ref.file`), a captured page (`ref.captureId`), or, with
+   * neither, the one the person names in their message.
+   */
+  "port",
   "board",
   "screen",
   "frame",
@@ -216,10 +228,14 @@ export const AgentContextRefSchema = z.object({
   threadId: z.string().optional(),
   messageId: z.string().optional(),
   theme: z.string().optional(),
-  /** The art direction step the person is on ("brief", "directions", …). */
+  /** The sketchbook step the person is on ("brief", "directions", …). */
   step: z.string().max(40).optional(),
-  /** Which of the design's art directions. */
-  artDirection: z.string().max(80).optional(),
+  /** Which of the design's sketchbooks. */
+  sketchbook: z.string().max(80).optional(),
+  /** A page of the app, for a `port` card: its route, its source file, or a capture of it. */
+  route: z.string().max(500).optional(),
+  file: z.string().max(500).optional(),
+  captureId: z.string().max(200).optional(),
 });
 export type AgentContextRef = z.infer<typeof AgentContextRefSchema>;
 

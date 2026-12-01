@@ -47,6 +47,10 @@ export function classifyWatchPath(filename: string | null): WatchEvent | null {
   if (parts[0] === "theme" && parts[1] && /\.(json|css)$/.test(parts[1])) {
     return { type: "theme-changed" };
   }
+  // A Look is its theme's sidecar, so it rides the theme's refresh.
+  if (parts[0] === "looks" && parts[1]?.endsWith(".json")) {
+    return { type: "theme-changed" };
+  }
   if (parts[0] === "snippets" && parts[1] && parts[1].endsWith(".json")) {
     const snippetId = parts[1].slice(0, -".json".length);
     return { type: "snippet-changed", snippetId };
@@ -65,7 +69,7 @@ export function classifyWatchPath(filename: string | null): WatchEvent | null {
 /** The folder config's watch path — what `onEvent` is handed when it changed. */
 export const CONFIG_WATCH_PATH = join(".design", "config.json");
 
-const WATCHED_DIRS = ["screens", "boards", "theme", "snippets", ".design"];
+const WATCHED_DIRS = ["screens", "boards", "theme", "looks", "snippets", ".design"];
 
 const ROOT_CONFIG_FILES = /^(preview(\.[\w-]+)?\.(tsx|jsx|ts|js)|repo-components\.json)$/;
 
@@ -76,6 +80,8 @@ export function watchDesignFolder(
   debounceMs = 50,
 ): Watcher {
   const pending = new Map<string, ReturnType<typeof setTimeout>>();
+  /** Each file as it was when its last event fired. */
+  const reported = new Map<string, string>();
   const watchers: FSWatcher[] = [];
   let fingerprint = designFingerprint(root);
 
@@ -86,6 +92,7 @@ export function watchDesignFolder(
       key,
       setTimeout(() => {
         pending.delete(key);
+        reported.set(key, signature(root, key));
         onEvent(ev, key);
       }, debounceMs),
     );
@@ -97,6 +104,10 @@ export function watchDesignFolder(
         if (!filename) return;
         const rel = `${sub}${sep}${filename}`;
         const ev = classifyWatchPath(rel);
+        // A native event can arrive after the poll has already reported the
+        // same write (the OS delivers late under load): the file is as it
+        // was then, so it is not a second change.
+        if (ev && !pending.has(rel) && reported.get(rel) === signature(root, rel)) return;
         if (ev) {
           // Keep the polling fallback in step with native events so it does not
           // rediscover the same write after the debounce has already fired.
@@ -129,6 +140,16 @@ export function watchDesignFolder(
       pending.clear();
     },
   };
+}
+
+/** A file's modification time and size, or "gone"; what the fingerprint compares. */
+function signature(root: string, rel: string): string {
+  try {
+    const stat = statSync(join(root, rel));
+    return `${stat.mtimeMs}:${stat.size}`;
+  } catch {
+    return "gone";
+  }
 }
 
 function designFingerprint(root: string): Map<string, string> {

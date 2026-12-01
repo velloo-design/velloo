@@ -17,6 +17,7 @@ import { useCanvas } from "../../store.ts";
 import { pushToast, toastError } from "../../toast.ts";
 import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import { Loading } from "../Loading.tsx";
+import { ExploreLookButton } from "../Looks/ExploreLookButton.tsx";
 import { themeLabel } from "../theme-label.ts";
 import { FontBrowser } from "../typography/FontBrowser.tsx";
 import { assignSpec, leadFamily } from "../typography/FontsSection.tsx";
@@ -216,10 +217,10 @@ export function LanguageStage() {
           ) : null}
           <p className="text-xs text-muted-foreground">
             {isNew
-              ? "A new theme. Done puts this board on it; Cancel discards it."
+              ? "A new look. Done puts this board on it; Cancel discards it."
               : themeName === "default" && themeCount <= 1
                 ? "Changes show at once, on every board. Cancel puts them back."
-                : "Changes show at once, on the boards that use this theme. Cancel puts them back."}
+                : "Changes show at once, on the boards that use this look. Cancel puts them back."}
           </p>
         </div>
         <Button
@@ -321,7 +322,8 @@ export function LanguageStage() {
           <>
             {themeName === "default" && themeCount <= 1 ? null : (
               <p className="border-b bg-muted/40 px-4 py-2 text-xs text-muted-foreground">
-                Rules belong to the whole design: every theme is held to the same ones.
+                These rules belong to the whole design, every theme look included. A theme look's
+                own rules are in its Theme looks rail.
               </p>
             )}
             <RulesStep state={rules} />
@@ -346,14 +348,17 @@ export function LanguageStage() {
             </Button>
           )}
         </footer>
-      ) : themeName !== "default" ? null : (
-        // An agent proposes the design's own language; another theme is a
-        // person's variation on it.
-        <footer className="flex items-center gap-2 border-t p-2">
-          <Button variant="ghost" size="xs" onClick={() => void copyPrompt()}>
-            <Copy />
-            Copy a prompt to have your agent propose one
-          </Button>
+      ) : (
+        <footer className="flex flex-wrap items-center gap-2 border-t p-2">
+          {/* An agent proposes the design's own language; another theme is a
+              person's variation on it. */}
+          {themeName === "default" ? (
+            <Button variant="ghost" size="xs" onClick={() => void copyPrompt()}>
+              <Copy />
+              Copy a prompt to have your agent propose one
+            </Button>
+          ) : null}
+          <ExploreLookButton />
         </footer>
       )}
 
@@ -362,7 +367,7 @@ export function LanguageStage() {
         title={isNew ? `Discard ${themeName}?` : "Discard these changes?"}
         description={
           isNew
-            ? "The new theme is removed, and the rules go back to how they were."
+            ? "The new theme look is removed, and the rules go back to how they were."
             : "The theme and the rules go back to how they were when you opened the design language."
         }
         confirmLabel="Discard"

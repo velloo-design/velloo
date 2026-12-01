@@ -2,9 +2,9 @@ import { parseSocketFrame } from "@velloo/protocol";
 import { parseAgentFrame } from "@velloo/protocol/agent";
 import { setApiConnected } from "./api/connection.ts";
 import { fetchSnippet } from "./api.ts";
-import { announceArtDirectionChange } from "./art-direction-notice.ts";
 import { announceCommentArrival } from "./comment-arrivals.ts";
 import { announceLanguageChange } from "./language-notice.ts";
+import { announceSketchbookChange } from "./sketchbook-notice.ts";
 import { parseActivityEntry } from "./store/activity.ts";
 import { useCanvas } from "./store.ts";
 import { pushToast } from "./toast.ts";
@@ -48,6 +48,7 @@ export function connectWs(): () => void {
       state.setWsConnected(true);
       // Comments the sync pulled while no canvas was open are still on offer.
       void state.loadCommentArrivals();
+      void state.refreshPlaceThreads();
       // Recover automatically: a failed boot retries in full; an established
       // session refetches everything that may have changed while away.
       if (state.design === null) {
@@ -69,7 +70,7 @@ export function connectWs(): () => void {
         if (entry) {
           useCanvas.getState().recordActivity(entry);
           announceLanguageChange(entry);
-          announceArtDirectionChange(entry);
+          announceSketchbookChange(entry);
         }
         return;
       }
@@ -83,11 +84,15 @@ export function connectWs(): () => void {
         announceCommentArrival(arrival);
         return;
       }
-      if (payload.type === "art-direction-changed") {
+      if (payload.type === "sketchbook-changed") {
         void useCanvas
           .getState()
-          .artDirectionChanged(payload.id)
+          .sketchbookChanged(payload.id)
           .catch(() => {});
+        // A deleted image detaches the threads on it.
+        if (useCanvas.getState().placeThreads.length > 0) {
+          void useCanvas.getState().refreshPlaceThreads();
+        }
         return;
       }
       // Agent sessions are their own presentation stream: an agent's design
@@ -112,6 +117,16 @@ export function connectWs(): () => void {
         boards,
       } = useCanvas.getState();
       void refreshHistory();
+      // A board's chip follows its frames and its Look, as well as the sketchbooks.
+      if (
+        (payload.type === "board-changed" || payload.type === "theme-changed") &&
+        useCanvas.getState().sketchbookLinks !== null
+      ) {
+        void useCanvas
+          .getState()
+          .loadSketchbookLinks()
+          .catch(() => {});
+      }
       if (payload.type === "screen-changed") {
         if (payload.screenId in screens) void refreshScreen(payload.screenId);
         else void refreshDesignSummary();
@@ -120,6 +135,17 @@ export function connectWs(): () => void {
         else void refreshDesignSummary().then(() => openIfNoBoard(payload.boardId));
       } else if (payload.type === "theme-changed") {
         void refreshTheme();
+        // A Look is its theme's sidecar, so it rides the same event.
+        if (useCanvas.getState().looks !== null) {
+          void useCanvas
+            .getState()
+            .refreshLooks()
+            .catch(() => {});
+        }
+        // A Look gone (or an image off it) detaches the threads on it.
+        if (useCanvas.getState().placeThreads.length > 0) {
+          void useCanvas.getState().refreshPlaceThreads();
+        }
         // The rules in words ride the same event: an agent's proposal landing
         // is how the empty-design screen knows to open it.
         void useCanvas
@@ -159,7 +185,8 @@ export function connectWs(): () => void {
       } else if (payload.type === "notes-changed") {
         if (payload.boardId === currentBoardId) void refreshNotes();
       } else if (payload.type === "comments-changed") {
-        if (payload.boardId === currentBoardId) void refreshComments();
+        if (payload.boardId === undefined) void useCanvas.getState().refreshPlaceThreads();
+        else if (payload.boardId === currentBoardId) void refreshComments();
         // Any board's badge can move, not just the open one's.
         void useCanvas.getState().refreshCommentCounts();
       } else if (payload.type === "config-changed") {

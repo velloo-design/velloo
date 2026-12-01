@@ -283,7 +283,7 @@ add_extension({
 
 Once per design, before the first screen — it is what makes everything after it trustworthy, and it is cheapest while nothing is drawn yet.
 
-1. **Theme and fonts.** \`import_theme\` the app's stylesheet (dry run, then \`apply: true\`) and work through its \`notImported\`. Fonts \`next/font\` loads are imported with the rest (\`fonts\` in the result); one it could not trace (a \`<link>\`, \`@font-face\`) you set yourself with \`set_theme { fonts }\`, and what it says about the dark palette is yours to report. \`velloo init\` ran this same import, so on a fresh design it mostly confirms. An app themed in JavaScript has no stylesheet to import: \`velloo init\` read its Mantine or MUI theme module (the brief names it), so compare \`get_theme\` with that file and \`set_theme\` what differs. Then \`score_theme_contrast\`.
+1. **Theme and fonts.** \`import_theme\` the app's stylesheet (dry run, then \`apply: true\`) and work through its \`notImported\`. Fonts \`next/font\` loads are imported with the rest (\`fonts\` in the result); one it could not trace (a \`<link>\`, \`@font-face\`) you set yourself with \`set_theme { fonts }\`, and what it says about the dark palette is yours to report. \`velloo init\` ran this same import, so on a fresh design it mostly confirms. An app themed in JavaScript has no stylesheet to import: \`velloo init\` read its Mantine or MUI theme module (\`get_theme\`'s \`appTheme\` names it), so compare \`get_theme\` with that file and \`set_theme\` what differs. Then \`score_theme_contrast\`.
 2. **The preview entry.** \`preview_status\`: when it is not \`valid\`, \`set_preview_entry {}\` writes the suggested entry (the app's stylesheets and providers, with an in-memory router); extend it with \`{ source }\` when a component needs more. An app with no components of its own skips this and the next step.
 3. **Every component, in one render.** \`check_components\` mounts each of the app's own components at the props its call sites pass and returns a contact sheet. Look at it. Fix what the \`problems\` share before anything else: \`variantsIdentical\` on several components is one cause — a stylesheet the entry doesn't load, or colours the app's Tailwind config defines that the theme lacks (add them: \`set_theme { tokens: { "palette.<name>": … } }\`). Re-run with \`ids\` until the list is what you can explain.
 4. **The design language.** \`set_design_language { intent, rules }\` — what the design is going for and the Do's and Don'ts the code visibly holds to. The component notes in \`list_components\` are the app's own authors saying how a part is meant to be used; quote them rather than inventing rules. The user reviews and edits them on the canvas.
@@ -291,6 +291,8 @@ Once per design, before the first screen — it is what makes everything after i
 Then tell the user, in three short lists, what is exact, what is adapted or proxied, and what you could not verify.
 
 ## The loop
+
+**Run the app yourself.** Velloo never starts it, and every comparison below is against the real page: \`compare_to_url\` and its \`topMismatches\`, fixed in order. When it can't run here, say what's missing rather than designing from memory.
 
 **1. Import the theme first.** \`import_theme\` with the app's globals.css (\`cssPath\` — absolute, or relative to the host app root, since globals.css lives OUTSIDE the design folder). Dry-run first, then \`apply: true\`. Do this BEFORE any composition, so semantic slots, the raw \`palette.*\` passthrough (brand vars like \`--ink\`, scales like \`--primary-600\`), fonts, and the tailwind.config's \`theme.extend\`/\`container\` all resolve — then verbatim app classes like \`bg-ink\` render as-is. Tweak entries with \`set_theme { tokens: { "palette.<name>": … } }\`; mutations report unresolved classes beside their paths. See the \`theme\` guide.
 
@@ -509,7 +511,7 @@ Photography, textured illustration and true vector logos are the one place Vello
 
 Name an *intent* and the server picks the model:
 
-\`photo\`, \`illustration\`, \`graphic\` (layouts with legible text), \`texture\`, \`icon\`, \`vector\`, \`mark\`, \`edit\`, \`cutout\`, \`upscale\`.
+\`photo\`, \`illustration\` (textures too), \`graphic\` (layouts with legible text), \`icon\`, \`vector\`, \`mark\`, \`edit\`, \`cutout\`, \`upscale\`. \`vector-fine\` and \`upscale-fine\` are dearer, finer versions that unlock once the user has bought credits; reach for them only when the plain one fell short.
 
 Because it costs real money:
 
@@ -532,46 +534,79 @@ Default shadcn + Inter + one indigo reads as template. The levers, in rough orde
 Big type, real art, confident color — then verify with screenshots.`,
   },
 
-  "art-direction": {
-    title: "The art direction",
-    blurb: "Directions, mood boards, mocks, then the screens.",
-    body: `# The art direction
+  sketchbook: {
+    title: "The sketchbook",
+    blurb: "Directions and tokens, inspiration, mocks, then the screens.",
+    body: `# The sketchbook
 
-The art direction explores how a design could look before anything is built. It goes brief → directions → mood boards → mocks → screens. You write the words and design the screens; the person narrows everything else on the canvas (\`?view=art-direction\`), and image models draw the pictures. \`get_art_direction\` always ends with \`next\`: what to do now. A design keeps several art directions: pass the \`id\` the person's message names to every call (without one, the tools use the one changed last).
+The sketchbook explores how a design could look before anything is built. It goes brief → directions → inspiration → mocks → screens, whether it explores a page or a Look on its own (section 7). You write the brief and the directions and design the screens; the person narrows everything else on the canvas (\`?view=sketchbook\`), and image models draw the pictures. \`get_sketchbook\` always ends with \`next\`: what to do now. A design keeps several sketchbooks: pass the \`id\` the person's message names to every call (without one, the tools use the one changed last).
 
-## 1. The brief (\`update_art_direction { brief }\`)
+## 1. The brief (\`update_sketchbook { brief }\`)
 
-- **An app that exists** (\`origin: "existing"\`): read the page from the code (\`page\` names it when the person picked one on the canvas; ask otherwise). \`content\` is its real copy, top to bottom: navigation, every heading, button and figure, in order, at most 2,800 characters: keep every label word for word and shorten long paragraphs. Mocks are drawn with exactly this copy, which is what stops them inventing a different product. Mark sections \`[HERO]\`, pictures \`[Image: …]\`. Some image models (Velloo Study, Velloo Proof) take 3,000 characters in all, words around the copy included; a copy near 1,800 characters keeps them available.
+- **An app that exists** (\`origin: "existing"\`): read the page from the code (\`page\` names it when the person picked one on the canvas; ask otherwise). \`content\` is its real copy, top to bottom: navigation, every heading, button and figure, in order, at most 1,450 characters: keep every label word for word, shorten long paragraphs and cut repeated list items rather than drop a section. Mocks are drawn with exactly this copy, which is what stops them inventing a different product. Mark sections \`[HERO]\`, pictures \`[Image: …]\`.
 - **Something new** (\`origin: "new"\`): ask what it is, who it's for and what the first page must say, a few questions at a time, and write the copy with the person.
 - \`product\` is one paragraph naming the product; \`page\` is "the landing page", "the pricing page", "the dashboard home"; \`notes\` holds must-keeps and no-gos.
 
-## 2. Directions (\`update_art_direction { directions }\`)
+## 2. Directions (\`update_sketchbook { directions }\`)
 
-Propose three. Make them differ from each other and from what the app looks like now, and make one a stretch. Each is \`{ id, title, description, layout }\`:
+Propose three. Make them differ from each other and from what the app looks like now, and make one a stretch. Each is \`{ id, title, description, layout, proposal }\`:
 
 - \`description\` is the look in words an image model can draw: the palette with hex values, the type (name the kind: condensed grotesk, Didone serif), texture, imagery, motifs and references. Concrete nouns beat adjectives.
 - \`layout\` is the page in that look: what the hero is, how each section shows its content.
+- \`proposal\` is the look as tokens, \`{ tokens, fonts }\`: every semantic colour role (\`colors.*\` light, \`colorsDark.*\` dark, foregrounds included), \`radius.md\`, and a Google Fonts pairing for the roles the default typeset reads (\`sans\`, \`display\` usually), \`google: true\`. Tokens are set_theme's dotted paths; the write is checked as set_theme checks it and answered with \`underAA\`, the pairs \`score_theme_contrast\` would fail: fix them and write it again.
 
-The person drops, edits and restores directions on the canvas, and sends you asks from it (change this direction, propose two more, design screens from these) as messages. Read \`get_art_direction\` before acting on one: they may have changed more since.
+Then **stop**: the person picks directions on the canvas, where each shows its words beside its tokens' specimen in light and dark, and picks the inspiration to draw for them. Don't draw images or move the stage on yourself.
 
-## 3. Mood boards, 4. mocks (\`generate_art_direction\`)
+**References.** People often start from "I want it to feel like this site". \`references\` are screenshots they like: uploaded on the canvas, or a page screenshotted from a URL (\`update_sketchbook { references: [{ url, note }] }\`; a stored capture of it is used when there is one; \`path\` takes an image already in assets/). Before proposing, open each one's \`file\` and read its \`note\`, what to take from it (colour, type, density), and draw at least one direction from them: list the reference ids it comes from in the direction's \`references\`. Every image of that direction is then drawn with them attached after its mood board, the prompt saying to take what the note says and not their content. They cost nothing.
 
-The person usually draws these from the canvas: one mood board per direction still in the running, then \`mockCount\` mocks per direction they picked, each drawn from its direction's mood board. Run \`generate_art_direction { kind: "moodboard" | "mock" }\` yourself only when they ask you to. To change a mock ("more spacious"), \`revise: { mock, instruction }\` redraws it with the change, the rest kept. **Every image is paid from the user's credits: relay the cost and balance it returns.** Leave \`model\` out unless they named one; the canvas holds their pick.
+**Remix.** \`update_sketchbook { remix: { from: [a, b], take: "colour from A, type and texture from B" } }\` makes a new direction (\`remixOf\`, \`take\`) whose words join both parents'; refine them if the joint reads badly. Its mood board is drawn from both parents' mood boards.
 
-To look at an image, open its \`file\` from \`get_art_direction\` (or pass its path in \`inline\`).
+The person drops, edits, restores and remixes directions on the canvas, and sends you asks from it (change this direction, propose two more, design screens from these) as messages. Read \`get_sketchbook\` before acting on one: they may have changed more since.
 
-## 5. Screens from the chosen images
+## 3. Inspiration, 4. mocks (\`generate_sketchbook\`)
 
-\`chosen\` lists the images to design from, one screen each: mocks, or mood boards when the person skipped the mocks. Put the screens on \`buildBoard\` (the person watches it); \`buildNotes\` is what they added, and with \`buildWithBoards\` each mock comes with the mood board it was drawn from. The images are **inspiration, not a spec**: an image model drew them without the app's components, real data or legibility in mind. Open each one and look closely, then:
+Both are optional, and the person draws them from the canvas for the directions they picked: the inspiration kinds they chose (\`inspiration.kinds\`: a mood board, a UI kit, a palette, …, and \`custom\`, an image in their words drawn in the direction's look, its text in the image's \`ask\`), then, for the directions they keep past inspiration (\`toMocks\`), \`mockCount\` mocks per direction, each drawn from its direction's latest mood board and inspiration when it has them, else from its words. Run \`generate_sketchbook { kind: "moodboard" | "mock" }\` yourself only when they ask you to. To change any image, mood boards included ("more spacious", or the canvas's Bolder and Quieter), \`revise: { image, instruction }\` redraws it with the change, the rest kept, beside the original (\`revisedFrom\`). **Every image is paid from the user's credits: relay the cost and balance it returns.** Leave \`model\` out unless they named one; the canvas holds their pick.
 
-1. **Set the system first.** If its palette and type differ from the theme, set them (\`set_theme\`, \`set_design_language\` for its rules) before composing.
+Every image in a direction's \`images\` has its \`kind\`. Beside mood boards and mocks, the cloud may draw more (\`get_sketchbook\`'s \`kinds\`; one from before them lists only those two), one per direction and drawn from its mood board when it has one: \`palette\` (the page in four colour schemes, with hex values), \`typeposter\` (the type pairing set large), \`uikit\` (buttons, inputs, a card, navigation), \`imagery\` (its photographs or illustrations, no UI), \`icons\` (an icon set and motifs), \`mobile\` (the page as a phone screenshot) and \`detail\` (a close-up; \`focus\` says of what, default the hero). Pass \`directions\` to draw one for a single direction, and \`aspect\` only for one of the kind's own. Mobile mocks and close-ups are pages, revised like mocks; the others are inspiration for the system (tokens, faces, components, imagery). All of them go with the screens.
+
+To look at an image, open its \`file\` from \`get_sketchbook\` (or pass its path in \`inline\`).
+
+## 5. Screens from the kept directions
+
+The person keeps directions step by step (\`toMocks\` on inspiration, \`toScreens\` on mocks, \`toDesign\` on screens), leaves single images out of the set (\`excluded\`: kept, but not drawn from, sent or kept in a Look), and keeps the directions to design screens from (\`toDesign\`) and asks for \`screenCount\` screens from each: different takes on it (another composition, hero and rhythm each), all in its look and from the brief. Each screen is designed from the whole direction: its words, its tokens, the brief, the images in its set: its inspiration (the mood board, palette, type poster…: look at them for the system) and its mocks (the page in the look). Each direction is kept as a Look holding its proposal, and \`buildBoards\` names its board, pinned to that Look: put its screens there (the person watches them). \`buildNotes\` is what they added. The images are **inspiration, not a spec**: an image model drew them without the app's components, real data or legibility in mind. Open each one and look closely, then:
+
+1. **Set the system first.** If the image's palette and type differ from the board's Look, set them on that Look (\`set_theme { theme }\`, \`update_look\` for its rules) before composing, never on the default theme.
 2. **Compose the screen** from the app's own components (\`list_components\`, Repo shelves first) and the design's rules, in the image's art direction: its palette, type, composition, density and mood. Where the image and the components disagree, the components win. A mood board has no layout: arrange the brief's page in its look.
 3. **Its facts are not inspiration.** Use the brief's real copy. Numbers, names and data the image invented are sample data: list them for the person.
 4. **Keep it legible.** Images are drawn without regard for contrast or text size: bring tiny or pale text up to the design's minimums.
 5. **Pictures it shows** (an illustration, a photograph): \`generateImages\` says whether the person allowed drawing them with \`generate_asset\`, which costs credits. True: draw them and relay the cost. False: author simple art with \`upload_asset\` or leave clear placeholders. Null: ask first.
-6. **Compare.** \`screenshot\` the screen and look at it beside the image; close the gaps in its look, up to three rounds.
+6. **Compare.** \`screenshot\` the screen and look at it beside the images; close the gaps in its look, up to three rounds.
+7. **Record it.** \`update_sketchbook { outputs: [{ screen, direction }] }\`, with \`image\` when it mostly follows one mock. The board leads back to the sketchbook through these, and a screen's \`get_screen\` carries them as \`inspiredBy\`.
 
-Then tell the person what you designed, where you departed from the image and why, and the sample data still on the page.`,
+Then tell the person what you designed, where you departed from the images and why, and the sample data still on the page.
+
+## 6. Keep a direction as a Look
+
+A Look is what a design keeps from a sketchbook: a theme's tokens plus the images it came from, its own do's and don'ts, an imagery note and its origin. In the canvas, Looks take the place of themes, and \`list_themes\` lists them, each with a \`look\` summary when it has imagery. To design a screen in a Look the person names: \`get_theme { theme }\` (its \`look\` included), then put a board on it — \`add_board { name, theme }\`, or \`update_board { boardId, patch: { theme } }\` for one that exists — and compose there.
+
+\`update_look { fromSketchbook: { sketchbook, direction } }\` (or the person's **Make this a Look** on the canvas, or the build) makes the Look: a new theme, the default with the direction's proposal applied, holding the direction's mood board, mocks and latest image of each other kind. Then finish it from the images:
+
+1. **Tokens.** Open each image's \`file\` and set the Look's palette (light and dark), faces and radius from what you see: \`set_theme { theme: "<Look>", tokens, fonts }\`. Check \`score_theme_contrast\`.
+2. **Rules.** \`update_look { theme, rules: { dos, donts } }\`: what makes this look itself, stated so a screen can be checked against it ("Headlines in the condensed face, set tight", "No drop shadows"). They layer over the design's rules; a repo DESIGN.md still outranks them.
+3. **Imagery.** \`update_look { theme, imagery }\`: how its photographs and illustrations are drawn (medium, palette, light, framing). \`generate_asset { boardId }\` on a board with this Look appends it to a photo, illustration or graphic's prompt, with the Look's \`imagery\` image as a style reference. Rewrite \`description\` as one line if the direction's first sentence doesn't say it.
+
+A board on a Look carries its rules in \`get_board\`'s \`look\`; follow them on that board.
+
+## 7. Exploring a Look on its own
+
+A sketchbook with \`subject: "look"\` (the canvas's **Explore palettes & type**) goes through the same stages. Its brief is \`{ origin, product, notes }\` with no page or copy, and its directions say a palette (hex values) and a type pairing (Google Fonts by name) as much as a mood. Its inspiration starts from a palette (a small stand-in interface in four schemes), a type poster and a mood board; its mocks and screens show the product's main page unless the person names one.
+
+## 8. Restyle and Recompose
+
+The canvas offers both on a frame, and the person's message then spells the work out. To do the same from here:
+
+- **Recompose** a screen whose \`outputs\` entry is \`stale\` (its direction drew a newer image of the kind it was built from, or a revision of that image, since): open the \`newer\` image, rebuild the screen in its composition with \`compose { mode: "replace" }\`, keeping its copy and the node ids of every element still there, then record \`update_sketchbook { outputs: [{ screen, image: newer }] }\`.
+- **Restyle** a screen with its board's Look: keep its structure, node ids and copy exactly, and change only how it looks, to the Look's tokens, rules and imagery note (\`get_theme { theme }\`, \`get_board\`).`,
   },
 
   comments: {

@@ -274,6 +274,9 @@ function fromSnapshot(snapshot: AgentSessionSnapshot): AgentTranscript {
 
 const LIVE = new Set(["starting", "idle", "running", "awaiting-approval"]);
 
+/** Whether a session's process is up and can take a prompt. */
+export const isLiveSession = (session: AgentSessionSummary): boolean => LIVE.has(session.state);
+
 /** The Agent tab's session, when one is open and can take a prompt. */
 export function liveAgentSession(state: {
   agentSessions: AgentSessionSummary[];
@@ -366,7 +369,7 @@ export const createAgentSlice: StateCreator<CanvasState, [], [], AgentSlice> = (
       } catch (error) {
         toastError(error, "Could not open that session");
       }
-      await get().followArtDirectionSession(id);
+      await get().followSketchbookSession(id);
     },
 
     async startAgentSession(provider, resume) {
@@ -407,7 +410,7 @@ export const createAgentSlice: StateCreator<CanvasState, [], [], AgentSlice> = (
       } catch (error) {
         toastError(error, "Could not reopen the session");
       }
-      await get().followArtDirectionSession(id);
+      await get().followSketchbookSession(id);
     },
 
     async sendAgentPrompt(view) {
@@ -573,7 +576,7 @@ export const createAgentSlice: StateCreator<CanvasState, [], [], AgentSlice> = (
       const { boards, screens } = get();
       const cards = found.flatMap(({ thread, messageIds }) => {
         if (!thread) return [];
-        const board = boards[thread.boardId];
+        const board = thread.boardId !== undefined ? boards[thread.boardId] : undefined;
         const mine = messageIds?.filter((id) =>
           thread.messages.some((m) => m.id === id && !m.deletedAt),
         );

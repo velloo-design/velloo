@@ -1,13 +1,10 @@
-import { Plus, WifiOff } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { WifiOff } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { mutate, onSignInRequired, redo as redoApi, undo as undoApi } from "./api.ts";
 import { useApplyAppTheme } from "./app-theme.ts";
 import { formatBrowserTitle } from "./browser-title.ts";
 import { ActivityFeed } from "./components/ActivityFeed.tsx";
-import { AddFrameDialog } from "./components/AddFrameDialog.tsx";
-import { AgentPickerDialog } from "./components/ArtDirection/AgentChoices.tsx";
-import { ArtDirectionRail } from "./components/ArtDirection/ArtDirectionRail.tsx";
-import { ArtDirectionView } from "./components/ArtDirection/ArtDirectionView.tsx";
+import { EmptyBoard } from "./components/AddScreen/EmptyBoard.tsx";
 import { Board } from "./components/Board.tsx";
 import { LanguageEntry } from "./components/DesignLanguage/LanguageEntry.tsx";
 import { LanguageHandoffDialog } from "./components/DesignLanguage/LanguageHandoffDialog.tsx";
@@ -30,6 +27,10 @@ import { SearchDialog } from "./components/SearchDialog.tsx";
 import { SettingsDialog } from "./components/Settings/SettingsDialog.tsx";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { SignInDialog } from "./components/SignInDialog.tsx";
+import { AgentPickerDialog } from "./components/Sketchbook/AgentChoices.tsx";
+import { BoardInspiration } from "./components/Sketchbook/BoardInspiration.tsx";
+import { SketchbookRail } from "./components/Sketchbook/SketchbookRail.tsx";
+import { SketchbookView } from "./components/Sketchbook/SketchbookView.tsx";
 import { SnippetView } from "./components/SnippetView.tsx";
 import { TopBar } from "./components/TopBar.tsx";
 import { Button } from "./components/ui/button.tsx";
@@ -96,7 +97,7 @@ export function App() {
   const rightPaneWidth = useCanvas((s) => s.rightPaneWidth);
   // The stage has the agent beside it, and only the agent: nothing on it is a
   // node to inspect or a board to comment on.
-  const rightPaneShown = view === "boards" || view === "language" || view === "art-direction";
+  const rightPaneShown = view === "boards" || view === "language" || view === "sketchbook";
   const rightPaneEdge = rightPaneCollapsed ? PANE_RAIL_WIDTH : rightPaneWidth;
   const libraryItem = useCanvas((s) => s.libraryItem);
   const editingSnippetId = useCanvas((s) => s.editingSnippetId);
@@ -109,7 +110,6 @@ export function App() {
   const setSelection = useCanvas((s) => s.setSelection);
   const initialized = useRef(false);
   const spaceHeldRef = useRef<"select" | "hand" | "note" | "comment" | null>(null);
-  const [emptyBoardAddFrame, setEmptyBoardAddFrame] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialized.current) return;
@@ -126,8 +126,8 @@ export function App() {
       useCanvas.getState().openSnippetEditor(seed.snippetId);
     } else if (seed.view === "language") {
       useCanvas.getState().setView("language");
-    } else if (seed.view === "art-direction") {
-      useCanvas.getState().setView("art-direction");
+    } else if (seed.view === "sketchbook") {
+      useCanvas.getState().setView("sketchbook");
     }
     if (seed.pane === "agent") {
       useCanvas.setState((s) => ({ rightTab: "agent", ...revealPane(s, "right") }));
@@ -142,11 +142,11 @@ export function App() {
       // Only boards carry a node selection in the URL, and openSnippetEditor
       // deliberately clears one — don't hand it back.
       if (seed.view === "boards" && seed.selection) setSelection(seed.selection);
-      if (seed.view === "art-direction") {
+      if (seed.view === "sketchbook") {
         await useCanvas
           .getState()
-          .openArtDirection(seed.artDirectionId)
-          .catch((err) => toastError(err, "Could not open the art direction"));
+          .openSketchbook(seed.sketchbookId)
+          .catch((err) => toastError(err, "Could not open the sketchbook"));
       }
       if (seed.view === "language") {
         await useCanvas
@@ -314,8 +314,8 @@ export function App() {
       <div className="flex-1 flex min-h-0">
         {view === "language" ? (
           <LanguageStage />
-        ) : view === "art-direction" ? (
-          <ArtDirectionRail />
+        ) : view === "sketchbook" ? (
+          <SketchbookRail />
         ) : (
           <Sidebar
             boards={design.boards}
@@ -325,7 +325,10 @@ export function App() {
             currentScreenId={currentScreenId}
           />
         )}
-        <main data-hint="board" className="flex-1 flex flex-col min-w-0">
+        <main data-hint="board" className="relative flex-1 flex flex-col min-w-0">
+          {view === "boards" && currentBoard ? (
+            <BoardInspiration boardId={currentBoard.id} />
+          ) : null}
           {view === "snippet" && editingSnippetId ? (
             <SnippetView
               snippetId={editingSnippetId}
@@ -340,23 +343,12 @@ export function App() {
             )
           ) : view === "language" ? (
             <SpecimenPreview />
-          ) : view === "art-direction" ? (
-            <ArtDirectionView />
+          ) : view === "sketchbook" ? (
+            <SketchbookView />
           ) : currentBoard && currentBoard.frames.length > 0 ? (
             <Board board={currentBoard} />
           ) : currentBoard ? (
-            <EmptyState
-              title={`Board "${currentBoard.name}" is empty`}
-              hint="Ask your agent to design something here — it places screens on boards through the velloo MCP tools. Or place an existing screen yourself."
-              action={
-                design.screens.length > 0 ? (
-                  <Button variant="outline" onClick={() => setEmptyBoardAddFrame(currentBoard.id)}>
-                    <Plus />
-                    Add frame
-                  </Button>
-                ) : undefined
-              }
-            />
+            <EmptyBoard board={currentBoard} />
           ) : design.boards.length === 0 ? (
             <LanguageEntry
               onNewBoard={() => {
@@ -379,7 +371,7 @@ export function App() {
         </main>
         {view === "boards" ? (
           <RightPanel screenId={currentScreenId} />
-        ) : view === "language" || view === "art-direction" ? (
+        ) : view === "language" || view === "sketchbook" ? (
           <AgentPane />
         ) : null}
       </div>
@@ -388,7 +380,6 @@ export function App() {
       <ExportDialog />
       <PreviewDialog />
       <SettingsDialog />
-      <AddFrameDialog boardId={emptyBoardAddFrame} onClose={() => setEmptyBoardAddFrame(null)} />
       <FeedbackDialog />
       <SignInDialog />
       <PublishDialog />

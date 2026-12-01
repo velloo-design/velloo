@@ -53,6 +53,22 @@ export function withMcpSurfaceUrl(url: string, selection: McpSurfaceSelection): 
 const SCHEMA_TOOL = "operation_schema";
 
 /**
+ * Names an agent guesses for an operation that has another, unambiguously:
+ * a person asks for "the Park poster look", and a Look is read with
+ * `get_theme`. Taken by the façade but never listed, so they cost no context.
+ * The full surface calls native tools by name and doesn't take them.
+ */
+const OPERATION_ALIASES: Record<string, string> = {
+  get_look: "get_theme",
+};
+
+const currentName = (name: unknown): unknown =>
+  typeof name === "string" ? (OPERATION_ALIASES[name] ?? name) : name;
+
+/** An operation enum that also takes an alias; its JSON Schema is the enum's. */
+const operationEnum = <T extends z.ZodType>(names: T) => z.preprocess(currentName, names);
+
+/**
  * The arguments of the operations nearly every session calls, so the façade's
  * opaque `arguments` object doesn't send a careful model to
  * `operation_schema` first: the eval tapes showed five to eight of those
@@ -189,14 +205,16 @@ export function applyMcpToolSurface(
   };
   (mcp as { registerTool: typeof original }).registerTool = patched;
 
-  const describe = (name: string): McpResult => {
+  const describe = (asked: string): McpResult => {
+    const name = currentName(asked) as string;
     const tool = native.get(name);
     return tool
       ? jsonResult(operationHelp(name, tool))
       : errorResult({ kind: "UnknownOperation", operation: name });
   };
 
-  const invoke = async (operation: string, args: unknown, extra: unknown): Promise<McpResult> => {
+  const invoke = async (asked: string, args: unknown, extra: unknown): Promise<McpResult> => {
+    const operation = currentName(asked) as string;
     // Agents reach for the schema tool through the façade they already hold;
     // answering beats a -32602 enum rejection that names neither tool.
     if (operation === SCHEMA_TOOL) {
@@ -272,7 +290,9 @@ export function applyMcpToolSurface(
       registeringNative = false;
       if (selection.mode !== "guided") return;
       const nativeOperation = z.enum([...native.keys()] as [string, ...string[]]);
-      const operation = z.enum([SCHEMA_TOOL, ...native.keys()] as [string, ...string[]]);
+      const operation = operationEnum(
+        z.enum([SCHEMA_TOOL, ...native.keys()] as [string, ...string[]]),
+      );
       // Reads and changes are two tools so a host can tell them apart before
       // the call: one tool carrying both is, by MCP's defaults, destructive,
       // and every screenshot asked the same permission `remove_screen` does.
@@ -295,9 +315,11 @@ export function applyMcpToolSurface(
           _meta: LOAD_UPFRONT,
           description: `Run one Velloo operation that only reads: the design, a render, a comparison, the code it emits. Changes go through call_velloo. Failed calls include the exact correction schema. ${CORE_READS}`,
           inputSchema: {
-            operation: z.enum(
-              reads as [string, ...string[]],
-              sentToTheOther("read_velloo", "call_velloo", (name) => changes.includes(name)),
+            operation: operationEnum(
+              z.enum(
+                reads as [string, ...string[]],
+                sentToTheOther("read_velloo", "call_velloo", (name) => changes.includes(name)),
+              ),
             ),
             arguments: z
               .record(z.string(), z.unknown())
@@ -313,9 +335,11 @@ export function applyMcpToolSurface(
           _meta: LOAD_UPFRONT,
           description: `Run one Velloo operation that changes the design. Reads go through read_velloo. Failed calls include the exact correction schema. ${CORE_CALLS}`,
           inputSchema: {
-            operation: z.enum(
-              changes as [string, ...string[]],
-              sentToTheOther("call_velloo", "read_velloo", (name) => reads.includes(name)),
+            operation: operationEnum(
+              z.enum(
+                changes as [string, ...string[]],
+                sentToTheOther("call_velloo", "read_velloo", (name) => reads.includes(name)),
+              ),
             ),
             arguments: z
               .record(z.string(), z.unknown())
@@ -406,7 +430,7 @@ export function applyMcpToolSurface(
         {
           description:
             "Return the exact schema and description for one native operation. Not a step before calling it: a failed call returns the same schema.",
-          inputSchema: { operation: nativeOperation },
+          inputSchema: { operation: operationEnum(nativeOperation) },
         },
         async ({ operation: name }) => describe(name),
       );
@@ -419,6 +443,19 @@ export function applyMcpToolSurface(
  * the operation takes. Anything else passes through untouched and is judged by
  * the schema as before.
  */
+/**
+ * A patch addressed by a node's bare id (`path: "hero-title"`): both eval
+ * models wrote it so on a screen whose ids they had just read. A locator is an
+ * index path or `@id`, so a bare id can only mean the `@` one.
+ */
+function atId(patch: unknown): unknown {
+  if (typeof patch !== "object" || patch === null) return patch;
+  const { path } = patch as { path?: unknown };
+  return typeof path === "string" && /^[a-zA-Z][a-zA-Z0-9_-]*$/.test(path)
+    ? { ...patch, path: `@${path}` }
+    : patch;
+}
+
 /** Every frame of the folder, for a rewrite that has to find one. */
 export type FrameIndex = () => { boardId: string; frameId: string; screenId: string }[];
 
@@ -430,16 +467,22 @@ const ARGUMENT_REWRITES: Record<
   // eval runs sent it, some twice in a row after being told the right shape.
   update_props: (args) => {
     const { path, props, propPatch, style, ...rest } = args;
-    if (path === undefined || "patches" in rest) return args;
+    if (path === undefined || "patches" in rest) {
+      if (!Array.isArray(rest.patches)) return args;
+      const patches = rest.patches.map(atId);
+      return patches.every((p, i) => p === (rest.patches as unknown[])[i])
+        ? args
+        : { ...args, patches };
+    }
     const patch = propPatch ?? props;
     return {
       ...rest,
       patches: [
-        {
+        atId({
           path,
           ...(patch !== undefined ? { propPatch: patch } : {}),
           ...(style !== undefined ? { style } : {}),
-        },
+        }),
       ],
     };
   },
@@ -469,6 +512,12 @@ const ARGUMENT_REWRITES: Record<
       if (arrow[key] === undefined) delete arrow[key];
     }
     return { ...rest, edges: [arrow] };
+  },
+  // `get_look { name }`: a Look is a theme, named as one.
+  get_theme: (args) => {
+    const { name, look, theme, ...rest } = args;
+    const named = theme ?? look ?? name;
+    return named === undefined ? args : { ...rest, theme: named };
   },
   // `{ boardId, frameId, h: 1200 }` — every video-collector run resized its
   // frame this way first.

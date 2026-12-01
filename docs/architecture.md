@@ -16,6 +16,7 @@ my-product/
     ├── guidance.md            # optional: design intent prose, for a design with no repo DESIGN.md to follow
     ├── theme/
     │   └── default.json       # unified tokens (colors, type, spacing, radius — derived dark via OKLCH)
+    ├── looks/                 # optional: a theme's Look sidecar, same stem (imagery, rules, origin)
     ├── snippets/              # reusable subtrees with typed params
     │   ├── stat-card.json
     │   ├── feature-row.json
@@ -34,6 +35,8 @@ my-product/
 ```
 
 **Multi-board.** A design folder has many boards — typically one per flow (marketing, app, settings, onboarding). Each is a separate JSON file under `boards/` with its own frames + groups. The same screen can appear in multiple boards (and multiple frames within a single board); edits propagate everywhere because the underlying tree is shared. The Elsewhere sample (`packages/cli/src/scaffold/elsewhere/`) ships two boards: the journey itself and an agentic trip-creation exploration.
+
+**Looks.** In the canvas a theme is a *Look*: its tokens stay in `theme/<name>.json`, read unchanged by emit, import, the specimen and the share viewer, and `looks/<name>.json` beside it holds what no token carries — the images it came from (usually a sketchbook direction's mood board, mocks and other kinds of image), its own do's and don'ts layered over the design's, an imagery note and its origin. A theme without one is a plain Look. Renaming or removing a theme moves or removes its Look, and the sketchbook's sweep keeps every image a Look shows. `board.theme` picks the Look by name.
 
 **The design system document.** A folder can *follow* a DESIGN.md — normally the repo's, beside its README — for the half of a design system no token carries: brand intent and a Do's and Don'ts list. `config.designSystem.path` records it, and conventional locations are found without any config at all, so a repo that simply has one needs no import step.
 
@@ -421,7 +424,7 @@ The default path is **offline and free**: the agent authors SVG/raster art itsel
 
 `generate_asset` is the **one deliberate exception** — hosted, pay-as-you-go generation through velloo-cloud for the art an agent genuinely cannot author: photography, textured illustration, true vector logos, background removal. It is registered unconditionally (like the comment-thread tools), and every unavailable path — logged out, feature off, out of credits, cloud unreachable — returns an agent-facing message that names the free local alternative rather than failing.
 
-The client carries **no model names and no prices**. The caller states an *intent* — `photo`, `illustration`, `graphic`, `texture`, `icon`, `vector`, `mark`, `edit`, `cutout`, `upscale` — and velloo-cloud maps it to a model and a price. That seam is deliberate: upstream model quality and pricing churn constantly, so swapping the model behind `photo` must not require a velloo release. Only the intent *names* are a contract; an unknown one comes back as a 400 listing the live catalogue.
+The client carries **no model names and no prices**. The caller states an *intent* — `photo`, `illustration`, `graphic`, `icon`, `vector`, `mark`, `edit`, `cutout`, `upscale`, plus the pro `vector-fine` and `upscale-fine` — and velloo-cloud maps it to a model and a price. That seam is deliberate: upstream model quality and pricing churn constantly, so swapping the model behind `photo` must not require a velloo release. Only the intent *names* are a contract; an unknown one comes back as a 400 listing the live catalogue.
 
 One call may return 1–4 variants (each charged), and `reference` feeds existing folder assets back in — as the subject for `edit`/`cutout`/`upscale`, or as style guidance for the text-to-image intents. Results land in `assets/` through the same `storeAsset` path as `upload_asset`, so a generated file is indistinguishable from an authored one afterwards. Generated SVG is sanitized server-side and re-checked locally with `svgLooksActive`, which **refuses** rather than repairs.
 

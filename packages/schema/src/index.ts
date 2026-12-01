@@ -9,27 +9,6 @@ export {
   CanvasNoteSchema,
 } from "./annotation.ts";
 export {
-  ART_DIRECTION_STAGES,
-  type ArtDirectionBrief,
-  ArtDirectionBriefSchema,
-  type ArtDirectionChoice,
-  ArtDirectionChoiceSchema,
-  type ArtDirectionDirection,
-  ArtDirectionDirectionSchema,
-  type ArtDirectionFile,
-  ArtDirectionFileSchema,
-  type ArtDirectionImage,
-  ArtDirectionImageSchema,
-  type ArtDirectionPage,
-  ArtDirectionPageSchema,
-  type ArtDirectionStage,
-  ArtDirectionStageSchema,
-  activeDirections,
-  artDirectionName,
-  currentBoard,
-  EMPTY_ART_DIRECTION,
-} from "./art-direction.ts";
-export {
   type AssetsFile,
   AssetsFileSchema,
   assetPathFromSrc,
@@ -65,6 +44,9 @@ export {
   type CommentThread,
   CommentThreadSchema,
   type CommentThreadView,
+  isOffBoardAnchor,
+  type OffBoardAnchor,
+  offBoardPlace,
 } from "./comment.ts";
 export {
   type CodegenConfig,
@@ -117,6 +99,18 @@ export {
 } from "./frame.ts";
 export { pascalizeIconName } from "./icon-name.ts";
 export { type ResourceId, ResourceIdSchema } from "./ids.ts";
+export {
+  LOOK_IMAGE_KINDS,
+  type Look,
+  type LookImage,
+  LookImageSchema,
+  type LookReference,
+  LookReferenceSchema,
+  type LookRules,
+  LookSchema,
+  type LookSource,
+  LookSourceSchema,
+} from "./look.ts";
 export {
   APP_PATH_PREFIX,
   CURRENT_SCHEMA_VERSION,
@@ -178,6 +172,43 @@ export {
   toDesignName,
 } from "./repo.ts";
 export { type Screen, ScreenSchema } from "./screen.ts";
+export {
+  activeDirections,
+  designDirections,
+  designsScreens,
+  EMPTY_SKETCHBOOK,
+  findSketchbookImage,
+  imagesOf,
+  inUse,
+  latestOf,
+  mockDirections,
+  PAGE_IMAGE_KINDS,
+  referencesOf,
+  SKETCHBOOK_IMAGE_KINDS,
+  SKETCHBOOK_STAGES,
+  type SketchbookBrief,
+  SketchbookBriefSchema,
+  type SketchbookDirection,
+  SketchbookDirectionSchema,
+  type SketchbookFile,
+  SketchbookFileSchema,
+  type SketchbookImage,
+  type SketchbookImageKind,
+  SketchbookImageSchema,
+  type SketchbookOutput,
+  SketchbookOutputSchema,
+  type SketchbookPage,
+  SketchbookPageSchema,
+  type SketchbookProposal,
+  SketchbookProposalSchema,
+  type SketchbookReference,
+  type SketchbookStage,
+  SketchbookStageSchema,
+  type SketchbookSubject,
+  SketchbookSubjectSchema,
+  screenDirections,
+  sketchbookName,
+} from "./sketchbook.ts";
 export { type Snippet, type SnippetParam, SnippetParamSchema, SnippetSchema } from "./snippet.ts";
 export {
   applySnippetExtraClassName,
