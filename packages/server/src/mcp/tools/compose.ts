@@ -10,7 +10,7 @@ import {
 import { z } from "zod";
 import type { FrameFitter } from "../../frame-fit.ts";
 import { qualifyAppComponents } from "../../mutations/component-refs.ts";
-import { boardNotFound, invalidPath, nearestRefs } from "../../mutations/errors.ts";
+import { boardArchived, boardNotFound, invalidPath, nearestRefs } from "../../mutations/errors.ts";
 import {
   addBoard,
   addFrame,
@@ -106,8 +106,9 @@ export function registerComposeTool(
             board.frames.some((frame) => frame.screen === screenId),
           ));
       const live = boardId === undefined ? undefined : ctx.folder.boards.get(boardId);
-      if (toPlace && boardId !== undefined && (!live || live.archivedAt)) {
-        return errorResult(boardNotFound(boardId));
+      if (toPlace && boardId !== undefined && !live) return errorResult(boardNotFound(boardId));
+      if (toPlace && live?.archivedAt) {
+        return errorResult(boardArchived(live.id, live.name));
       }
       if (mode === "replace" && (parentPath !== undefined || index !== undefined)) {
         return sourceError("compose replace does not accept parentPath or index", [

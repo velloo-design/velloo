@@ -29,6 +29,11 @@ function readStdioEntry(content: string, format: AgentConfigFormat): StdioEntry 
         );
       case "vscode-json":
         return asEntry((JSON.parse(content) as { servers?: { velloo?: unknown } }).servers?.velloo);
+      case "amp-json":
+        return asEntry(
+          (JSON.parse(content) as { "amp.mcpServers"?: { velloo?: unknown } })["amp.mcpServers"]
+            ?.velloo,
+        );
       case "opencode-json": {
         const entry = (JSON.parse(content) as { mcp?: { velloo?: { command?: unknown } } }).mcp
           ?.velloo;
@@ -78,6 +83,7 @@ export async function repinAgentConfigs(opts: {
     for (const agent of Object.values(AGENTS)) {
       if (agent.scope !== "project" || agent.gui) continue;
       const path = agent.path(projectRoot, homeDir);
+      if (agent.format === "amp-json" && path.endsWith(".jsonc")) continue;
       let content: string;
       try {
         content = await readFile(path, "utf8");

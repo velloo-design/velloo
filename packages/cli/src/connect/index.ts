@@ -4,16 +4,17 @@ import { resolve } from "node:path";
 import { isCancel, log, multiselect, select } from "@clack/prompts";
 import { localDesignOf } from "@velloo/server";
 import pc from "picocolors";
-import { BUN_RUNTIME_FLAGS } from "../bun-runtime.ts";
 import {
   AGENTS,
   type AgentConfigFormat,
   type AgentTarget,
+  ampWorkspaceRoot,
   detectInstalledAgents,
   GLOBAL_AGENT_IDS,
   type McpConnection,
 } from "./agents.ts";
 import { type CursorRulesResult, installCursorRules } from "./cursor-rules.ts";
+import { guiLaunch } from "./gui-launch.ts";
 import {
   type ClaudePluginResult,
   claudeHasPublicPlugin,
@@ -147,12 +148,16 @@ export async function askAgentWiring(opts?: {
    * common case when adding a second design folder to a wired repo.
    */
   projectRoot?: string;
+  /** Directory containing the Amp workspace config for this invocation. */
+  ampRoot?: string | undefined;
   /** Offer global configs only — a local design writes nothing into its checkout. */
   globalOnly?: boolean;
 }): Promise<AgentWiring | null> {
   const preWired = await globallyWiredAgents();
   const projectWired =
-    opts?.projectRoot && !opts.globalOnly ? await projectWiredAgents(opts.projectRoot) : [];
+    opts?.projectRoot && !opts.globalOnly
+      ? await projectWiredAgents(opts.projectRoot, opts.ampRoot)
+      : [];
   const detected = detectInstalledAgents();
   const fallback = detected.length === 0;
   const wanted = fallback ? GLOBAL_AGENT_IDS : detected;
@@ -325,6 +330,10 @@ function hasVellooEntry(content: string, format: AgentConfigFormat): boolean {
         const parsed = JSON.parse(content) as { servers?: Record<string, unknown> };
         return Boolean(parsed.servers && "velloo" in parsed.servers);
       }
+      case "amp-json": {
+        const parsed = JSON.parse(content) as { "amp.mcpServers"?: Record<string, unknown> };
+        return Boolean(parsed["amp.mcpServers"] && "velloo" in parsed["amp.mcpServers"]);
+      }
     }
   } catch {
     return false;
@@ -343,13 +352,15 @@ function hasVellooEntry(content: string, format: AgentConfigFormat): boolean {
  * the wiring prompt needs both, because "already installed" is what the
  * checklist should arrive pre-ticked with.
  */
-async function projectWiredAgents(projectRoot: string): Promise<string[]> {
+async function projectWiredAgents(projectRoot: string, ampRoot?: string): Promise<string[]> {
   const out: string[] = [];
   for (const agent of Object.values(AGENTS)) {
     if (agent.scope !== "project") continue;
     let content: string;
     try {
-      content = await readFile(agent.path(projectRoot, homedir()), "utf8");
+      const root =
+        agent.id === "amp" ? (ampRoot ?? (await ampWorkspaceRoot(projectRoot))) : projectRoot;
+      content = await readFile(agent.path(root, homedir()), "utf8");
     } catch {
       continue;
     }
@@ -379,6 +390,8 @@ export interface ConnectOptions {
   agents: string[];
   /** Override the auto-detected config write location. */
   projectRoot?: string | undefined;
+  /** Where connect was invoked, for agents that look up settings from cwd. */
+  cwd?: string | undefined;
   /** MCP transport to wire. Default "stdio" — the agent spawns `velloo mcp`. */
   transport?: "stdio" | "http" | undefined;
   /** HTTP endpoint, required when transport is "http" (`velloo mcp --http` prints it). */
@@ -407,6 +420,8 @@ export interface ConnectResult {
   projectScoped: string[];
   /** Claude Code targets skipped because the public Velloo plugin already serves them. */
   coveredByPlugin: string[];
+  /** GUI agents skipped under --http: their config file only starts local commands. */
+  dialsNoUrl: string[];
 }
 
 /** Project-scoped agents a local design cannot use, with the global ids to use instead. */
@@ -438,31 +453,37 @@ export async function connect(opts: ConnectOptions): Promise<ConnectResult> {
     );
   }
 
+  // Claude Desktop's config file only starts local commands; a server it
+  // dials is a connector added in its settings, and must be public HTTPS. So
+  // --http skips it, and refuses outright when it was all that was asked for.
+  const dialsNoUrl = transport === "http" ? opts.agents.filter((id) => AGENTS[id]?.gui) : [];
+  if (dialsNoUrl.length > 0 && dialsNoUrl.length === opts.agents.length) {
+    throw new Error(
+      `${dialsNoUrl.join(", ")} can't dial a URL from its config file: wire it without --http, and it starts Velloo itself`,
+    );
+  }
+
   // stdio: configs name no design when the checkout lists it — `velloo mcp`
   // resolves it from the cwd the agent spawns it in, and the session can
   // switch designs, so a pinned name would only go stale on a rename. An
   // unlisted folder is pinned by its path from the project root. GUI apps
-  // (Claude Desktop) get neither the user's shell PATH nor a meaningful cwd:
-  // `velloo`'s `#!/usr/bin/env bun` shebang would fail to find bun, and a
-  // cwd-resolved folder would resolve nowhere — so wire the absolute bun +
-  // cli script and pin the design folder absolutely.
+  // (Claude Desktop) have no meaningful cwd, so they pin the design folder
+  // absolutely, and start Velloo by an absolute command (see guiLaunch).
   const designArg = await designArgumentFor(projectRoot, opts.designFolder);
-  const connectionFor = (agent: AgentTarget): McpConnection => {
+  const connectionFor = (agent: AgentTarget, arg = designArg): McpConnection => {
     if (transport === "http") return { transport: "http", url: httpUrl as string };
     if (agent.gui) {
-      const script = process.argv[1] ? resolve(process.argv[1]) : Bun.which("velloo");
-      return script
-        ? {
-            transport: "stdio",
-            command: process.execPath,
-            args: [...BUN_RUNTIME_FLAGS, script, "mcp", resolve(opts.designFolder)],
-          }
-        : { transport: "stdio", command: "velloo", args: ["mcp", resolve(opts.designFolder)] };
+      const launch = guiLaunch() ?? { command: "velloo", args: [] };
+      return {
+        transport: "stdio",
+        command: launch.command,
+        args: [...launch.args, "mcp", resolve(opts.designFolder)],
+      };
     }
     return {
       transport: "stdio",
       command: "velloo",
-      args: agent.scope === "project" && designArg ? ["mcp", designArg] : ["mcp"],
+      args: agent.scope === "project" && arg ? ["mcp", arg] : ["mcp"],
     };
   };
 
@@ -472,6 +493,7 @@ export async function connect(opts: ConnectOptions): Promise<ConnectResult> {
   const coveredByPlugin: string[] = [];
   const publicPlugin = await claudeHasPublicPlugin(homeDir, projectRoot);
   for (const id of opts.agents) {
+    if (dialsNoUrl.includes(id)) continue;
     const agent = AGENTS[id];
     if (!agent) {
       unknownAgents.push(id);
@@ -485,7 +507,20 @@ export async function connect(opts: ConnectOptions): Promise<ConnectResult> {
       coveredByPlugin.push(id);
       continue;
     }
-    configs.push(await writeAgentConfig(projectRoot, agent, connectionFor(agent), homeDir));
+    if (id === "amp") {
+      const cwd = resolve(opts.projectRoot ?? opts.cwd ?? projectRoot);
+      const workspaceRoot = opts.projectRoot ?? (await ampWorkspaceRoot(cwd));
+      // An inherited config can be loaded from multiple working directories.
+      const ampArg =
+        workspaceRoot === cwd
+          ? await designArgumentFor(cwd, opts.designFolder)
+          : resolve(opts.designFolder);
+      configs.push(
+        await writeAgentConfig(workspaceRoot, agent, connectionFor(agent, ampArg), homeDir),
+      );
+    } else {
+      configs.push(await writeAgentConfig(projectRoot, agent, connectionFor(agent), homeDir));
+    }
   }
 
   // Per-agent guidance, gated on installSkill (the "wire guidance too" flag)
@@ -538,5 +573,6 @@ export async function connect(opts: ConnectOptions): Promise<ConnectResult> {
     unknownAgents,
     projectScoped,
     coveredByPlugin,
+    dialsNoUrl,
   };
 }

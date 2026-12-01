@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { localDesignOf } from "@velloo/server";
 import { defineCommand } from "citty";
 import pc from "picocolors";
+import { AGENTS, ampWorkspaceRoot } from "../connect/agents.ts";
 import {
   AGENT_IDS,
   askAgentWiring,
@@ -37,7 +38,7 @@ export default defineCommand({
     projectRoot: {
       type: "string",
       description:
-        "Where to write the config (default: the velloo.json root that registers the folder, else the nearest package.json above it)",
+        "Where to write project config (Amp looks up settings from cwd, other agents use the design's velloo.json root or nearest package.json)",
     },
     http: {
       type: "boolean",
@@ -67,6 +68,8 @@ export default defineCommand({
       console.log(pc.yellow(`⚠ ${err.message.slice("velloo: ".length)}`));
     }
     const interactive = Boolean(process.stdin.isTTY);
+    const cwd = process.cwd();
+    const projectRoot = args.projectRoot ? resolve(args.projectRoot) : undefined;
 
     // Explicit --agent wins; otherwise ask interactively (init's wiring
     // question), falling back to the project defaults when there's no TTY.
@@ -82,7 +85,8 @@ export default defineCommand({
       if (problem) fail("connect", problem);
     } else if (interactive) {
       const wiring = await askAgentWiring({
-        projectRoot: await resolveProjectRoot(folder),
+        projectRoot: await resolveProjectRoot(folder, projectRoot),
+        ampRoot: local ? undefined : (projectRoot ?? (await ampWorkspaceRoot(cwd))),
         globalOnly: local,
       });
       if (wiring === null) fail("connect", "cancelled.");
@@ -116,7 +120,8 @@ export default defineCommand({
       result = await connect({
         designFolder: folder,
         agents,
-        projectRoot: args.projectRoot ? resolve(args.projectRoot) : undefined,
+        projectRoot,
+        cwd,
         transport: args.http ? "http" : "stdio",
         mcpUrl: args.mcpUrl,
         installSkill: args.skill,
@@ -138,8 +143,13 @@ export default defineCommand({
     console.log("");
     console.log(pc.green("✓ Connected velloo to your agent."));
     console.log("");
+    const verb = { created: "wrote   ", updated: "updated ", unchanged: "kept    " } as const;
     for (const c of result.configs) {
-      console.log(`    ${c.action === "created" ? "wrote   " : "updated "} ${pc.cyan(c.path)}`);
+      console.log(`    ${verb[c.action]} ${pc.cyan(c.path)}`);
+      if (c.backup)
+        console.log(
+          `    backup   ${pc.cyan(c.backup)} ${pc.dim("(the file as it was before Velloo changed it)")}`,
+        );
     }
     if (result.plugin) {
       console.log(
@@ -148,6 +158,11 @@ export default defineCommand({
       // The one write outside the project: say which file, and how to not have it.
       console.log(
         `    updated  ${pc.cyan(result.plugin.settingsPath)} ${pc.dim("(enables the plugin for your user — --no-skill skips it)")}`,
+      );
+    }
+    if (result.dialsNoUrl.length > 0) {
+      console.log(
+        `    skipped  ${pc.cyan(result.dialsNoUrl.join(", "))} ${pc.dim("(its config file only starts local commands: wire it without --http)")}`,
       );
     }
     if (result.coveredByPlugin.length > 0) {
@@ -182,6 +197,11 @@ export default defineCommand({
       console.log(
         `    1. Restart your agent so it loads the new MCP config ${pc.dim("— it starts velloo itself")}.`,
       );
+      if (result.configs.some((c) => AGENTS[c.agent]?.gui && c.action !== "unchanged")) {
+        console.log(
+          `       ${pc.dim(`Claude Desktop: quit it fully (${process.platform === "darwin" ? "⌘Q" : "File → Exit"}) and reopen. In a chat, ask Claude to show you a screen: it draws inline, and you can comment on it there.`)}`,
+        );
+      }
       console.log(
         `    2. ${pc.cyan(`velloo run${designArg}`)} ${pc.dim("— optional: open the canvas to watch")}`,
       );

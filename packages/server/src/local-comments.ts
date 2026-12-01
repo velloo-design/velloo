@@ -521,6 +521,18 @@ export class LocalCommentsService {
   }
 
   /**
+   * Threads as this machine last saw them, without pulling the shared feed:
+   * for a reader that asks every few seconds, where `listAll`'s pull would
+   * be a cloud request per poll. The sync loop keeps the cache current.
+   */
+  async listCached(status: "open" | "resolved" | "all" = "open"): Promise<CommentThreadView[]> {
+    const [file, shared] = await Promise.all([this.read(), this.shared?.cached() ?? []]);
+    return this.views(
+      [...file.threads, ...shared].filter((thread) => status === "all" || thread.status === status),
+    );
+  }
+
+  /**
    * Open-thread counts for every board. Cloud threads come from the cached
    * feed, not a fresh pull: the badges must work offline, and the sync loop
    * already announces a change to that cache with `comments-changed`.

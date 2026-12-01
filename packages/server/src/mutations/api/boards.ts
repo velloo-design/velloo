@@ -1,5 +1,6 @@
 import type { Result } from "@velloo/result";
 import { tracked } from "../../activity.ts";
+import { unlessArchived } from "../archived.ts";
 import {
   type AddBoardArgs,
   type AddBoardResult,
@@ -34,7 +35,10 @@ export function updateBoard(
   args: UpdateBoardArgs,
 ): Promise<Result<UpdateBoardResult, MutationError>> {
   return tracked(ctx, "update_board", { boardId: args.boardId }, () =>
-    withBoardLock(ctx.folder, args.boardId, () => updateBoardImpl(ctx, args)),
+    // Bringing a board back is the one change an archived board takes.
+    unlessArchived(ctx, args.patch.archived === false ? {} : { boardIds: [args.boardId] }, () =>
+      withBoardLock(ctx.folder, args.boardId, () => updateBoardImpl(ctx, args)),
+    ),
   );
 }
 export function removeBoard(
@@ -42,7 +46,9 @@ export function removeBoard(
   args: RemoveBoardArgs,
 ): Promise<Result<RemoveBoardResult, MutationError>> {
   return tracked(ctx, "remove_board", { boardId: args.boardId }, () =>
-    withBoardLock(ctx.folder, args.boardId, () => removeBoardImpl(ctx, args)),
+    unlessArchived(ctx, { boardIds: [args.boardId] }, () =>
+      withBoardLock(ctx.folder, args.boardId, () => removeBoardImpl(ctx, args)),
+    ),
   );
 }
 // Reorder writes folder config (not a single board file), so a per-board

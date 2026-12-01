@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ResourceIdSchema } from "./ids.ts";
+import type { Node } from "./node.ts";
 
 export const CommentLocatorSchema = z.union([
   z.array(z.number().int().nonnegative()),
@@ -21,6 +22,16 @@ export const CommentNodeFingerprintSchema = z.object({
   ancestorIds: z.array(z.string().min(1)).max(16).optional(),
 });
 export type CommentNodeFingerprint = z.infer<typeof CommentNodeFingerprintSchema>;
+
+/** What a comment remembers of its node, so it can be found again after edits. */
+export function nodeFingerprint(node: Node): CommentNodeFingerprint | undefined {
+  const ref = "$ref" in node ? node.$ref : "$snippet" in node ? node.$snippet : undefined;
+  const children = "props" in node ? node.props?.children : undefined;
+  const text =
+    typeof children === "string" ? children.trim().replace(/\s+/g, " ").slice(0, 500) : undefined;
+  if (!ref && !text) return undefined;
+  return { ...(ref && { ref }), ...(text && { text }) };
+}
 
 /**
  * A folder-relative image path ("assets/sketchbook/…") — what the Look or

@@ -45,6 +45,7 @@ export {
   CommentThreadSchema,
   type CommentThreadView,
   isOffBoardAnchor,
+  nodeFingerprint,
   type OffBoardAnchor,
   offBoardPlace,
 } from "./comment.ts";

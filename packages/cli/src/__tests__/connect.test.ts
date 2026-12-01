@@ -1,7 +1,19 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { BUN_RUNTIME_FLAGS } from "../bun-runtime.ts";
 import { connect } from "../connect/index.ts";
 import { agentRootCandidates } from "../connect/project-root.ts";
@@ -469,6 +481,164 @@ describe("connect", () => {
     expect(cfg.mcpServers).toBeUndefined();
   });
 
+  test("Amp writes ~/.config/amp/settings.json (global) and .amp/settings.json (project) under amp.mcpServers", async () => {
+    const fakeHome = join(tmp, "home");
+    await connect({
+      designFolder: design,
+      agents: ["amp", "amp-global"],
+      installSkill: false,
+      homeDir: fakeHome,
+    });
+    const proj = JSON.parse(await readFile(join(tmp, ".amp", "settings.json"), "utf8"));
+    expect(proj["amp.mcpServers"].velloo).toEqual(STDIO);
+    expect(proj.mcpServers).toBeUndefined();
+
+    const glob = JSON.parse(
+      await readFile(join(fakeHome, ".config", "amp", "settings.json"), "utf8"),
+    );
+    expect(glob["amp.mcpServers"].velloo).toEqual(GLOBAL_STDIO);
+    expect(glob.mcpServers).toBeUndefined();
+  });
+
+  test("Amp --http wires a bare url under amp.mcpServers", async () => {
+    const fakeHome = join(tmp, "home");
+    await connect({
+      designFolder: design,
+      agents: ["amp-global"],
+      transport: "http",
+      mcpUrl: MCP,
+      installSkill: false,
+      homeDir: fakeHome,
+    });
+    const cfg = JSON.parse(
+      await readFile(join(fakeHome, ".config", "amp", "settings.json"), "utf8"),
+    );
+    expect(cfg["amp.mcpServers"].velloo).toEqual({ url: MCP });
+  });
+
+  test("Amp merge preserves existing servers and top-level settings", async () => {
+    const fakeHome = join(tmp, "home");
+    const cfgPath = join(fakeHome, ".config", "amp", "settings.json");
+    await mkdir(dirname(cfgPath), { recursive: true });
+    await writeFile(
+      cfgPath,
+      JSON.stringify({
+        "amp.mcpServers": { other: { command: "node", args: ["server.js"] } },
+        theme: "dark",
+        telemetry: false,
+      }),
+    );
+    const r = await connect({
+      designFolder: design,
+      agents: ["amp-global"],
+      installSkill: false,
+      homeDir: fakeHome,
+    });
+    expect(r.configs[0]?.action).toBe("updated");
+    const cfg = JSON.parse(await readFile(cfgPath, "utf8"));
+    expect(cfg["amp.mcpServers"].other).toEqual({ command: "node", args: ["server.js"] });
+    expect(cfg["amp.mcpServers"].velloo).toEqual(GLOBAL_STDIO);
+    expect(cfg.theme).toBe("dark");
+    expect(cfg.telemetry).toBe(false);
+  });
+
+  test("Amp merge refuses to clobber an unparseable file and leaves it untouched", async () => {
+    const fakeHome = join(tmp, "home");
+    const cfgPath = join(fakeHome, ".config", "amp", "settings.json");
+    await mkdir(dirname(cfgPath), { recursive: true });
+    const invalidContent =
+      '{\n  // comments are not valid in strict JSON\n  "amp.mcpServers": {}\n}';
+    await writeFile(cfgPath, invalidContent);
+    await expect(
+      connect({
+        designFolder: design,
+        agents: ["amp-global"],
+        installSkill: false,
+        homeDir: fakeHome,
+      }),
+    ).rejects.toThrow("valid JSON");
+    expect(await readFile(cfgPath, "utf8")).toBe(invalidContent);
+  });
+
+  test.each(["amp", "amp-global"])("leaves %s settings.jsonc untouched", async (agent) => {
+    const fakeHome = join(tmp, "home");
+    const configDir = agent === "amp" ? join(tmp, ".amp") : join(fakeHome, ".config", "amp");
+    const jsoncPath = join(configDir, "settings.jsonc");
+    const content = '{\n  // my Amp settings\n  "amp.mcpServers": {}\n}\n';
+    await mkdir(configDir, { recursive: true });
+    await writeFile(jsoncPath, content);
+
+    await expect(
+      connect({ designFolder: design, agents: [agent], installSkill: false, homeDir: fakeHome }),
+    ).rejects.toThrow("settings.jsonc");
+    expect(await readFile(jsoncPath, "utf8")).toBe(content);
+    await expect(readFile(join(configDir, "settings.json"), "utf8")).rejects.toThrow("ENOENT");
+  });
+
+  test.each([
+    ["[]", "settings must be a JSON object"],
+    ["null", "settings must be a JSON object"],
+    ['{"amp.mcpServers":[]}', "amp.mcpServers must be a JSON object"],
+    ['{"amp.mcpServers":null}', "amp.mcpServers must be a JSON object"],
+    ['{"amp.mcpServers":"other"}', "amp.mcpServers must be a JSON object"],
+  ])("leaves Amp settings with invalid structure untouched (%s)", async (content, message) => {
+    const fakeHome = join(tmp, "home");
+    const path = join(fakeHome, ".config", "amp", "settings.json");
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, content);
+
+    await expect(
+      connect({
+        designFolder: design,
+        agents: ["amp-global"],
+        installSkill: false,
+        homeDir: fakeHome,
+      }),
+    ).rejects.toThrow(message);
+    expect(await readFile(path, "utf8")).toBe(content);
+  });
+
+  test("updates the nearest Amp workspace settings when run from a nested directory", async () => {
+    const workspace = join(tmp, "workspace");
+    const cwd = join(workspace, "src");
+    const outer = join(tmp, ".amp", "settings.json");
+    const inner = join(workspace, ".amp", "settings.json");
+    await mkdir(join(tmp, ".git"));
+    await mkdir(cwd, { recursive: true });
+    for (const path of [outer, inner]) {
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, "{}\n");
+    }
+
+    const { configs } = await connect({
+      designFolder: design,
+      agents: ["amp"],
+      cwd,
+      installSkill: false,
+    });
+    expect(configs[0]?.path).toBe(inner);
+    expect(await readFile(outer, "utf8")).toBe("{}\n");
+    expect(JSON.parse(await readFile(inner, "utf8"))["amp.mcpServers"].velloo).toEqual({
+      command: "velloo",
+      args: ["mcp", design],
+    });
+  });
+
+  test("creates Amp settings at the Git root when the workspace has none", async () => {
+    const cwd = join(tmp, "workspace", "src");
+    await mkdir(join(tmp, ".git"));
+    await mkdir(cwd, { recursive: true });
+    const { configs } = await connect({
+      designFolder: design,
+      agents: ["amp"],
+      cwd,
+      installSkill: false,
+    });
+
+    expect(configs[0]?.path).toBe(join(tmp, ".amp", "settings.json"));
+    await expect(readFile(join(cwd, ".amp", "settings.json"), "utf8")).rejects.toThrow("ENOENT");
+  });
+
   test("Claude Desktop gets an absolute command and a pinned absolute folder", async () => {
     const fakeHome = join(tmp, "home");
     const r = await connect({
@@ -484,10 +654,102 @@ describe("connect", () => {
     expect(path.endsWith("claude_desktop_config.json")).toBe(true);
     const cfg = JSON.parse(await readFile(path, "utf8"));
     const entry = cfg.mcpServers.velloo as { command: string; args: string[] };
-    expect(entry.command).toBe(process.execPath);
-    // The config bypasses the launcher, so it carries the launcher's flags.
+    // Run from a script, as here: this Bun and the script, with the flags the
+    // launcher would have added (gui-launch.test.ts covers the installs).
+    expect(entry.command).toBe(await realpath(process.execPath));
     expect(entry.args.slice(0, BUN_RUNTIME_FLAGS.length)).toEqual([...BUN_RUNTIME_FLAGS]);
     expect(entry.args.slice(-2)).toEqual(["mcp", design]);
+    expect(r.configs[0]?.backup).toBeUndefined();
+  });
+
+  test("Claude Desktop's config is backed up before it changes, and only then", async () => {
+    const fakeHome = join(tmp, "home");
+    const { claudeDesktopConfigPath } = await import("../connect/agents.ts");
+    const cfgPath = claudeDesktopConfigPath(fakeHome);
+    await mkdir(join(cfgPath, ".."), { recursive: true });
+    const original = JSON.stringify({ preferences: { menuBarEnabled: false } });
+    await writeFile(cfgPath, original);
+    const wire = () =>
+      connect({
+        designFolder: design,
+        agents: ["claude-desktop"],
+        installSkill: false,
+        homeDir: fakeHome,
+      });
+
+    const first = await wire();
+    expect(first.configs[0]?.action).toBe("updated");
+    expect(first.configs[0]?.backup).toBe(`${cfgPath}.velloo-backup`);
+    expect(await readFile(`${cfgPath}.velloo-backup`, "utf8")).toBe(original);
+
+    // Wiring it again changes nothing, so the backup still holds the original.
+    const again = await wire();
+    expect(again.configs[0]?.action).toBe("unchanged");
+    expect(await readFile(`${cfgPath}.velloo-backup`, "utf8")).toBe(original);
+    expect((await readdir(join(cfgPath, ".."))).sort()).toEqual([
+      "claude_desktop_config.json",
+      "claude_desktop_config.json.velloo-backup",
+    ]);
+  });
+
+  test("Claude Desktop refuses --http: its config only starts local commands", async () => {
+    const fakeHome = join(tmp, "home");
+    await expect(
+      connect({
+        designFolder: design,
+        agents: ["claude-desktop"],
+        transport: "http",
+        mcpUrl: MCP,
+        installSkill: false,
+        homeDir: fakeHome,
+      }),
+    ).rejects.toThrow("claude-desktop can't dial a URL");
+    expect(existsSync(fakeHome)).toBe(false);
+  });
+
+  test("--http wires the agents that dial a URL and skips Claude Desktop", async () => {
+    const fakeHome = join(tmp, "home");
+    const r = await connect({
+      designFolder: design,
+      agents: ["claude-code-global", "claude-desktop"],
+      transport: "http",
+      mcpUrl: MCP,
+      installSkill: false,
+      homeDir: fakeHome,
+    });
+    expect(r.dialsNoUrl).toEqual(["claude-desktop"]);
+    expect(r.configs.map((c) => c.agent)).toEqual(["claude-code-global"]);
+  });
+
+  test("Claude Desktop's config keeps its symlink, its mode and the first backup", async () => {
+    const fakeHome = join(tmp, "home");
+    const { claudeDesktopConfigPath } = await import("../connect/agents.ts");
+    const cfgPath = claudeDesktopConfigPath(fakeHome);
+    await mkdir(join(cfgPath, ".."), { recursive: true });
+    const real = join(tmp, "dotfiles", "claude.json");
+    await mkdir(join(real, ".."), { recursive: true });
+    const original = JSON.stringify({ mcpServers: { gh: { command: "gh", env: { TOKEN: "t" } } } });
+    await writeFile(real, original, { mode: 0o600 });
+    await chmod(real, 0o600);
+    await symlink(real, cfgPath);
+    const wire = (designFolder: string) =>
+      connect({ designFolder, agents: ["claude-desktop"], installSkill: false, homeDir: fakeHome });
+
+    await wire(design);
+    expect((await lstat(cfgPath)).isSymbolicLink()).toBe(true);
+    expect(JSON.parse(await readFile(real, "utf8")).mcpServers.velloo).toBeDefined();
+    // Windows has no POSIX permission bits: every file there reports 0o666.
+    if (process.platform !== "win32") expect((await stat(real)).mode & 0o777).toBe(0o600);
+    expect(await readFile(`${cfgPath}.velloo-backup`, "utf8")).toBe(original);
+
+    // A second change leaves the backup as the file before Velloo.
+    const other = join(tmp, "other-design");
+    await mkdir(other, { recursive: true });
+    const again = await wire(other);
+    expect(again.configs[0]?.action).toBe("updated");
+    expect(JSON.parse(await readFile(real, "utf8")).mcpServers.velloo.args.at(-1)).toBe(other);
+    expect(await readFile(`${cfgPath}.velloo-backup`, "utf8")).toBe(original);
+    expect((await readdir(join(real, ".."))).sort()).toEqual(["claude.json"]);
   });
 
   test("Claude Desktop merge preserves the app's own preferences", async () => {

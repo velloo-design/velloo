@@ -2,6 +2,7 @@ import type { Result } from "@velloo/result";
 import { tracked } from "../../activity.ts";
 import { type AddNodeArgs, type AddNodeResult, addNode as addNodeImpl } from "../add-node.ts";
 import { type ApplyClassesArgs, applyClasses as applyClassesImpl } from "../apply-classes.ts";
+import { unlessArchived } from "../archived.ts";
 import type { MutationContext } from "../context.ts";
 import { withScreenLock } from "../context.ts";
 import type { MutationError } from "../errors.ts";
@@ -35,7 +36,10 @@ export function addNode(
     ctx,
     "add_node",
     (v) => ({ screenId: args.screenId, path: v.path }),
-    () => withScreenLock(ctx.folder, args.screenId, () => addNodeImpl(ctx, args)),
+    () =>
+      unlessArchived(ctx, { screenId: args.screenId }, () =>
+        withScreenLock(ctx.folder, args.screenId, () => addNodeImpl(ctx, args)),
+      ),
   );
 }
 export function updateProps(
@@ -46,7 +50,10 @@ export function updateProps(
     ctx,
     "update_props",
     (v) => ({ screenId: args.screenId, ...(v.paths[0] ? { path: v.paths[0] } : {}) }),
-    () => withScreenLock(ctx.folder, args.screenId, () => updatePropsImpl(ctx, args)),
+    () =>
+      unlessArchived(ctx, { screenId: args.screenId }, () =>
+        withScreenLock(ctx.folder, args.screenId, () => updatePropsImpl(ctx, args)),
+      ),
   );
 }
 export function moveNode(
@@ -57,7 +64,10 @@ export function moveNode(
     ctx,
     "move_node",
     (v) => ({ screenId: args.screenId, path: v.newPath }),
-    () => withScreenLock(ctx.folder, args.screenId, () => moveNodeImpl(ctx, args)),
+    () =>
+      unlessArchived(ctx, { screenId: args.screenId }, () =>
+        withScreenLock(ctx.folder, args.screenId, () => moveNodeImpl(ctx, args)),
+      ),
   );
 }
 export function removeNode(
@@ -65,7 +75,9 @@ export function removeNode(
   args: RemoveNodeArgs,
 ): Promise<Result<RemoveNodeResult, MutationError>> {
   return tracked(ctx, "remove_node", { screenId: args.screenId }, () =>
-    withScreenLock(ctx.folder, args.screenId, () => removeNodeImpl(ctx, args)),
+    unlessArchived(ctx, { screenId: args.screenId }, () =>
+      withScreenLock(ctx.folder, args.screenId, () => removeNodeImpl(ctx, args)),
+    ),
   );
 }
 export function applyClasses(
@@ -76,7 +88,10 @@ export function applyClasses(
     ctx,
     "apply_classes",
     (v) => ({ screenId: args.screenId, ...(v.paths[0] ? { path: v.paths[0] } : {}) }),
-    () => withScreenLock(ctx.folder, args.screenId, () => applyClassesImpl(ctx, args)),
+    () =>
+      unlessArchived(ctx, { screenId: args.screenId }, () =>
+        withScreenLock(ctx.folder, args.screenId, () => applyClassesImpl(ctx, args)),
+      ),
   );
 }
 export function setNodeId(
@@ -87,7 +102,10 @@ export function setNodeId(
     ctx,
     "set_node_id",
     (v) => ({ screenId: args.screenId, path: v.path }),
-    () => withScreenLock(ctx.folder, args.screenId, () => setNodeIdImpl(ctx, args)),
+    () =>
+      unlessArchived(ctx, { screenId: args.screenId }, () =>
+        withScreenLock(ctx.folder, args.screenId, () => setNodeIdImpl(ctx, args)),
+      ),
   );
 }
 
@@ -113,7 +131,10 @@ export function overrideSnippetProps(
     ctx,
     "override_snippet_props",
     (v) => ({ screenId: args.screenId, path: v.path }),
-    () => withScreenLock(ctx.folder, args.screenId, () => overrideSnippetPropsImpl(ctx, args)),
+    () =>
+      unlessArchived(ctx, { screenId: args.screenId }, () =>
+        withScreenLock(ctx.folder, args.screenId, () => overrideSnippetPropsImpl(ctx, args)),
+      ),
   );
 }
 export type { OverrideSnippetPropsArgs, OverrideSnippetPropsResult };

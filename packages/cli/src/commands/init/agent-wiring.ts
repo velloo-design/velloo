@@ -1,6 +1,7 @@
 import { homedir } from "node:os";
 import { sep } from "node:path";
 import pc from "picocolors";
+import { AGENTS } from "../../connect/agents.ts";
 import {
   type AgentWiring,
   type ConnectResult,
@@ -80,4 +81,11 @@ export function printWired(outcome: WireOutcome): void {
       ),
     );
   if (connected.cursorRules?.installed) console.log(pc.dim("    + Cursor rule"));
+  const desktop = connected.configs.find((c) => AGENTS[c.agent]?.gui && c.action !== "unchanged");
+  if (desktop)
+    console.log(
+      pc.dim(
+        `    + Claude Desktop chat: quit and reopen Desktop, then ask Claude to show you a screen${desktop.backup ? ` (its config was kept in ${desktop.backup})` : ""}`,
+      ),
+    );
 }

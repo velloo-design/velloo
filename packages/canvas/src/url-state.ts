@@ -14,6 +14,12 @@ interface UrlState {
   pane: "agent" | null;
   /** Which sketchbook, on the sketchbook view; absent is its list. */
   sketchbookId: string | null;
+  /**
+   * A frame to bring into view once, on arrival — the links an agent hands out
+   * (`show_screen`). Read once, then dropped: `screen` alone stays in the URL
+   * across reloads, which restore the view the person left instead.
+   */
+  frameId: string | null;
 }
 
 export function readUrlState(): UrlState {
@@ -41,7 +47,18 @@ export function readUrlState(): UrlState {
   const snippetId = view === "snippet" ? params.get("snippet") : null;
   const pane = params.get("pane") === "agent" ? "agent" : null;
   const sketchbookId = view === "sketchbook" ? params.get("sb") : null;
-  return { view, libraryItem, boardId, screenId, selection, snippetId, pane, sketchbookId };
+  const frameId = view === "boards" ? params.get("frame") : null;
+  return {
+    view,
+    libraryItem,
+    boardId,
+    screenId,
+    selection,
+    snippetId,
+    pane,
+    sketchbookId,
+    frameId,
+  };
 }
 
 function writeUrl(
@@ -63,6 +80,7 @@ function writeUrl(
   url.searchParams.delete("snippet");
   url.searchParams.delete("pane");
   url.searchParams.delete("sb");
+  url.searchParams.delete("frame");
   if (view === "snippet" && editingSnippetId) {
     url.searchParams.set("view", "snippet");
     url.searchParams.set("snippet", editingSnippetId);

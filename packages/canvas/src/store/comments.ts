@@ -1,11 +1,10 @@
 import {
   type CommentAnchor,
   type CommentLocator,
-  type CommentNodeFingerprint,
   type CommentThreadView,
   findSketchbookImage,
   isOffBoardAnchor,
-  type Node,
+  nodeFingerprint,
   type OffBoardAnchor,
   PAGE_IMAGE_KINDS,
 } from "@velloo/schema";
@@ -119,15 +118,6 @@ function sameLocator(a: CommentLocator, b: CommentLocator): boolean {
  * store can't see — so a node whose text comes from a child, a param or a
  * component's own default contributes its `$ref` alone.
  */
-function selectionFingerprint(node: Node): CommentNodeFingerprint | undefined {
-  const ref = "$ref" in node ? node.$ref : "$snippet" in node ? node.$snippet : undefined;
-  const children = "props" in node ? node.props?.children : undefined;
-  const text =
-    typeof children === "string" ? children.trim().replace(/\s+/g, " ").slice(0, 500) : undefined;
-  if (!ref && !text) return undefined;
-  return { ...(ref && { ref }), ...(text && { text }) };
-}
-
 function replaceThread(threads: CommentThreadView[], next: CommentThreadView): CommentThreadView[] {
   const existing = threads.findIndex((thread) => thread.id === next.id);
   if (existing < 0) return [next, ...threads];
@@ -450,7 +440,7 @@ export const createCommentsSlice: StateCreator<CanvasState, [], [], CommentsSlic
       sameLocator(pending.locator, locator)
     )
       return true;
-    const fingerprint = selectionFingerprint(node);
+    const fingerprint = nodeFingerprint(node);
     get().beginComment({
       kind: "node",
       boardId,
