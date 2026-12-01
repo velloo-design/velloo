@@ -1,4 +1,15 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import {
+  chmod,
+  copyFile,
+  mkdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { dirname } from "node:path";
 import { TOOL_VERSION } from "../version.ts";
 import type { AgentTarget, McpConnection } from "./agents.ts";
@@ -6,7 +17,9 @@ import type { AgentTarget, McpConnection } from "./agents.ts";
 export interface WriteResult {
   agent: string;
   path: string;
-  action: "created" | "updated";
+  action: "created" | "updated" | "unchanged";
+  /** The file as it was before Velloo first changed it, kept for an app's own config (Claude Desktop). */
+  backup?: string | undefined;
 }
 
 /**
@@ -61,9 +74,50 @@ export async function writeAgentConfig(
       break;
   }
 
+  if (content === existing) return { agent: agent.id, path, action: "unchanged" };
   await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, content, "utf8");
-  return { agent: agent.id, path, action: existing === null ? "created" : "updated" };
+  if (!agent.gui) {
+    await writeFile(path, content, "utf8");
+    return { agent: agent.id, path, action: existing === null ? "created" : "updated" };
+  }
+  const backup = await replaceAppConfig(path, content, existing);
+  return { agent: agent.id, path, action: existing === null ? "created" : "updated", backup };
+}
+
+/**
+ * Write a GUI app's own settings file (Claude Desktop's), which the app may be
+ * reading or rewriting while this runs: replace it in one rename so the app
+ * never reads half of it. The rename lands on the file a symlink points at
+ * (a dotfiles checkout keeps its link) with that file's mode (a 0600 config
+ * holding other servers' keys stays 0600). The first change keeps the file as
+ * it was before Velloo touched it; later ones leave that backup alone, so it
+ * stays the one to restore. Returns the backup's path when the file existed.
+ */
+export async function replaceAppConfig(
+  path: string,
+  content: string,
+  existing: string | null,
+): Promise<string | undefined> {
+  const target = existing === null ? path : await realpath(path);
+  let backup: string | undefined;
+  let mode: number | undefined;
+  if (existing !== null) {
+    backup = `${path}.velloo-backup`;
+    if (!existsSync(backup)) await copyFile(target, backup);
+    mode = (await stat(target)).mode & 0o777;
+  }
+  const staged = `${target}.velloo-${process.pid}.tmp`;
+  try {
+    // Created with the mode already, so the keys are never readable in the
+    // gap; chmod after, since the umask may have dropped some of its bits.
+    await writeFile(staged, content, { encoding: "utf8", mode: mode ?? 0o666 });
+    if (mode !== undefined) await chmod(staged, mode);
+    await rename(staged, target);
+  } catch (err) {
+    await rm(staged, { force: true });
+    throw err;
+  }
+  return backup;
 }
 
 function invalidConfig(path: string, format: string, err: unknown): Error {

@@ -275,7 +275,7 @@ export function registerMutationTools(
     "update_board",
     {
       description:
-        "Update a board's metadata. `theme`: the Look its frames render with; null is the default. `archived: true` files the board away (hidden from the sidebar, list_boards and a default publish, but kept and still editable). `group` moves it to a sidebar group by existing name or id, a new name (which creates one), or null for Ungrouped. Guide: velloo://guide/boards.",
+        "Update a board's metadata. `theme`: the Look its frames render with; null is the default. `archived: true` files the board away (hidden from the sidebar, list_boards and a default publish, and closed to your changes until `archived: false` brings it back). `group` moves it to a sidebar group by existing name or id, a new name (which creates one), or null for Ungrouped. Guide: velloo://guide/boards.",
       inputSchema: updateBoardShape,
     },
     async (args) => toMcp(await updateBoard(ctx, args)),

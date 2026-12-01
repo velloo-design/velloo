@@ -7,7 +7,7 @@ import type { ErrorOf, MutationError } from "@velloo/protocol";
  *
  * Each constructor returns its OWN variant, not the whole union. A function
  * that can only fail one way then says so in its signature, instead of
- * claiming all 29 — which is what makes `catchKind` able to narrow, and what
+ * claiming all 30 — which is what makes `catchKind` able to narrow, and what
  * lets a reader see a function's real failure modes without reading its body.
  * The narrow types are assignable to the wide one, so callers that do want
  * `Result<T, MutationError>` are unaffected.
@@ -63,6 +63,21 @@ export const invalidPath = (
 export const invalidMove = (reason: string): ErrorOf<MutationError, "InvalidMove"> => ({
   kind: "InvalidMove",
   reason,
+});
+/** `subject` names what was asked for when it is not the board itself: a screen or a frame. */
+export const boardArchived = (
+  boardId: string,
+  name: string,
+  subject?: string,
+): ErrorOf<MutationError, "BoardArchived"> => ({
+  kind: "BoardArchived",
+  boardId,
+  hint:
+    (subject
+      ? `${subject} is on board "${name}", which the person archived, so it can't be changed. `
+      : `Board "${name}" is archived, so it can't be changed. `) +
+    `Ask the person whether to bring it back; once they say so, ` +
+    `update_board { boardId: "${boardId}", patch: { archived: false } } unarchives it.`,
 });
 export const lastScreen = (screenId: string): ErrorOf<MutationError, "LastScreen"> => ({
   kind: "LastScreen",

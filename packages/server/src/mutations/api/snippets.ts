@@ -5,6 +5,7 @@ import {
   type AddSnippetResult,
   addSnippet as addSnippetImpl,
 } from "../add-snippet.ts";
+import { unlessArchived } from "../archived.ts";
 import type { MutationContext } from "../context.ts";
 import { withScreenLock, withSnippetLock } from "../context.ts";
 import type { MutationError } from "../errors.ts";
@@ -64,7 +65,10 @@ export function instantiateSnippet(
     ctx,
     "instantiate_snippet",
     (v) => ({ screenId: args.screenId, path: v.path, snippetId: args.snippetId }),
-    () => withScreenLock(ctx.folder, args.screenId, () => instantiateSnippetImpl(ctx, args)),
+    () =>
+      unlessArchived(ctx, { screenId: args.screenId }, () =>
+        withScreenLock(ctx.folder, args.screenId, () => instantiateSnippetImpl(ctx, args)),
+      ),
   );
 }
 export function updateSnippetArgs(
@@ -72,7 +76,9 @@ export function updateSnippetArgs(
   args: UpdateSnippetArgsArgs,
 ): Promise<Result<UpdateSnippetArgsResult, MutationError>> {
   return tracked(ctx, "update_snippet_args", { screenId: args.screenId }, () =>
-    withScreenLock(ctx.folder, args.screenId, () => updateSnippetArgsImpl(ctx, args)),
+    unlessArchived(ctx, { screenId: args.screenId }, () =>
+      withScreenLock(ctx.folder, args.screenId, () => updateSnippetArgsImpl(ctx, args)),
+    ),
   );
 }
 

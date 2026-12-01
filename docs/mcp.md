@@ -232,6 +232,28 @@ Persistent app state, never repo files. Every open thread is work addressed to t
 | `get_comment_thread` | `threadId` | The complete conversation plus its node/board anchor. A stale anchor keeps its saved bounds + fingerprint as context — never silently re-attach it to a different node |
 | `update_comment_thread` | `threadId, reply?, status?` | Act on a thread: `reply` posts an agent message, `status` moves it to `resolved` / `open` / `deleted`. Both in one call is the normal close-out (the reply lands before the status moves). `deleted` is permanent — only on the user's explicit ask |
 
+### Inline screen view (MCP Apps)
+
+For a client whose `initialize` advertises the MCP Apps extension (`io.modelcontextprotocol/ui` with `text/html;profile=mcp-app` — Claude Desktop's chat, VS Code Copilot, Goose), the session also gets a screen view the host draws inline in the conversation, for the person rather than the model. Any other client, Claude Code included, is offered none of these tools.
+
+| Tool | Args | Notes |
+|---|---|---|
+| `show_screen` | `screenId, boardId?, frameId?` | Linked to `ui://velloo/screen-view.html` (`_meta.ui.resourceUri`). Shows one frame: the one named, else the screen's first frame on a live board. A frame on an archived board is refused with `BoardArchived`. The model gets one line and a canvas link to that frame (`?board=…&screen=…&frame=…`; the canvas brings the frame into view once on arrival) |
+| `screen_view_render` | `screenId, boardId, frameId, since?` | App-only (`_meta.ui.visibility: ["app"]`). The view's render: a PNG through the same capture path as `screenshot`, at the frame's width, in its board's theme and its scheme, with the node rects and the frame's open threads (oldest first). `since` answers `{ unchanged: true }` until the screen, snippets, extensions, frame, theme or compiled components change. The PNG shrinks to stay under the ~150k-character result limit past which Claude never hands the result to the view, and a frame too tall even at 25% is an error the view shows. Threads come from this machine's copy of the shared feed, never a fetch per poll |
+| `screen_view_comment` | `screenId, boardId, frameId, path, bounds, body` | App-only. A comment on the node under the click, written as an ordinary node thread on that frame and anchored as the canvas anchors one (by `$id` when the node has one, with its fingerprint). A path the tree no longer has is refused, and the view draws again |
+
+The view (`apps.ts`, `apps-view.ts`) speaks the extension's postMessage protocol itself and needs no network: Claude's sandbox will not let it reach the daemon on loopback, so every render and comment is a tool call the host relays over the agent's own connection. It polls while visible, backing off while nothing changes, and offers Open in Velloo (`ui/open-link`), Ask agent to address comments (`ui/message`) and Expand (fullscreen).
+
+**In Claude Desktop's chat**, which renders the view but reads neither Claude Code plugins nor `.mcp.json`, Velloo is a server in the app's own `claude_desktop_config.json`:
+
+```bash
+velloo connect --agent claude-desktop
+```
+
+`velloo init` and `velloo connect` also offer it among the global agents when Desktop is installed. The entry pins the design folder by its absolute path (Desktop starts servers from no project directory; `switch_design` still moves among that checkout's designs) and starts Velloo by an absolute command, since Desktop doesn't have the user's shell PATH: the direct install's `bin/velloo` wrapper reached through `~/.velloo/current`, else Velloo's Bun with its CLI script, Homebrew's `Cellar` read through its `opt` link (`connect/gui-launch.ts`). The merge replaces only `mcpServers.velloo`, keeps the file as it was before Velloo first changed it in `claude_desktop_config.json.velloo-backup`, and writes in one rename onto the file itself (through a symlink, with its mode); re-running with nothing to change leaves the file alone. `velloo upgrade` points an existing entry at the new Velloo, keeping the design it pins and anything added to the entry (`env`), unless the upgrade runs from a checkout's source. `--http` skips Desktop, whose config file only starts local commands. Quit Desktop fully and reopen it to load the entry.
+
+To try it without a chat app, run the extension's reference host (`ext-apps/examples/basic-host`, copied out of its repo) against `bun scripts/mcp-apps-relay.ts <daemon MCP URL>`: the relay forwards the host's browser requests, which the daemon's rebinding guard refuses, and adds the capability the reference host does not advertise.
+
 ### Theme operations
 
 | Tool | Args | Notes |

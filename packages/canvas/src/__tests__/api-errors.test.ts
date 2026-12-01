@@ -16,6 +16,7 @@ const MUTATION_SAMPLES: MutationError[] = [
   { kind: "BoardNotFound", boardId: "main" },
   { kind: "FrameNotFound", boardId: "main", frameId: "f1" },
   { kind: "BoardGroupNotFound", groupId: "g1" },
+  { kind: "BoardArchived", boardId: "main", hint: "Ask the person to unarchive it." },
   { kind: "UnknownComponent", ref: "Buton", suggestions: ["Button", "Badge"] },
   { kind: "InvalidPath", reason: "path [0,9] does not resolve" },
   { kind: "InvalidMove", reason: "cannot move a node into itself" },
@@ -82,7 +83,7 @@ describe("describeApiError", () => {
     // untested here — `describeApiError`'s own `never` guard covers the render.
     const kinds = new Set(MUTATION_SAMPLES.map((e) => e.kind));
     expect(kinds.size).toBe(MUTATION_SAMPLES.length);
-    expect(kinds.size).toBe(29);
+    expect(kinds.size).toBe(30);
   });
 
   test("UnknownComponent surfaces the server's suggestions", () => {

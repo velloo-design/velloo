@@ -4,7 +4,6 @@ import { resolve } from "node:path";
 import { isCancel, log, multiselect, select } from "@clack/prompts";
 import { localDesignOf } from "@velloo/server";
 import pc from "picocolors";
-import { BUN_RUNTIME_FLAGS } from "../bun-runtime.ts";
 import {
   AGENTS,
   type AgentConfigFormat,
@@ -15,6 +14,7 @@ import {
   type McpConnection,
 } from "./agents.ts";
 import { type CursorRulesResult, installCursorRules } from "./cursor-rules.ts";
+import { guiLaunch } from "./gui-launch.ts";
 import {
   type ClaudePluginResult,
   claudeHasPublicPlugin,
@@ -420,6 +420,8 @@ export interface ConnectResult {
   projectScoped: string[];
   /** Claude Code targets skipped because the public Velloo plugin already serves them. */
   coveredByPlugin: string[];
+  /** GUI agents skipped under --http: their config file only starts local commands. */
+  dialsNoUrl: string[];
 }
 
 /** Project-scoped agents a local design cannot use, with the global ids to use instead. */
@@ -451,26 +453,32 @@ export async function connect(opts: ConnectOptions): Promise<ConnectResult> {
     );
   }
 
+  // Claude Desktop's config file only starts local commands; a server it
+  // dials is a connector added in its settings, and must be public HTTPS. So
+  // --http skips it, and refuses outright when it was all that was asked for.
+  const dialsNoUrl = transport === "http" ? opts.agents.filter((id) => AGENTS[id]?.gui) : [];
+  if (dialsNoUrl.length > 0 && dialsNoUrl.length === opts.agents.length) {
+    throw new Error(
+      `${dialsNoUrl.join(", ")} can't dial a URL from its config file: wire it without --http, and it starts Velloo itself`,
+    );
+  }
+
   // stdio: configs name no design when the checkout lists it — `velloo mcp`
   // resolves it from the cwd the agent spawns it in, and the session can
   // switch designs, so a pinned name would only go stale on a rename. An
   // unlisted folder is pinned by its path from the project root. GUI apps
-  // (Claude Desktop) get neither the user's shell PATH nor a meaningful cwd:
-  // `velloo`'s `#!/usr/bin/env bun` shebang would fail to find bun, and a
-  // cwd-resolved folder would resolve nowhere — so wire the absolute bun +
-  // cli script and pin the design folder absolutely.
+  // (Claude Desktop) have no meaningful cwd, so they pin the design folder
+  // absolutely, and start Velloo by an absolute command (see guiLaunch).
   const designArg = await designArgumentFor(projectRoot, opts.designFolder);
   const connectionFor = (agent: AgentTarget, arg = designArg): McpConnection => {
     if (transport === "http") return { transport: "http", url: httpUrl as string };
     if (agent.gui) {
-      const script = process.argv[1] ? resolve(process.argv[1]) : Bun.which("velloo");
-      return script
-        ? {
-            transport: "stdio",
-            command: process.execPath,
-            args: [...BUN_RUNTIME_FLAGS, script, "mcp", resolve(opts.designFolder)],
-          }
-        : { transport: "stdio", command: "velloo", args: ["mcp", resolve(opts.designFolder)] };
+      const launch = guiLaunch() ?? { command: "velloo", args: [] };
+      return {
+        transport: "stdio",
+        command: launch.command,
+        args: [...launch.args, "mcp", resolve(opts.designFolder)],
+      };
     }
     return {
       transport: "stdio",
@@ -485,6 +493,7 @@ export async function connect(opts: ConnectOptions): Promise<ConnectResult> {
   const coveredByPlugin: string[] = [];
   const publicPlugin = await claudeHasPublicPlugin(homeDir, projectRoot);
   for (const id of opts.agents) {
+    if (dialsNoUrl.includes(id)) continue;
     const agent = AGENTS[id];
     if (!agent) {
       unknownAgents.push(id);
@@ -564,5 +573,6 @@ export async function connect(opts: ConnectOptions): Promise<ConnectResult> {
     unknownAgents,
     projectScoped,
     coveredByPlugin,
+    dialsNoUrl,
   };
 }
