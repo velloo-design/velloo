@@ -627,7 +627,13 @@ export type {
 export { asBoardLimit, asSignInRequired, boardLimitReached, signInRequired } from "./cloud.ts";
 export { SharedCommentsClient, type SharedRefreshResult } from "./cloud-comments.ts";
 export type { DesignFolder } from "./design-folder.ts";
-export { activeBoards, loadDesignFolder, orderedBoards } from "./design-folder.ts";
+export {
+  activeBoards,
+  loadDesignFolder,
+  orderedBoards,
+  pinnedThemeForScreen,
+  resolveNamedTheme,
+} from "./design-folder.ts";
 export { findDesignSystemIn } from "./design-system.ts";
 export {
   type DesignEntry,

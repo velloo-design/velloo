@@ -6,8 +6,10 @@ import { ScreenSchema, type Viewport } from "@velloo/schema";
 import {
   hostFilesFetch,
   hostStylesheetsForScreen,
+  pinnedThemeForScreen,
   registryForScreen,
   renderPassForScreen,
+  resolveNamedTheme,
   writeText,
 } from "@velloo/server";
 import { defineCommand } from "citty";
@@ -41,6 +43,10 @@ export default defineCommand({
     },
     w: { type: "string", description: "Viewport width in px (default: 1440)" },
     h: { type: "string", description: "Viewport height in px (default: 900)" },
+    theme: {
+      type: "string",
+      description: "Theme or Look to render in (default: the one the screen's board is on)",
+    },
   },
   async run({ args }) {
     const interactive = Boolean(process.stdin.isTTY);
@@ -116,7 +122,17 @@ export default defineCommand({
       // making `velloo render` diverge from the canvas.
       const pipeline = await loadPipeline(folder);
       const { design, config, providers, defaultProvider, snapshotCss } = pipeline;
-      const theme = design.theme;
+      // What the canvas shows: the screen's board pins its theme, so a screen on
+      // a Look rendered in the default theme came out in the wrong colours.
+      let themeName = args.theme;
+      if (themeName === undefined) {
+        const pinned = pinnedThemeForScreen(design, screen.id);
+        if (!pinned.ok) fail("render", pinned.message.replace("theme:", "--theme"));
+        themeName = pinned.name;
+      }
+      const resolved = resolveNamedTheme(design, themeName);
+      if (!resolved.ok) fail("render", resolved.message);
+      const theme = resolved.theme;
       const registry = registryForScreen(
         screen,
         providers,
