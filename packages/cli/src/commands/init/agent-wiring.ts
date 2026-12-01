@@ -81,7 +81,7 @@ export function printWired(outcome: WireOutcome): void {
       ),
     );
   if (connected.cursorRules?.installed) console.log(pc.dim("    + Cursor rule"));
-  const desktop = connected.configs.find((c) => AGENTS[c.agent]?.gui);
+  const desktop = connected.configs.find((c) => AGENTS[c.agent]?.gui && c.action !== "unchanged");
   if (desktop)
     console.log(
       pc.dim(

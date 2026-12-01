@@ -7,7 +7,7 @@ import { installCursorRules } from "./cursor-rules.ts";
 import { guiLaunch, launchOf } from "./gui-launch.ts";
 import { installClaudePlugin, installGeminiExtension } from "./plugin.ts";
 import { installSkills } from "./skill.ts";
-import { writeAgentConfig } from "./write-config.ts";
+import { replaceAppConfig } from "./write-config.ts";
 
 export interface RefreshResult {
   /** Human-readable lines describing what was brought up to date. */
@@ -71,35 +71,39 @@ export async function refreshAgentArtifacts(opts: {
 /**
  * Point each GUI app's existing Velloo entry at this Velloo. Its command is an
  * absolute path, and one that names a version keeps starting that version
- * after an upgrade; `velloo mcp` and the design it pins stay as they were.
- * Entries that start Velloo some other way are left alone. Returns the files
- * rewritten.
+ * after an upgrade; `velloo mcp`, the design it pins and anything the person
+ * added to the entry (`env`) stay as they were. Entries that start Velloo some
+ * other way are left alone, and so is every entry when this Velloo is one a
+ * later refresh wouldn't recognize (a checkout's source), so an upgrade from
+ * there can't strand Desktop on it. Returns the files rewritten.
  */
 export async function refreshGuiEntries(homeDir: string, launch = guiLaunch()): Promise<string[]> {
-  if (!launch) return [];
+  if (!launch || !launchOf({ command: launch.command, args: [...launch.args, "mcp"] })) return [];
   const rewritten: string[] = [];
   for (const agent of Object.values(AGENTS)) {
-    if (!agent.gui) continue;
+    if (!agent.gui || agent.format !== "json") continue;
     const path = agent.path(".", homeDir);
-    let entry: unknown;
+    let existing: string;
+    let config: { mcpServers?: Record<string, unknown> };
     try {
-      entry = (JSON.parse(await readFile(path, "utf8")) as { mcpServers?: { velloo?: unknown } })
-        .mcpServers?.velloo;
+      existing = await readFile(path, "utf8");
+      config = JSON.parse(existing) as typeof config;
     } catch {
       continue;
     }
+    const entry = config.mcpServers?.velloo;
     if (!isStdioEntry(entry)) continue;
     const current = launchOf(entry);
     if (!current) continue;
     const args = [...launch.args, ...current.rest];
     if (entry.command === launch.command && args.join("\0") === entry.args.join("\0")) continue;
-    const written = await writeAgentConfig(
-      ".",
-      agent,
-      { transport: "stdio", command: launch.command, args },
-      homeDir,
-    );
-    if (written.action !== "unchanged") rewritten.push(path);
+    const mcpServers = {
+      ...config.mcpServers,
+      velloo: { ...entry, command: launch.command, args },
+    };
+    const content = `${JSON.stringify({ ...config, mcpServers }, null, 2)}\n`;
+    await replaceAppConfig(path, content, existing);
+    rewritten.push(path);
   }
   return rewritten;
 }

@@ -1,6 +1,17 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BUN_RUNTIME_FLAGS } from "../bun-runtime.ts";
@@ -536,6 +547,50 @@ describe("connect", () => {
       }),
     ).rejects.toThrow("claude-desktop can't dial a URL");
     expect(existsSync(fakeHome)).toBe(false);
+  });
+
+  test("--http wires the agents that dial a URL and skips Claude Desktop", async () => {
+    const fakeHome = join(tmp, "home");
+    const r = await connect({
+      designFolder: design,
+      agents: ["claude-code-global", "claude-desktop"],
+      transport: "http",
+      mcpUrl: MCP,
+      installSkill: false,
+      homeDir: fakeHome,
+    });
+    expect(r.dialsNoUrl).toEqual(["claude-desktop"]);
+    expect(r.configs.map((c) => c.agent)).toEqual(["claude-code-global"]);
+  });
+
+  test("Claude Desktop's config keeps its symlink, its mode and the first backup", async () => {
+    const fakeHome = join(tmp, "home");
+    const { claudeDesktopConfigPath } = await import("../connect/agents.ts");
+    const cfgPath = claudeDesktopConfigPath(fakeHome);
+    await mkdir(join(cfgPath, ".."), { recursive: true });
+    const real = join(tmp, "dotfiles", "claude.json");
+    await mkdir(join(real, ".."), { recursive: true });
+    const original = JSON.stringify({ mcpServers: { gh: { command: "gh", env: { TOKEN: "t" } } } });
+    await writeFile(real, original, { mode: 0o600 });
+    await chmod(real, 0o600);
+    await symlink(real, cfgPath);
+    const wire = (designFolder: string) =>
+      connect({ designFolder, agents: ["claude-desktop"], installSkill: false, homeDir: fakeHome });
+
+    await wire(design);
+    expect((await lstat(cfgPath)).isSymbolicLink()).toBe(true);
+    expect(JSON.parse(await readFile(real, "utf8")).mcpServers.velloo).toBeDefined();
+    expect((await stat(real)).mode & 0o777).toBe(0o600);
+    expect(await readFile(`${cfgPath}.velloo-backup`, "utf8")).toBe(original);
+
+    // A second change leaves the backup as the file before Velloo.
+    const other = join(tmp, "other-design");
+    await mkdir(other, { recursive: true });
+    const again = await wire(other);
+    expect(again.configs[0]?.action).toBe("updated");
+    expect(JSON.parse(await readFile(real, "utf8")).mcpServers.velloo.args.at(-1)).toBe(other);
+    expect(await readFile(`${cfgPath}.velloo-backup`, "utf8")).toBe(original);
+    expect((await readdir(join(real, ".."))).sort()).toEqual(["claude.json"]);
   });
 
   test("Claude Desktop merge preserves the app's own preferences", async () => {

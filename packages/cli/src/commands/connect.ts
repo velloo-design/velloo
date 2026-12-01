@@ -143,7 +143,9 @@ export default defineCommand({
     for (const c of result.configs) {
       console.log(`    ${verb[c.action]} ${pc.cyan(c.path)}`);
       if (c.backup)
-        console.log(`    backup   ${pc.cyan(c.backup)} ${pc.dim("(the file as it was)")}`);
+        console.log(
+          `    backup   ${pc.cyan(c.backup)} ${pc.dim("(the file as it was before Velloo changed it)")}`,
+        );
     }
     if (result.plugin) {
       console.log(
@@ -152,6 +154,11 @@ export default defineCommand({
       // The one write outside the project: say which file, and how to not have it.
       console.log(
         `    updated  ${pc.cyan(result.plugin.settingsPath)} ${pc.dim("(enables the plugin for your user — --no-skill skips it)")}`,
+      );
+    }
+    if (result.dialsNoUrl.length > 0) {
+      console.log(
+        `    skipped  ${pc.cyan(result.dialsNoUrl.join(", "))} ${pc.dim("(its config file only starts local commands: wire it without --http)")}`,
       );
     }
     if (result.coveredByPlugin.length > 0) {
@@ -186,7 +193,7 @@ export default defineCommand({
       console.log(
         `    1. Restart your agent so it loads the new MCP config ${pc.dim("— it starts velloo itself")}.`,
       );
-      if (result.configs.some((c) => AGENTS[c.agent]?.gui)) {
+      if (result.configs.some((c) => AGENTS[c.agent]?.gui && c.action !== "unchanged")) {
         console.log(
           `       ${pc.dim(`Claude Desktop: quit it fully (${process.platform === "darwin" ? "⌘Q" : "File → Exit"}) and reopen. In a chat, ask Claude to show you a screen: it draws inline, and you can comment on it there.`)}`,
         );

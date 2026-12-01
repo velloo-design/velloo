@@ -134,6 +134,7 @@ describe("refreshGuiEntries", () => {
     const path = await desktopConfig(home, {
       command: "/u/.velloo/versions/0.10.0/runtime/bun",
       args: [...BUN_RUNTIME_FLAGS, OLD_SCRIPT, "mcp", "/designs/shop"],
+      env: { VELLOO_MCP_SURFACE: "full" },
     });
     const before = await readFile(path, "utf8");
 
@@ -144,6 +145,7 @@ describe("refreshGuiEntries", () => {
     expect(cfg.mcpServers.velloo).toEqual({
       command: launch.command,
       args: ["mcp", "/designs/shop"],
+      env: { VELLOO_MCP_SURFACE: "full" },
     });
     expect(cfg.mcpServers.other).toEqual({ command: "other" });
     expect(cfg.preferences).toEqual({ menuBarEnabled: false });
@@ -151,6 +153,15 @@ describe("refreshGuiEntries", () => {
 
     // Already current: nothing to rewrite.
     expect(await refreshGuiEntries(home, launch)).toEqual([]);
+  });
+
+  test("an upgrade run from a checkout's source leaves an installed entry alone", async () => {
+    const home = join(tmp, "home");
+    const installed = { command: "/u/.velloo/current/bin/velloo", args: ["mcp", "/d"] };
+    const path = await desktopConfig(home, installed);
+    const fromSource = { command: "/bin/bun", args: ["/src/velloo/packages/cli/src/cli.ts"] };
+    expect(await refreshGuiEntries(home, fromSource)).toEqual([]);
+    expect(JSON.parse(await readFile(path, "utf8")).mcpServers.velloo).toEqual(installed);
   });
 
   test("never wires Desktop that had no Velloo, nor rewrites an entry it didn't write", async () => {
