@@ -580,7 +580,8 @@ describe("connect", () => {
     await wire(design);
     expect((await lstat(cfgPath)).isSymbolicLink()).toBe(true);
     expect(JSON.parse(await readFile(real, "utf8")).mcpServers.velloo).toBeDefined();
-    expect((await stat(real)).mode & 0o777).toBe(0o600);
+    // Windows has no POSIX permission bits: every file there reports 0o666.
+    if (process.platform !== "win32") expect((await stat(real)).mode & 0o777).toBe(0o600);
     expect(await readFile(`${cfgPath}.velloo-backup`, "utf8")).toBe(original);
 
     // A second change leaves the backup as the file before Velloo.
