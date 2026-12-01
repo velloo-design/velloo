@@ -83,6 +83,7 @@ export async function repinAgentConfigs(opts: {
     for (const agent of Object.values(AGENTS)) {
       if (agent.scope !== "project" || agent.gui) continue;
       const path = agent.path(projectRoot, homeDir);
+      if (agent.format === "amp-json" && path.endsWith(".jsonc")) continue;
       let content: string;
       try {
         content = await readFile(path, "utf8");

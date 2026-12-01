@@ -100,6 +100,16 @@ describe("repinAgentConfigs", () => {
     expect(cfg.mcpServers.velloo).toEqual({ command: "/opt/velloo/bin/velloo", args: ["mcp"] });
   });
 
+  test("leaves Amp's JSONC settings alone even when the file parses as JSON", async () => {
+    const content = JSON.stringify({
+      "amp.mcpServers": { velloo: { command: "velloo", args: ["mcp", "app"] } },
+    });
+    const path = await write(".amp/settings.jsonc", content);
+
+    expect(await repin()).toEqual([]);
+    expect(await readFile(path, "utf8")).toBe(content);
+  });
+
   test("leaves a path pin, another name, and bare mcp alone", async () => {
     await write(
       ".mcp.json",

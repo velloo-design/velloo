@@ -9,6 +9,7 @@ import {
   AGENTS,
   type AgentConfigFormat,
   type AgentTarget,
+  ampWorkspaceRoot,
   detectInstalledAgents,
   GLOBAL_AGENT_IDS,
   type McpConnection,
@@ -147,12 +148,16 @@ export async function askAgentWiring(opts?: {
    * common case when adding a second design folder to a wired repo.
    */
   projectRoot?: string;
+  /** Directory containing the Amp workspace config for this invocation. */
+  ampRoot?: string | undefined;
   /** Offer global configs only — a local design writes nothing into its checkout. */
   globalOnly?: boolean;
 }): Promise<AgentWiring | null> {
   const preWired = await globallyWiredAgents();
   const projectWired =
-    opts?.projectRoot && !opts.globalOnly ? await projectWiredAgents(opts.projectRoot) : [];
+    opts?.projectRoot && !opts.globalOnly
+      ? await projectWiredAgents(opts.projectRoot, opts.ampRoot)
+      : [];
   const detected = detectInstalledAgents();
   const fallback = detected.length === 0;
   const wanted = fallback ? GLOBAL_AGENT_IDS : detected;
@@ -347,13 +352,15 @@ function hasVellooEntry(content: string, format: AgentConfigFormat): boolean {
  * the wiring prompt needs both, because "already installed" is what the
  * checklist should arrive pre-ticked with.
  */
-async function projectWiredAgents(projectRoot: string): Promise<string[]> {
+async function projectWiredAgents(projectRoot: string, ampRoot?: string): Promise<string[]> {
   const out: string[] = [];
   for (const agent of Object.values(AGENTS)) {
     if (agent.scope !== "project") continue;
     let content: string;
     try {
-      content = await readFile(agent.path(projectRoot, homedir()), "utf8");
+      const root =
+        agent.id === "amp" ? (ampRoot ?? (await ampWorkspaceRoot(projectRoot))) : projectRoot;
+      content = await readFile(agent.path(root, homedir()), "utf8");
     } catch {
       continue;
     }
@@ -383,6 +390,8 @@ export interface ConnectOptions {
   agents: string[];
   /** Override the auto-detected config write location. */
   projectRoot?: string | undefined;
+  /** Where connect was invoked, for agents that look up settings from cwd. */
+  cwd?: string | undefined;
   /** MCP transport to wire. Default "stdio" — the agent spawns `velloo mcp`. */
   transport?: "stdio" | "http" | undefined;
   /** HTTP endpoint, required when transport is "http" (`velloo mcp --http` prints it). */
@@ -451,7 +460,7 @@ export async function connect(opts: ConnectOptions): Promise<ConnectResult> {
   // cwd-resolved folder would resolve nowhere — so wire the absolute bun +
   // cli script and pin the design folder absolutely.
   const designArg = await designArgumentFor(projectRoot, opts.designFolder);
-  const connectionFor = (agent: AgentTarget): McpConnection => {
+  const connectionFor = (agent: AgentTarget, arg = designArg): McpConnection => {
     if (transport === "http") return { transport: "http", url: httpUrl as string };
     if (agent.gui) {
       const script = process.argv[1] ? resolve(process.argv[1]) : Bun.which("velloo");
@@ -466,7 +475,7 @@ export async function connect(opts: ConnectOptions): Promise<ConnectResult> {
     return {
       transport: "stdio",
       command: "velloo",
-      args: agent.scope === "project" && designArg ? ["mcp", designArg] : ["mcp"],
+      args: agent.scope === "project" && arg ? ["mcp", arg] : ["mcp"],
     };
   };
 
@@ -489,7 +498,20 @@ export async function connect(opts: ConnectOptions): Promise<ConnectResult> {
       coveredByPlugin.push(id);
       continue;
     }
-    configs.push(await writeAgentConfig(projectRoot, agent, connectionFor(agent), homeDir));
+    if (id === "amp") {
+      const cwd = resolve(opts.projectRoot ?? opts.cwd ?? projectRoot);
+      const workspaceRoot = opts.projectRoot ?? (await ampWorkspaceRoot(cwd));
+      // An inherited config can be loaded from multiple working directories.
+      const ampArg =
+        workspaceRoot === cwd
+          ? await designArgumentFor(cwd, opts.designFolder)
+          : resolve(opts.designFolder);
+      configs.push(
+        await writeAgentConfig(workspaceRoot, agent, connectionFor(agent, ampArg), homeDir),
+      );
+    } else {
+      configs.push(await writeAgentConfig(projectRoot, agent, connectionFor(agent), homeDir));
+    }
   }
 
   // Per-agent guidance, gated on installSkill (the "wire guidance too" flag)

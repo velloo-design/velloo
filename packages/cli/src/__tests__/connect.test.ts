@@ -548,6 +548,85 @@ describe("connect", () => {
     expect(await readFile(cfgPath, "utf8")).toBe(invalidContent);
   });
 
+  test.each(["amp", "amp-global"])("leaves %s settings.jsonc untouched", async (agent) => {
+    const fakeHome = join(tmp, "home");
+    const configDir = agent === "amp" ? join(tmp, ".amp") : join(fakeHome, ".config", "amp");
+    const jsoncPath = join(configDir, "settings.jsonc");
+    const content = '{\n  // my Amp settings\n  "amp.mcpServers": {}\n}\n';
+    await mkdir(configDir, { recursive: true });
+    await writeFile(jsoncPath, content);
+
+    await expect(
+      connect({ designFolder: design, agents: [agent], installSkill: false, homeDir: fakeHome }),
+    ).rejects.toThrow("settings.jsonc");
+    expect(await readFile(jsoncPath, "utf8")).toBe(content);
+    await expect(readFile(join(configDir, "settings.json"), "utf8")).rejects.toThrow("ENOENT");
+  });
+
+  test.each([
+    ["[]", "settings must be a JSON object"],
+    ["null", "settings must be a JSON object"],
+    ['{"amp.mcpServers":[]}', "amp.mcpServers must be a JSON object"],
+    ['{"amp.mcpServers":null}', "amp.mcpServers must be a JSON object"],
+    ['{"amp.mcpServers":"other"}', "amp.mcpServers must be a JSON object"],
+  ])("leaves Amp settings with invalid structure untouched (%s)", async (content, message) => {
+    const fakeHome = join(tmp, "home");
+    const path = join(fakeHome, ".config", "amp", "settings.json");
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, content);
+
+    await expect(
+      connect({
+        designFolder: design,
+        agents: ["amp-global"],
+        installSkill: false,
+        homeDir: fakeHome,
+      }),
+    ).rejects.toThrow(message);
+    expect(await readFile(path, "utf8")).toBe(content);
+  });
+
+  test("updates the nearest Amp workspace settings when run from a nested directory", async () => {
+    const workspace = join(tmp, "workspace");
+    const cwd = join(workspace, "src");
+    const outer = join(tmp, ".amp", "settings.json");
+    const inner = join(workspace, ".amp", "settings.json");
+    await mkdir(join(tmp, ".git"));
+    await mkdir(cwd, { recursive: true });
+    for (const path of [outer, inner]) {
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, "{}\n");
+    }
+
+    const { configs } = await connect({
+      designFolder: design,
+      agents: ["amp"],
+      cwd,
+      installSkill: false,
+    });
+    expect(configs[0]?.path).toBe(inner);
+    expect(await readFile(outer, "utf8")).toBe("{}\n");
+    expect(JSON.parse(await readFile(inner, "utf8"))["amp.mcpServers"].velloo).toEqual({
+      command: "velloo",
+      args: ["mcp", design],
+    });
+  });
+
+  test("creates Amp settings at the Git root when the workspace has none", async () => {
+    const cwd = join(tmp, "workspace", "src");
+    await mkdir(join(tmp, ".git"));
+    await mkdir(cwd, { recursive: true });
+    const { configs } = await connect({
+      designFolder: design,
+      agents: ["amp"],
+      cwd,
+      installSkill: false,
+    });
+
+    expect(configs[0]?.path).toBe(join(tmp, ".amp", "settings.json"));
+    await expect(readFile(join(cwd, ".amp", "settings.json"), "utf8")).rejects.toThrow("ENOENT");
+  });
+
   test("Claude Desktop gets an absolute command and a pinned absolute folder", async () => {
     const fakeHome = join(tmp, "home");
     const r = await connect({

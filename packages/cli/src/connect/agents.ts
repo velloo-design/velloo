@@ -11,7 +11,8 @@
  */
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { findGitRoot } from "../manifest.ts";
 
 /**
  * How velloo connects: `stdio` (the agent spawns `velloo mcp` itself — the
@@ -97,6 +98,22 @@ export function claudeDesktopConfigPath(homeDir: string): string {
     return join(homeDir, "Library", "Application Support", "Claude", "claude_desktop_config.json");
   }
   return join(homeDir, ".config", "Claude", "claude_desktop_config.json");
+}
+
+function ampSettingsPath(dir: string): string {
+  const json = join(dir, "settings.json");
+  const jsonc = join(dir, "settings.jsonc");
+  return !existsSync(json) && existsSync(jsonc) ? jsonc : json;
+}
+
+/** Follow Amp's nearest-settings lookup, defaulting to the Git root or cwd. */
+export async function ampWorkspaceRoot(cwd: string): Promise<string> {
+  const start = resolve(cwd);
+  const root = (await findGitRoot(start)) ?? start;
+  for (let dir = start; dir !== root; dir = dirname(dir)) {
+    if (existsSync(ampSettingsPath(join(dir, ".amp")))) return dir;
+  }
+  return root;
 }
 
 export const AGENTS: Record<string, AgentTarget> = {
@@ -246,7 +263,7 @@ export const AGENTS: Record<string, AgentTarget> = {
     label: "Amp (project)",
     scope: "project",
     format: "amp-json",
-    path: (root) => join(root, ".amp", "settings.json"),
+    path: (root) => ampSettingsPath(join(root, ".amp")),
     entry: ampEntry,
   },
   "amp-global": {
@@ -254,7 +271,7 @@ export const AGENTS: Record<string, AgentTarget> = {
     label: "Amp (global)",
     scope: "global",
     format: "amp-json",
-    path: (_root, home) => join(home, ".config", "amp", "settings.json"),
+    path: (_root, home) => ampSettingsPath(join(home, ".config", "amp")),
     entry: ampEntry,
   },
 };
