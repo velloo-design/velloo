@@ -6,6 +6,12 @@ Designed for token efficiency: every tool is scoped, typed, and operates on smal
 
 A typical screen is 30–80 nodes, ~2–4 KB of JSON. The agent can `get_screen`, plan multiple ops, and apply them in a tight loop with low token spend per turn.
 
+## Connect Amp
+
+Run `velloo connect --agent amp-global` to add Velloo to Amp's user settings in `~/.config/amp/settings.json`. For a workspace, run `velloo connect --agent amp` from the directory where you open Amp. Velloo updates the nearest `.amp/settings.json` up to the Git root, where it creates the file if needed. Outside Git, it uses the current directory. Approve the workspace server when Amp prompts you.
+
+If Amp uses `settings.jsonc`, add the Velloo entry under `amp.mcpServers` manually to preserve comments. [Amp configuration](https://ampcode.com/docs/cli/settings)
+
 ## Tool surface
 
 ### The context budget

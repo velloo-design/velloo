@@ -11,7 +11,8 @@
  */
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { findGitRoot } from "../manifest.ts";
 
 /**
  * How velloo connects: `stdio` (the agent spawns `velloo mcp` itself — the
@@ -28,7 +29,8 @@ export type AgentConfigFormat =
   | "continue-block"
   | "continue-config"
   | "opencode-json"
-  | "vscode-json";
+  | "vscode-json"
+  | "amp-json";
 
 export interface AgentTarget {
   id: string;
@@ -63,6 +65,7 @@ const claudeEntry = (conn: McpConnection): Record<string, unknown> =>
 const cursorEntry = (conn: McpConnection): Record<string, unknown> =>
   conn.transport === "http" ? { url: conn.url } : { command: conn.command, args: conn.args };
 const codexEntry = cursorEntry;
+const ampEntry = cursorEntry;
 const continueEntry = (conn: McpConnection): Record<string, unknown> =>
   conn.transport === "http"
     ? { name: "velloo", type: "streamable-http", url: conn.url }
@@ -95,6 +98,22 @@ export function claudeDesktopConfigPath(homeDir: string): string {
     return join(homeDir, "Library", "Application Support", "Claude", "claude_desktop_config.json");
   }
   return join(homeDir, ".config", "Claude", "claude_desktop_config.json");
+}
+
+function ampSettingsPath(dir: string): string {
+  const json = join(dir, "settings.json");
+  const jsonc = join(dir, "settings.jsonc");
+  return !existsSync(json) && existsSync(jsonc) ? jsonc : json;
+}
+
+/** Follow Amp's nearest-settings lookup, defaulting to the Git root or cwd. */
+export async function ampWorkspaceRoot(cwd: string): Promise<string> {
+  const start = resolve(cwd);
+  const root = (await findGitRoot(start)) ?? start;
+  for (let dir = start; dir !== root; dir = dirname(dir)) {
+    if (existsSync(ampSettingsPath(join(dir, ".amp")))) return dir;
+  }
+  return root;
 }
 
 export const AGENTS: Record<string, AgentTarget> = {
@@ -239,6 +258,22 @@ export const AGENTS: Record<string, AgentTarget> = {
     path: (root) => join(root, ".vscode", "mcp.json"),
     entry: vscodeEntry,
   },
+  amp: {
+    id: "amp",
+    label: "Amp (project)",
+    scope: "project",
+    format: "amp-json",
+    path: (root) => ampSettingsPath(join(root, ".amp")),
+    entry: ampEntry,
+  },
+  "amp-global": {
+    id: "amp-global",
+    label: "Amp (global)",
+    scope: "global",
+    format: "amp-json",
+    path: (_root, home) => ampSettingsPath(join(home, ".config", "amp")),
+    entry: ampEntry,
+  },
 };
 
 export const AGENT_IDS = Object.keys(AGENTS);
@@ -270,6 +305,7 @@ export function detectInstalledAgents(homeDir = homedir()): string[] {
   if (has(".continue")) found.push("continue-global");
   if (existsSync(dirname(claudeDesktopConfigPath(homeDir)))) found.push("claude-desktop");
   if (Bun.which("opencode") || has(join(".config", "opencode"))) found.push("opencode-global");
+  if (Bun.which("amp") || has(join(".config", "amp"))) found.push("amp-global");
   if (Bun.which("droid") || has(".factory")) found.push("droid-global");
   if (Bun.which("cline") || has(".cline")) found.push("cline-global");
   // ~/.gemini alone is not enough — Antigravity creates it without the CLI.

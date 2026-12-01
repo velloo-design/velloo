@@ -35,6 +35,11 @@ export async function writeAgentConfig(
   homeDir: string,
 ): Promise<WriteResult> {
   const path = agent.path(projectRoot, homeDir);
+  if (agent.format === "amp-json" && path.endsWith(".jsonc")) {
+    throw new Error(
+      `${path} uses JSONC. Add the Velloo entry under amp.mcpServers manually to preserve comments.`,
+    );
+  }
   const entry = agent.entry(conn);
 
   let existing: string | null = null;
@@ -63,6 +68,9 @@ export async function writeAgentConfig(
       break;
     case "vscode-json":
       content = mergeVscodeJson(existing, entry, path);
+      break;
+    case "amp-json":
+      content = mergeAmpJson(existing, entry, path);
       break;
   }
 
@@ -180,6 +188,35 @@ function mergeVscodeJson(
       ? (parsed.servers as Record<string, unknown>)
       : {};
   const merged = { ...parsed, servers: { ...servers, velloo: entry } };
+  return `${JSON.stringify(merged, null, 2)}\n`;
+}
+
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+/** Amp stores the server map under the literal `amp.mcpServers` key. */
+function mergeAmpJson(
+  existing: string | null,
+  entry: Record<string, unknown>,
+  path: string,
+): string {
+  let parsed: unknown = {};
+  if (existing !== null) {
+    try {
+      parsed = JSON.parse(existing);
+    } catch (err) {
+      throw invalidConfig(path, "JSON", err);
+    }
+  }
+  if (!isJsonObject(parsed)) {
+    throw invalidConfig(path, "Amp settings", "settings must be a JSON object");
+  }
+  const servers = parsed["amp.mcpServers"];
+  if (servers !== undefined && !isJsonObject(servers)) {
+    throw invalidConfig(path, "Amp settings", "amp.mcpServers must be a JSON object");
+  }
+  const merged = { ...parsed, "amp.mcpServers": { ...servers, velloo: entry } };
   return `${JSON.stringify(merged, null, 2)}\n`;
 }
 

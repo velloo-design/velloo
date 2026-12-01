@@ -13,7 +13,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { BUN_RUNTIME_FLAGS } from "../bun-runtime.ts";
 import { connect } from "../connect/index.ts";
 import { agentRootCandidates } from "../connect/project-root.ts";
@@ -479,6 +479,164 @@ describe("connect", () => {
     const cfg = JSON.parse(await readFile(join(tmp, ".vscode", "mcp.json"), "utf8"));
     expect(cfg.servers.velloo).toEqual({ type: "stdio", ...STDIO });
     expect(cfg.mcpServers).toBeUndefined();
+  });
+
+  test("Amp writes ~/.config/amp/settings.json (global) and .amp/settings.json (project) under amp.mcpServers", async () => {
+    const fakeHome = join(tmp, "home");
+    await connect({
+      designFolder: design,
+      agents: ["amp", "amp-global"],
+      installSkill: false,
+      homeDir: fakeHome,
+    });
+    const proj = JSON.parse(await readFile(join(tmp, ".amp", "settings.json"), "utf8"));
+    expect(proj["amp.mcpServers"].velloo).toEqual(STDIO);
+    expect(proj.mcpServers).toBeUndefined();
+
+    const glob = JSON.parse(
+      await readFile(join(fakeHome, ".config", "amp", "settings.json"), "utf8"),
+    );
+    expect(glob["amp.mcpServers"].velloo).toEqual(GLOBAL_STDIO);
+    expect(glob.mcpServers).toBeUndefined();
+  });
+
+  test("Amp --http wires a bare url under amp.mcpServers", async () => {
+    const fakeHome = join(tmp, "home");
+    await connect({
+      designFolder: design,
+      agents: ["amp-global"],
+      transport: "http",
+      mcpUrl: MCP,
+      installSkill: false,
+      homeDir: fakeHome,
+    });
+    const cfg = JSON.parse(
+      await readFile(join(fakeHome, ".config", "amp", "settings.json"), "utf8"),
+    );
+    expect(cfg["amp.mcpServers"].velloo).toEqual({ url: MCP });
+  });
+
+  test("Amp merge preserves existing servers and top-level settings", async () => {
+    const fakeHome = join(tmp, "home");
+    const cfgPath = join(fakeHome, ".config", "amp", "settings.json");
+    await mkdir(dirname(cfgPath), { recursive: true });
+    await writeFile(
+      cfgPath,
+      JSON.stringify({
+        "amp.mcpServers": { other: { command: "node", args: ["server.js"] } },
+        theme: "dark",
+        telemetry: false,
+      }),
+    );
+    const r = await connect({
+      designFolder: design,
+      agents: ["amp-global"],
+      installSkill: false,
+      homeDir: fakeHome,
+    });
+    expect(r.configs[0]?.action).toBe("updated");
+    const cfg = JSON.parse(await readFile(cfgPath, "utf8"));
+    expect(cfg["amp.mcpServers"].other).toEqual({ command: "node", args: ["server.js"] });
+    expect(cfg["amp.mcpServers"].velloo).toEqual(GLOBAL_STDIO);
+    expect(cfg.theme).toBe("dark");
+    expect(cfg.telemetry).toBe(false);
+  });
+
+  test("Amp merge refuses to clobber an unparseable file and leaves it untouched", async () => {
+    const fakeHome = join(tmp, "home");
+    const cfgPath = join(fakeHome, ".config", "amp", "settings.json");
+    await mkdir(dirname(cfgPath), { recursive: true });
+    const invalidContent =
+      '{\n  // comments are not valid in strict JSON\n  "amp.mcpServers": {}\n}';
+    await writeFile(cfgPath, invalidContent);
+    await expect(
+      connect({
+        designFolder: design,
+        agents: ["amp-global"],
+        installSkill: false,
+        homeDir: fakeHome,
+      }),
+    ).rejects.toThrow("valid JSON");
+    expect(await readFile(cfgPath, "utf8")).toBe(invalidContent);
+  });
+
+  test.each(["amp", "amp-global"])("leaves %s settings.jsonc untouched", async (agent) => {
+    const fakeHome = join(tmp, "home");
+    const configDir = agent === "amp" ? join(tmp, ".amp") : join(fakeHome, ".config", "amp");
+    const jsoncPath = join(configDir, "settings.jsonc");
+    const content = '{\n  // my Amp settings\n  "amp.mcpServers": {}\n}\n';
+    await mkdir(configDir, { recursive: true });
+    await writeFile(jsoncPath, content);
+
+    await expect(
+      connect({ designFolder: design, agents: [agent], installSkill: false, homeDir: fakeHome }),
+    ).rejects.toThrow("settings.jsonc");
+    expect(await readFile(jsoncPath, "utf8")).toBe(content);
+    await expect(readFile(join(configDir, "settings.json"), "utf8")).rejects.toThrow("ENOENT");
+  });
+
+  test.each([
+    ["[]", "settings must be a JSON object"],
+    ["null", "settings must be a JSON object"],
+    ['{"amp.mcpServers":[]}', "amp.mcpServers must be a JSON object"],
+    ['{"amp.mcpServers":null}', "amp.mcpServers must be a JSON object"],
+    ['{"amp.mcpServers":"other"}', "amp.mcpServers must be a JSON object"],
+  ])("leaves Amp settings with invalid structure untouched (%s)", async (content, message) => {
+    const fakeHome = join(tmp, "home");
+    const path = join(fakeHome, ".config", "amp", "settings.json");
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, content);
+
+    await expect(
+      connect({
+        designFolder: design,
+        agents: ["amp-global"],
+        installSkill: false,
+        homeDir: fakeHome,
+      }),
+    ).rejects.toThrow(message);
+    expect(await readFile(path, "utf8")).toBe(content);
+  });
+
+  test("updates the nearest Amp workspace settings when run from a nested directory", async () => {
+    const workspace = join(tmp, "workspace");
+    const cwd = join(workspace, "src");
+    const outer = join(tmp, ".amp", "settings.json");
+    const inner = join(workspace, ".amp", "settings.json");
+    await mkdir(join(tmp, ".git"));
+    await mkdir(cwd, { recursive: true });
+    for (const path of [outer, inner]) {
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, "{}\n");
+    }
+
+    const { configs } = await connect({
+      designFolder: design,
+      agents: ["amp"],
+      cwd,
+      installSkill: false,
+    });
+    expect(configs[0]?.path).toBe(inner);
+    expect(await readFile(outer, "utf8")).toBe("{}\n");
+    expect(JSON.parse(await readFile(inner, "utf8"))["amp.mcpServers"].velloo).toEqual({
+      command: "velloo",
+      args: ["mcp", design],
+    });
+  });
+
+  test("creates Amp settings at the Git root when the workspace has none", async () => {
+    const cwd = join(tmp, "workspace", "src");
+    await mkdir(join(tmp, ".git"));
+    await mkdir(cwd, { recursive: true });
+    const { configs } = await connect({
+      designFolder: design,
+      agents: ["amp"],
+      cwd,
+      installSkill: false,
+    });
+
+    expect(configs[0]?.path).toBe(join(tmp, ".amp", "settings.json"));
+    await expect(readFile(join(cwd, ".amp", "settings.json"), "utf8")).rejects.toThrow("ENOENT");
   });
 
   test("Claude Desktop gets an absolute command and a pinned absolute folder", async () => {

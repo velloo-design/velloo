@@ -2,7 +2,7 @@ import { resolve } from "node:path";
 import { localDesignOf } from "@velloo/server";
 import { defineCommand } from "citty";
 import pc from "picocolors";
-import { AGENTS } from "../connect/agents.ts";
+import { AGENTS, ampWorkspaceRoot } from "../connect/agents.ts";
 import {
   AGENT_IDS,
   askAgentWiring,
@@ -38,7 +38,7 @@ export default defineCommand({
     projectRoot: {
       type: "string",
       description:
-        "Where to write the config (default: the velloo.json root that registers the folder, else the nearest package.json above it)",
+        "Where to write project config (Amp looks up settings from cwd, other agents use the design's velloo.json root or nearest package.json)",
     },
     http: {
       type: "boolean",
@@ -68,6 +68,8 @@ export default defineCommand({
       console.log(pc.yellow(`⚠ ${err.message.slice("velloo: ".length)}`));
     }
     const interactive = Boolean(process.stdin.isTTY);
+    const cwd = process.cwd();
+    const projectRoot = args.projectRoot ? resolve(args.projectRoot) : undefined;
 
     // Explicit --agent wins; otherwise ask interactively (init's wiring
     // question), falling back to the project defaults when there's no TTY.
@@ -83,7 +85,8 @@ export default defineCommand({
       if (problem) fail("connect", problem);
     } else if (interactive) {
       const wiring = await askAgentWiring({
-        projectRoot: await resolveProjectRoot(folder),
+        projectRoot: await resolveProjectRoot(folder, projectRoot),
+        ampRoot: local ? undefined : (projectRoot ?? (await ampWorkspaceRoot(cwd))),
         globalOnly: local,
       });
       if (wiring === null) fail("connect", "cancelled.");
@@ -117,7 +120,8 @@ export default defineCommand({
       result = await connect({
         designFolder: folder,
         agents,
-        projectRoot: args.projectRoot ? resolve(args.projectRoot) : undefined,
+        projectRoot,
+        cwd,
         transport: args.http ? "http" : "stdio",
         mcpUrl: args.mcpUrl,
         installSkill: args.skill,
