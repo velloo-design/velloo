@@ -153,6 +153,14 @@ const HINTS: Record<number, string> = {
 };
 
 /**
+ * A network failure that happened before the request left: the connection was
+ * refused or the host didn't resolve. Bun puts the code first in the message.
+ */
+function neverArrived(detail: string): boolean {
+  return /^(ECONNREFUSED|ConnectionRefused|FailedToOpenSocket|ENOTFOUND|EAI_AGAIN)\b/.test(detail);
+}
+
+/**
  * The agent-facing sentence for a failed generation.
  *
  * Not `describeCloudError`: that renders for a person at a terminal ("run
@@ -163,9 +171,13 @@ const HINTS: Record<number, string> = {
  */
 export function describeGenerateFailure(error: GenerateAssetError): string {
   // Whether the account was charged is the first thing an agent needs to know
-  // before deciding to retry, and a request that never arrived cannot have been.
+  // before deciding to retry. A request that never arrived cannot have been; one
+  // whose connection broke or timed out may have been, because velloo-cloud
+  // debits the wallet before it calls the image model.
   if (error.kind === "Unreachable") {
-    return `${describeCloudError(error)}. Nothing was generated or charged.`;
+    return neverArrived(error.detail)
+      ? `${describeCloudError(error)}. Nothing was generated or charged.`
+      : `${describeCloudError(error)}. The request reached velloo-cloud before the connection broke, so it may have been charged without an image coming back: tell the user before retrying.`;
   }
   if (error.kind !== "HttpFailure") return describeCloudError(error);
   const hint = HINTS[error.status];
@@ -425,7 +437,8 @@ async function postGeneration(
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (e) {
-    return err(unreachable(e, { url: cloud.url }));
+    const timedOut = e instanceof Error && e.name === "TimeoutError";
+    return err(unreachable(e, { url: cloud.url, ...(timedOut ? { timedOut: true } : {}) }));
   }
 
   if (!res.ok) {
