@@ -2,6 +2,7 @@ import type { Viewport } from "@velloo/schema";
 import type { Page } from "playwright-core";
 import { CAPTURE_TIMEOUT_MS, withContext } from "./browser-pool.ts";
 import {
+  capturePageJpeg,
   capturePagePng,
   type DomExtract,
   extractDom,
@@ -56,7 +57,6 @@ export interface CaptureNodeRect {
 }
 
 export interface CaptureResult {
-  /** The picture: a PNG, or a JPEG when `jpegQuality` was asked for. */
   png: Buffer;
   /** Bounding rects in CSS pixels (multiply by deviceScaleFactor for image px). */
   nodeRects: CaptureNodeRect[];
@@ -326,17 +326,38 @@ export async function captureMountedDocument(opts: {
  * that wants both the picture and the DOM (publish does, for every screen the
  * canvas mounts) would otherwise mount the app's components twice to get them.
  */
-export async function captureScreenshot(
-  opts: Omit<ScreenshotOptions, "outPath" | "clipSelector"> & {
-    dom?: boolean;
-    freeze?: boolean;
-    /**
-     * Take a JPEG at this quality (0–100). A photograph's PNG is several times
-     * its JPEG, so this is for a picture that has to fit a size budget.
-     */
-    jpegQuality?: number;
-  },
-): Promise<CaptureResult> {
+export async function captureScreenshot(opts: CaptureOptions): Promise<CaptureResult> {
+  const { picture, ...rest } = await capture(opts, (page) =>
+    capturePagePng(page, opts.fullPage ?? true, CAPTURE_TIMEOUT_MS),
+  );
+  return { png: picture, ...rest };
+}
+
+/** A `captureScreenshot` whose picture is a JPEG at `quality` (0–100). */
+type JpegCaptureResult = Omit<CaptureResult, "png"> & { jpeg: Buffer };
+
+/**
+ * `captureScreenshot` as a JPEG, for a picture that has to fit a size budget:
+ * a page of photographs is several times larger as a PNG.
+ */
+export async function captureScreenshotJpeg(
+  opts: CaptureOptions & { quality: number },
+): Promise<JpegCaptureResult> {
+  const { picture, ...rest } = await capture(opts, (page) =>
+    capturePageJpeg(page, opts.fullPage ?? true, opts.quality, CAPTURE_TIMEOUT_MS),
+  );
+  return { jpeg: picture, ...rest };
+}
+
+type CaptureOptions = Omit<ScreenshotOptions, "outPath" | "clipSelector"> & {
+  dom?: boolean;
+  freeze?: boolean;
+};
+
+function capture(
+  opts: CaptureOptions,
+  takePicture: (page: Page) => Promise<Buffer>,
+): Promise<Omit<CaptureResult, "png"> & { picture: Buffer }> {
   return withContext(
     {
       viewport: { width: opts.viewport.w, height: opts.viewport.h },
@@ -361,17 +382,12 @@ export async function captureScreenshot(
           };
         }),
       );
-      const png = await capturePagePng(
-        page,
-        opts.fullPage ?? true,
-        CAPTURE_TIMEOUT_MS,
-        opts.jpegQuality,
-      );
+      const picture = await takePicture(page);
       const dom = opts.dom ? await extractDom(page) : undefined;
       const canvas = await canvasMountState(page);
       const missing = await missingHostStylesheets(page, opts.html);
       return {
-        png,
+        picture,
         nodeRects,
         ...(dom ? { dom } : {}),
         ...(canvas ? { canvas } : {}),

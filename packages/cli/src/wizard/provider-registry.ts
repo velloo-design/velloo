@@ -1,5 +1,5 @@
 import { readdirSync } from "node:fs";
-import { dirname, relative, resolve, sep } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 // Version-only subpath imports: pulling these from the provider indexes would
 // drag every framework registry into the CLI's eager bundle graph — the whole
 // point of the lazy provider chunks (see packages/server/src/providers.ts).
@@ -29,9 +29,14 @@ export interface InstallPlan {
   pendingUpstream?: { targetDir: string; relative: string; present: boolean };
 }
 
-function hasComponentFiles(dir: string): boolean {
+/** Component files in `dir` or one folder down (`ui/button/button.tsx`). */
+function hasComponentFiles(dir: string, depth = 1): boolean {
   try {
-    return readdirSync(dir).some((name) => /\.(tsx|jsx)$/.test(name));
+    return readdirSync(dir, { withFileTypes: true }).some((entry) =>
+      entry.isDirectory()
+        ? depth > 0 && hasComponentFiles(join(dir, entry.name), depth - 1)
+        : /\.(tsx|jsx)$/.test(entry.name),
+    );
   } catch {
     return false;
   }

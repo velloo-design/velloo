@@ -96,7 +96,7 @@ async function refresh() {
       state.delay = Math.min(MAX_MS, state.delay * 1.5);
     } else {
       state.data = d; state.version = d.version; state.delay = BASE_MS;
-      $("shot").src = "data:" + d.mimeType + ";base64," + d.image;
+      $("shot").src = "data:" + (d.mimeType || "image/png") + ";base64," + d.png;
       $("shot").alt = d.name;
       $("title").textContent = d.name;
     }

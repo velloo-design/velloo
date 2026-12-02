@@ -2,7 +2,7 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   type CaptureNodeRect,
   CHROMIUM_INSTALL_CMD,
-  captureScreenshot,
+  captureScreenshotJpeg,
   chromiumExecutable,
 } from "@velloo/renderer";
 import {
@@ -230,7 +230,7 @@ export function registerScreenViewApp(
       // may never open a terminal; the agent can tell them what to run.
       if (!(await findBrowser())) {
         return errorResult(
-          `The inline view renders with a headless browser, which isn't installed. Ask the person to run \`${CHROMIUM_INSTALL_CMD}\` in a terminal once, then call show_screen again; no restart is needed.`,
+          `Velloo's inline view needs a headless browser, which isn't installed yet: run \`${CHROMIUM_INSTALL_CMD}\` in a terminal once, then show the screen again (no restart needed).`,
         );
       }
       const name = screen.name || screenId;
@@ -292,28 +292,32 @@ export function registerScreenViewApp(
         assetOrigin,
       });
       let scale = 1;
-      const jpegQuality = JPEG_QUALITY;
-      let capture = await captureScreenshot({ html, viewport, fullPage: true, jpegQuality });
-      let size = Math.ceil(capture.png.byteLength / 3) * 4;
+      let capture = await captureScreenshotJpeg({
+        html,
+        viewport,
+        fullPage: true,
+        quality: JPEG_QUALITY,
+      });
+      let size = Math.ceil(capture.jpeg.byteLength / 3) * 4;
       // Image bytes grow roughly with pixel area, so each try scales by the
       // square root of the overshoot; a guess that still lands over gets one
       // more go before the floor.
       for (let tries = 0; size > IMAGE_BASE64_BUDGET && scale > MIN_SCALE && tries < 3; tries++) {
         scale = Math.max(MIN_SCALE, scale * Math.sqrt(IMAGE_BASE64_BUDGET / size) * 0.95);
-        capture = await captureScreenshot({
+        capture = await captureScreenshotJpeg({
           html,
           viewport,
           fullPage: true,
           deviceScaleFactor: scale,
-          jpegQuality,
+          quality: JPEG_QUALITY,
         });
-        size = Math.ceil(capture.png.byteLength / 3) * 4;
+        size = Math.ceil(capture.jpeg.byteLength / 3) * 4;
       }
       // A host drops an oversize result without telling the view, which
       // would then wait forever; an error it can show instead.
       if (size > IMAGE_BASE64_BUDGET) {
         return errorResult(
-          `This frame is too tall to show inline, even at ${Math.round(MIN_SCALE * 100)}% scale. Open it in Velloo instead.`,
+          `This frame is too large to show inline, even at ${Math.round(MIN_SCALE * 100)}% scale. Open it in Velloo instead.`,
         );
       }
       return {
@@ -326,7 +330,10 @@ export function registerScreenViewApp(
           viewport,
           scale,
           mimeType: "image/jpeg",
-          image: capture.png.toString("base64"),
+          // Still called `png` because a view from an earlier build reads
+          // that key (a host can keep one open across an upgrade); browsers
+          // decode a data: image by its bytes, so the JPEG shows there too.
+          png: capture.jpeg.toString("base64"),
           rects: capture.nodeRects.map(roundRect),
           threads,
         },
