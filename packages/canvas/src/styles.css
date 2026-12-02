@@ -97,7 +97,10 @@
   --destructive-foreground: oklch(0.99 0 0);
   --border: #e2d8c4;
   --input: #e2d8c4;
-  --ring: #ffab1f;
+  /* Burnt amber, not the brand amber: #ffab1f is 1.7:1 on bone, and a focus
+   * indicator needs 3:1 against every chrome surface (this is 3.9:1 on
+   * --secondary, the darkest). */
+  --ring: #a3600a;
   --brand-amber: #ffab1f;
   --brand-coral: #ff6f4d;
   /* First-run tips: off the brand palette on purpose, so a tip is never read
@@ -203,6 +206,17 @@ body,
   ::file-selector-button {
     border-color: var(--border);
   }
+}
+
+/*
+ * The vendored components draw focus as a 3px ring at half opacity
+ * (`focus-visible:ring-ring/50`), which no amber can lift to 3:1 on the light
+ * surfaces. Unlayered, so it beats those utilities without editing the vendored
+ * copies: on light, a focused control's ring is drawn at full strength. An
+ * invalid field keeps its destructive ring.
+ */
+:root:not(.dark) :focus-visible:not([aria-invalid="true"]) {
+  --tw-ring-color: var(--ring);
 }
 
 body {
