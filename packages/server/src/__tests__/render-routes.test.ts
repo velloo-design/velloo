@@ -151,14 +151,27 @@ describe("script policy on rendered documents", () => {
     const csp = res.headers.get("content-security-policy") ?? "";
     const nonce = /'nonce-([^']+)'/.exec(csp)?.[1];
     expect(nonce).toBeDefined();
-    expect(csp).toContain("script-src 'self'");
+    expect(csp).toContain(`script-src 'nonce-${nonce}' 'strict-dynamic' 'report-sample'`);
+    expect(csp).not.toContain("'self' 'nonce");
     expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("base-uri 'none'");
     expect(csp).not.toContain("unsafe-inline");
 
     const html = await res.text();
     const scripts = [...html.matchAll(/<script\b([^>]*)>/gi)].map((m) => m[1] ?? "");
     expect(scripts.length).toBeGreaterThan(0);
     for (const attrs of scripts) expect(attrs).toContain(`nonce="${nonce}"`);
+  });
+
+  test("only the canvas frames them, and their code can't steer it", async () => {
+    const res = await app.fetch(new Request("http://localhost/api/render/snippet/stat-card"));
+    const csp = res.headers.get("content-security-policy") ?? "";
+    expect(csp).toContain("frame-ancestors 'self'");
+    expect(res.headers.get("x-frame-options")).toBe("SAMEORIGIN");
+    // The canvas reads these documents' DOM, so the origin stays; top
+    // navigation, popups, modals and forms do not.
+    expect(csp).toContain("sandbox allow-scripts allow-same-origin");
+    expect(csp).not.toMatch(/allow-(top-navigation|popups|modals|forms)/);
   });
 
   test("each response gets a fresh nonce", async () => {

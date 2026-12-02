@@ -151,6 +151,35 @@ const MIME: Record<string, string> = {
   ".ico": "image/x-icon",
 };
 
+/**
+ * The canvas app's own policy. Nothing frames it — its iframes hold rendered
+ * designs, which carry their own `frame-ancestors 'self'` — and a page that
+ * could frame it could steer clicks onto agent approvals or publish. Scripts
+ * by origin: the built `index.html` has no inline script (the pre-paint theme
+ * script is `/theme-boot.js` for exactly this), and the bundle is cached
+ * static HTML that no per-response nonce could reach.
+ */
+const CANVAS_APP_CSP = [
+  "script-src 'self' 'report-sample'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+].join("; ");
+
+/** Headers for a file of the canvas bundle; documents also get the framing policy. */
+function canvasAppHeaders(contentType: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    "Content-Type": contentType,
+    "X-Content-Type-Options": "nosniff",
+  };
+  if (contentType.startsWith("text/html")) {
+    headers["Content-Security-Policy"] = CANVAS_APP_CSP;
+    headers["X-Frame-Options"] = "DENY";
+  }
+  return headers;
+}
+
 async function serveStatic(req: Request, canvasDist: string): Promise<Response | null> {
   const url = new URL(req.url);
   const requested = url.pathname === "/" ? "/index.html" : url.pathname;
@@ -160,7 +189,7 @@ async function serveStatic(req: Request, canvasDist: string): Promise<Response |
   const file = Bun.file(fsPath);
   if (!(await file.exists())) return null;
   const type = MIME[extname(fsPath)] ?? "application/octet-stream";
-  return new Response(file, { headers: { "Content-Type": type } });
+  return new Response(file, { headers: canvasAppHeaders(type) });
 }
 
 /**
@@ -316,12 +345,12 @@ export async function serveCanvasApp(req: Request, canvasDist: string): Promise<
 async function serveSpaFallback(canvasDist: string | undefined): Promise<Response> {
   const file = canvasDist ? Bun.file(join(canvasDist, "index.html")) : null;
   if (file && (await file.exists())) {
-    return new Response(file, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    return new Response(file, { headers: canvasAppHeaders("text/html; charset=utf-8") });
   }
   return new Response(
     "<!doctype html><h1>Velloo canvas not built</h1>" +
       "<p>Run <code>bun run --cwd packages/canvas build</code> from the repo root.</p>",
-    { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } },
+    { status: 200, headers: canvasAppHeaders("text/html; charset=utf-8") },
   );
 }
 

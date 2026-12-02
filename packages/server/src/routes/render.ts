@@ -37,14 +37,27 @@ import { renderErrorDocument } from "./render-error.ts";
 
 /**
  * Rendered documents are same-origin with the canvas, whose `/api/*` routes are
- * unauthenticated, and they inline design-authored SVG behind a sanitizer. The
- * policy only allows same-origin scripts (the live and canvas bundles) and the
- * inline runtimes carrying this response's nonce, so a sanitizer bypass has
- * nothing to execute. Styles, fonts and images stay unrestricted: designs load
- * Google Fonts and remote imagery.
+ * unauthenticated, and they inline design-authored SVG behind a sanitizer. Only
+ * scripts carrying this response's nonce run — the inline runtimes — and
+ * `'strict-dynamic'` extends that trust to what they load (the live and canvas
+ * bundles, by `import()`), so a sanitizer bypass has nothing to execute.
+ * Styles, fonts and images stay unrestricted: designs load Google Fonts and
+ * remote imagery.
+ *
+ * `sandbox` keeps the origin (`allow-same-origin`): the canvas reads and
+ * restyles these documents directly — node rects, selection overrides, scroll
+ * restore, the render-error meta — which an opaque origin would forbid. What
+ * it does take away from design and repository code is navigating the canvas,
+ * popups, dialogs and form submission. Only the canvas may frame them.
  */
 function renderCsp(nonce: string): string {
-  return `script-src 'self' 'nonce-${nonce}'; object-src 'none'; base-uri 'self'`;
+  return [
+    `script-src 'nonce-${nonce}' 'strict-dynamic' 'report-sample'`,
+    "object-src 'none'",
+    "base-uri 'none'",
+    "frame-ancestors 'self'",
+    "sandbox allow-scripts allow-same-origin",
+  ].join("; ");
 }
 
 /**
@@ -117,6 +130,7 @@ export function createRenderRouter(
     const headers = {
       "Content-Type": "text/html; charset=utf-8",
       "Content-Security-Policy": renderCsp(nonce),
+      "X-Frame-Options": "SAMEORIGIN",
     };
     try {
       const snapshotCss = await jit.build(opts.extraCandidates);

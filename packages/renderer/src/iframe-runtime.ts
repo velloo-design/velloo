@@ -654,8 +654,14 @@ export const IFRAME_RUNTIME = String.raw`
     }, 120);
   }, { passive: true });
 
-  // Wait for the parent to send a port via window.postMessage.
+  // Wait for the parent to send a port via window.postMessage. Only the window
+  // framing this document may open the channel, and only from this document's
+  // own origin. An opaque origin (a headless capture's about:blank, or a frame
+  // sandboxed without allow-same-origin) serializes as "null" whoever sent it,
+  // so there the sender's identity is all that can be checked.
   window.addEventListener('message', (ev) => {
+    if (ev.source !== window.parent) return;
+    if (location.origin !== 'null' && ev.origin !== location.origin) return;
     if (ev.data && ev.data.type === '__velloo_init' && ev.ports && ev.ports[0]) {
       port = ev.ports[0];
       port.onmessage = handleParentMessage;

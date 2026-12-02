@@ -106,7 +106,9 @@ export class IframeChannel {
     const channel = new MessageChannel();
     this.port = channel.port1;
     this.port.onmessage = (ev: MessageEvent) => this.handleMessage(ev.data);
-    w.postMessage({ type: INIT_MESSAGE_TYPE, version: PROTOCOL_VERSION }, "*", [channel.port2]);
+    // "/" is the canvas's own origin, which rendered documents always share:
+    // should a frame have navigated somewhere else, the port is not delivered.
+    w.postMessage({ type: INIT_MESSAGE_TYPE, version: PROTOCOL_VERSION }, "/", [channel.port2]);
     this.scheduleRetry();
   }
 
