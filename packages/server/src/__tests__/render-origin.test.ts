@@ -14,8 +14,8 @@ import {
  * reach `parent.document`, and the canvas's API refuses it.
  */
 
-/** What the canvas page's own fetch carries. */
-const SAME_ORIGIN = { "sec-fetch-site": "same-origin" };
+/** What the canvas page's own fetch carries, in a browser with Fetch Metadata. */
+const SAME_ORIGIN = { "x-velloo-canvas": "1", "sec-fetch-site": "same-origin" };
 
 const home = {
   id: "home",
@@ -111,13 +111,28 @@ describe("the render origin", () => {
   });
 
   test("only the canvas's own page may ask, since asking registers it as a framer", async () => {
-    // A cross-site page's GET carries no Origin and isn't same-origin.
-    for (const headers of [{}, { "sec-fetch-site": "cross-site" }, { "sec-fetch-site": "none" }]) {
-      expect((await fetch(`${server.url}/api/render-origin`, { headers })).status).toBe(403);
-    }
-    // A page of the canvas's own origin that sends an Origin is fine.
-    const own = await fetch(`${server.url}/api/render-origin`, { headers: { origin: server.url } });
-    expect(own.status).toBe(200);
+    const ask = (headers: Record<string, string>) =>
+      fetch(`${server.url}/api/render-origin`, { headers }).then((r) => r.status);
+    // A cross-site page's plain GET can't carry the canvas's header, and a
+    // fetch that adds one is preflighted, which the daemon never answers.
+    expect(await ask({})).toBe(403);
+    expect(await ask({ origin: server.url })).toBe(403);
+    expect(await ask({ "sec-fetch-site": "cross-site" })).toBe(403);
+    // Where Fetch Metadata is sent it has to agree, header or not.
+    expect(await ask({ "x-velloo-canvas": "1", "sec-fetch-site": "cross-site" })).toBe(403);
+    expect(await ask({ "x-velloo-canvas": "1", "sec-fetch-site": "same-site" })).toBe(403);
+    expect(await ask({ "x-velloo-canvas": "1", origin: "http://127.0.0.1:1" })).toBe(403);
+    expect(await ask(SAME_ORIGIN)).toBe(200);
+  });
+
+  test("a browser without Fetch Metadata still gets it", async () => {
+    // Safari before 16.4 sends no Sec-Fetch-* and, on a same-origin GET, no
+    // Origin either: the canvas's own header is all there is.
+    const res = await fetch(`${server.url}/api/render-origin`, {
+      headers: { "x-velloo-canvas": "1" },
+    });
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { origin: string }).origin).toBe(renderOrigin);
   });
 
   test("a foreign page can't learn it", async () => {

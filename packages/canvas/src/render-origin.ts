@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { dismissToast, pushToast } from "./toast.ts";
 
 /**
  * Where frames load their documents from: the daemon's render origin, a
@@ -26,17 +27,52 @@ let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryDelay = RETRY_FIRST_MS;
 let inFlight: Promise<boolean> | null = null;
 
-async function ask(): Promise<boolean> {
+/**
+ * After this many refusals in a row, say so: frames that wait forever look
+ * exactly like a canvas that is still loading.
+ */
+const REFUSALS_BEFORE_TOAST = 3;
+const TOAST_ID = "render-origin";
+let refusals = 0;
+
+/** Why an ask came back without an origin, if the daemon answered at all. */
+type Answer = { origin: string } | { refused: string } | { unreachable: true };
+
+async function ask(): Promise<Answer> {
   try {
-    const res = await fetch("/api/render-origin");
-    if (!res.ok) return false;
+    // The header is how the daemon tells this page's request from another
+    // site's (server `CANVAS_REQUEST_HEADER`); every browser sends it.
+    const res = await fetch("/api/render-origin", { headers: { "x-velloo-canvas": "1" } });
+    if (!res.ok) return { refused: `the daemon answered ${res.status}` };
     const body = (await res.json()) as { origin?: unknown };
-    if (typeof body.origin !== "string" || !/^http:\/\/[^/\s]+$/.test(body.origin)) return false;
-    set(body.origin);
-    return true;
+    if (typeof body.origin !== "string" || !/^http:\/\/[^/\s]+$/.test(body.origin)) {
+      return { refused: "the daemon's answer named no render origin" };
+    }
+    return { origin: body.origin };
   } catch {
-    return false;
+    // The daemon is down: the canvas's own disconnected state says so.
+    return { unreachable: true };
   }
+}
+
+function report(answer: Answer): boolean {
+  if ("origin" in answer) {
+    if (refusals >= REFUSALS_BEFORE_TOAST) dismissToast(TOAST_ID);
+    refusals = 0;
+    set(answer.origin);
+    return true;
+  }
+  if ("refused" in answer && ++refusals === REFUSALS_BEFORE_TOAST) {
+    pushToast({
+      kind: "error",
+      id: TOAST_ID,
+      title: "Frames can't load",
+      message: `The canvas couldn't learn where its frames are served from (${answer.refused}). It keeps trying; restarting velloo usually clears it.`,
+      ttl: Number.POSITIVE_INFINITY,
+      closeButton: true,
+    });
+  }
+  return false;
 }
 
 /**
@@ -48,8 +84,9 @@ export function refreshRenderOrigin(): Promise<boolean> {
     clearTimeout(retryTimer);
     retryTimer = null;
   }
-  inFlight ??= ask().then((ok) => {
+  inFlight ??= ask().then((answer) => {
     inFlight = null;
+    const ok = report(answer);
     if (ok) {
       retryDelay = RETRY_FIRST_MS;
     } else {

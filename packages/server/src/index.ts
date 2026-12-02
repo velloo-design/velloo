@@ -48,6 +48,7 @@ import { resolveProviders } from "./providers.ts";
 import { PublishRunner } from "./publish-run.ts";
 import {
   CANVAS_ORIGINS_HEADER,
+  CANVAS_REQUEST_HEADER,
   serveRenderOrigin,
   withCanvasOriginsHeader,
 } from "./render-origin.ts";
@@ -565,13 +566,17 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
 
       if (url.pathname === "/api/render-origin") {
         // Asking registers the asker as a canvas origin, so only the canvas's
-        // own page may: same-origin by Fetch Metadata, or an Origin header
-        // requestIsLocal has matched. A cross-site GET sends neither Origin
-        // nor `same-origin`, and a non-browser caller can say what it likes
-        // but already reaches the daemon directly.
-        const origin = req.headers.get("origin");
-        const sameOrigin = req.headers.get("sec-fetch-site") === "same-origin";
-        if (!requestIsLocal({ host: url.host, origin }) || (!sameOrigin && origin === null)) {
+        // own page may. It marks its request with a header of its own: a page
+        // elsewhere can't add one to a plain cross-site GET, and adding one to
+        // a fetch makes it a CORS request whose preflight the daemon never
+        // answers. Unlike Fetch Metadata, every browser sends it (Safari before
+        // 16.4 has none). Where Fetch Metadata is sent, it must agree.
+        const site = req.headers.get("sec-fetch-site");
+        if (
+          !requestIsLocal({ host: url.host, origin: req.headers.get("origin") }) ||
+          req.headers.get(CANVAS_REQUEST_HEADER) !== "1" ||
+          (site !== null && site !== "same-origin")
+        ) {
           return new Response("forbidden", { status: 403 });
         }
         canvasOrigins.add(`http://${url.host}`);

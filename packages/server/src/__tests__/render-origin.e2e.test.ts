@@ -51,7 +51,7 @@ for (const host of ["127.0.0.1", "::1"]) {
       renderOrigin = (
         (await (
           await fetch(`${server.url}/api/render-origin`, {
-            headers: { "sec-fetch-site": "same-origin" },
+            headers: { "x-velloo-canvas": "1", "sec-fetch-site": "same-origin" },
           })
         ).json()) as { origin: string }
       ).origin;

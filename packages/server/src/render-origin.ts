@@ -30,6 +30,9 @@ import { hostIsLoopback } from "./security.ts";
  */
 export const CANVAS_ORIGINS_HEADER = "x-velloo-canvas-origins";
 
+/** The canvas page's mark on its `/api/render-origin` request (canvas `render-origin.ts`). */
+export const CANVAS_REQUEST_HEADER = "x-velloo-canvas";
+
 const LOOPBACK_ORIGIN = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d{1,5}$/;
 
 /** The canvas origins a render request carries; [] on the canvas port. */
