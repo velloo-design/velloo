@@ -488,6 +488,8 @@ export function ImagePanel({ screenId, path, src, nodeAspect }: Props) {
                 <img
                   src={`/${version}`}
                   alt=""
+                  width={32}
+                  height={32}
                   className="size-8 shrink-0 rounded border object-cover"
                 />
                 <span className="min-w-0 flex-1 truncate text-[10px] text-muted-foreground">

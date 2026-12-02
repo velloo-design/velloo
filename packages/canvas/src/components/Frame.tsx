@@ -241,6 +241,11 @@ export const Frame = memo(function Frame({
                   src={srcs[slot] as string}
                   width={w}
                   height={h}
+                  // A board can hold dozens of frames, each a full document with
+                  // its own runtime; the ones panned out of view wait until they
+                  // come near it. Not `content-visibility` on the host: its paint
+                  // containment would clip the ring and the flow handle.
+                  loading="lazy"
                   onLoad={() => {
                     reportRenderError(frame.screen, readRenderError(slotRefs[slot].current));
                     // First paint of the visible slot (initial mount) — start the handshake.

@@ -16,6 +16,18 @@
   src: url("/fonts/poppins-700.woff2") format("woff2");
 }
 
+/* Arial scaled to Poppins' metrics (ascent 1050, descent 350, line gap 100 at
+ * 1000 units/em, 112.16% wider), so the lockup holds its size and baseline
+ * while Poppins swaps in. */
+@font-face {
+  font-family: "Poppins Fallback";
+  src: local("Arial"), local("ArialMT"), local("Helvetica");
+  size-adjust: 112.16%;
+  ascent-override: 93.62%;
+  descent-override: 31.21%;
+  line-gap-override: 8.92%;
+}
+
 /*
  * Canvas chrome theme. Tokens follow shadcn's idiom (--background,
  * --foreground, --card, --primary, …) so vendored shadcn components
