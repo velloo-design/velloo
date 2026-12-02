@@ -14,6 +14,7 @@ import { useFrameActions } from "./Frame/useFrameActions.ts";
 import { useFrameChannel } from "./Frame/useFrameChannel.ts";
 import { useFrameInteractions } from "./Frame/useFrameInteractions.ts";
 import { useIframeOverrides } from "./Frame/useIframeOverrides.ts";
+import { useNearViewport } from "./Frame/useNearViewport.ts";
 import { useSketchbookActions } from "./Frame/useSketchbookActions.ts";
 import { Loading } from "./Loading.tsx";
 import { NameDialog } from "./NameDialog.tsx";
@@ -53,6 +54,9 @@ export const Frame = memo(function Frame({
 }: FrameProps) {
   const otherFrames = useMemo(() => frames.filter((f) => f.id !== frame.id), [frames, frame.id]);
   const chromeHostRef = useRef<HTMLDivElement>(null);
+  const frameRootRef = useRef<HTMLDivElement>(null);
+  // Far frames wait to load until a pan brings them near (useNearViewport.ts).
+  const near = useNearViewport(frameRootRef);
   const screen = useCanvas((s) => s.screens[frame.screen]);
   const boardTheme = useCanvas((s) => s.boards[boardId]?.theme);
   // Per-screen version for the iframe cache-buster — editing another screen
@@ -140,7 +144,8 @@ export const Frame = memo(function Frame({
     boardId,
     frame,
     iframeRef: frontRef,
-    hasScreen,
+    // The iframe mounts once the screen has loaded and the frame is near.
+    hasScreen: hasScreen && near,
     savedScrollRef,
     anchoredPathsRef,
     snippetPathsRef,
@@ -169,6 +174,7 @@ export const Frame = memo(function Frame({
     <div
       className="absolute group"
       style={{ left: x, top: y }}
+      ref={frameRootRef}
       data-frame-id={frame.id}
       data-group-id={frame.group ?? ""}
     >
@@ -232,7 +238,7 @@ export const Frame = memo(function Frame({
             style={{ width: w, height: h }}
           >
             {([0, 1] as const).map((slot) =>
-              srcs[slot] === null ? null : (
+              srcs[slot] === null || !near ? null : (
                 <iframe
                   key={slot}
                   ref={slotRefs[slot]}
@@ -240,11 +246,6 @@ export const Frame = memo(function Frame({
                   src={urls[slot] as string}
                   width={w}
                   height={h}
-                  // A board can hold dozens of frames, each a full document with
-                  // its own runtime; the ones panned out of view wait until they
-                  // come near it. Not `content-visibility` on the host: its paint
-                  // containment would clip the ring and the flow handle.
-                  loading="lazy"
                   onLoad={() => {
                     // First paint of the visible slot (initial mount) — start the handshake.
                     if (settleSlot(slot)) channelRef.current?.attach();
