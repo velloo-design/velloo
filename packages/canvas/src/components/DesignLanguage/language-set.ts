@@ -1,3 +1,5 @@
+import { storageGet, storageSet } from "../../safe-storage.ts";
+
 /**
  * Whether someone has been through the design-language stage for this design
  * in this browser. Only a hint for what an empty design's first screen says —
@@ -12,11 +14,11 @@
 const key = (folderId: string) => `velloo:languageSet:id:${folderId}`;
 
 export function readLanguageSet(folderId: string | null | undefined): boolean {
-  if (!folderId || typeof localStorage === "undefined") return false;
-  return localStorage.getItem(key(folderId)) === "true";
+  if (!folderId) return false;
+  return storageGet(key(folderId)) === "true";
 }
 
 export function markLanguageSet(folderId: string | null | undefined): void {
-  if (!folderId || typeof localStorage === "undefined") return;
-  localStorage.setItem(key(folderId), "true");
+  if (!folderId) return;
+  storageSet(key(folderId), "true");
 }

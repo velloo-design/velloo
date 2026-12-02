@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { type BoardGroupMeta, mutate } from "../../api.ts";
+import { storageGetJson, storageSet } from "../../safe-storage.ts";
 import { useCanvas } from "../../store.ts";
 import { pushToast, toastError } from "../../toast.ts";
 
@@ -7,14 +8,8 @@ const COLLAPSED_GROUPS_KEY = "velloo:collapsedBoardGroups";
 
 /** Collapsed groups are a per-browser convenience, not folder state. */
 function readCollapsedGroups(): string[] {
-  if (typeof localStorage === "undefined") return [];
-  try {
-    const raw = localStorage.getItem(COLLAPSED_GROUPS_KEY);
-    const parsed: unknown = raw ? JSON.parse(raw) : [];
-    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
-  } catch {
-    return [];
-  }
+  const parsed = storageGetJson(COLLAPSED_GROUPS_KEY);
+  return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === "string") : [];
 }
 
 // Create and rename share one dialog, same as boards. `boardId` carries the
@@ -33,9 +28,7 @@ export function useBoardGroups() {
       const next = prev.includes(groupId)
         ? prev.filter((id) => id !== groupId)
         : [...prev, groupId];
-      if (typeof localStorage !== "undefined") {
-        localStorage.setItem(COLLAPSED_GROUPS_KEY, JSON.stringify(next));
-      }
+      storageSet(COLLAPSED_GROUPS_KEY, JSON.stringify(next));
       return next;
     });
   };

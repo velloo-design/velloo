@@ -2,31 +2,11 @@ import type { FrameScheme } from "@velloo/schema";
 import type { StateCreator } from "zustand";
 import { clearBoardMemory } from "../board-memory.ts";
 import { clampPaneWidth, PANE_WIDTH } from "../pane-width.ts";
+import { storageGet, storageRemove, storageSet } from "../safe-storage.ts";
 import type { CanvasState } from "./index.ts";
 import type { AppTheme, DesignMode } from "./types.ts";
 
 export const APP_THEME_KEY = "velloo:appTheme";
-
-/**
- * `localStorage` access throws where site data is blocked (and in some private
- * modes), and these reads run while the store is created — so an exception here
- * would take the whole canvas down over a preference.
- */
-function storageGet(key: string): string | null {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function storageSet(key: string, value: string): void {
-  try {
-    if (typeof localStorage !== "undefined") localStorage.setItem(key, value);
-  } catch {
-    // Unpersisted, but the preference still applies to this session.
-  }
-}
 
 export function parseAppTheme(raw: string | null): AppTheme {
   return raw === "light" || raw === "dark" || raw === "system" ? raw : "system";
@@ -304,27 +284,25 @@ export const createModesSlice: StateCreator<CanvasState, [], [], ModesSlice> = (
 
   setRememberDesignMode(rememberDesignMode) {
     set({ rememberDesignMode });
-    if (typeof localStorage === "undefined") return;
-    localStorage.setItem(REMEMBER_DESIGN_MODE_KEY, String(rememberDesignMode));
+    storageSet(REMEMBER_DESIGN_MODE_KEY, String(rememberDesignMode));
     // Turning it on adopts the mode you are looking at right now, so the
     // switch takes effect without a second toggle of the design preset.
-    if (rememberDesignMode) localStorage.setItem(DESIGN_MODE_KEY, get().designMode);
-    else localStorage.removeItem(DESIGN_MODE_KEY);
+    if (rememberDesignMode) storageSet(DESIGN_MODE_KEY, get().designMode);
+    else storageRemove(DESIGN_MODE_KEY);
   },
 
   setRememberPanels(rememberPanels) {
     set({ rememberPanels });
-    if (typeof localStorage === "undefined") return;
-    localStorage.setItem(REMEMBER_PANELS_KEY, String(rememberPanels));
+    storageSet(REMEMBER_PANELS_KEY, String(rememberPanels));
     if (rememberPanels) {
       const s = get();
       persistCollapsed(LEFT_PANELS_KEY, { boards: s.boardsCollapsed, tree: s.treeCollapsed });
       persistCollapsed(PANES_KEY, { left: s.leftPaneCollapsed, right: s.rightPaneCollapsed });
       persistPaneWidths(s.leftPaneWidth, s.rightPaneWidth);
     } else {
-      localStorage.removeItem(LEFT_PANELS_KEY);
-      localStorage.removeItem(PANES_KEY);
-      localStorage.removeItem(PANE_WIDTHS_KEY);
+      storageRemove(LEFT_PANELS_KEY);
+      storageRemove(PANES_KEY);
+      storageRemove(PANE_WIDTHS_KEY);
     }
   },
 
@@ -333,9 +311,7 @@ export const createModesSlice: StateCreator<CanvasState, [], [], ModesSlice> = (
   },
 
   resetCanvasPrefs() {
-    if (typeof localStorage !== "undefined") {
-      for (const key of CANVAS_PREF_KEYS) localStorage.removeItem(key);
-    }
+    for (const key of CANVAS_PREF_KEYS) storageRemove(key);
     clearBoardMemory();
     // Panes back to open — except that a window with room for only one still
     // has room for only one, so defaults there mean the same pane the narrow

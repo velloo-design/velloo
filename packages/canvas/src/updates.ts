@@ -9,6 +9,7 @@
  */
 import { useSyncExternalStore } from "react";
 import { fetchUpdateStatus, runUpgrade, type UpdateStatus } from "./api.ts";
+import { storageGet, storageSet } from "./safe-storage.ts";
 import { dismissToast, pushToast, toastError } from "./toast.ts";
 
 /** The daemon answers from a cache it refreshes in the background — poll gently. */
@@ -73,12 +74,9 @@ export function compactVersion(stamp: string | null | undefined): string {
  */
 function announce(next: UpdateStatus): void {
   if (!next.available || !next.latest || !next.upgradable) return;
-  try {
-    if (localStorage.getItem(TOASTED_KEY) === next.latest) return;
-    localStorage.setItem(TOASTED_KEY, next.latest);
-  } catch {
-    // Private browsing or blocked storage: announce anyway rather than never.
-  }
+  // Where storage is blocked this announces every time rather than never.
+  if (storageGet(TOASTED_KEY) === next.latest) return;
+  storageSet(TOASTED_KEY, next.latest);
   pushToast({
     kind: "info",
     title: `Velloo ${compactVersion(next.latest)} is available`,

@@ -2,6 +2,7 @@ import type { Theme } from "@velloo/schema";
 import { SwatchBook } from "lucide-react";
 import { useEffect, useState } from "react";
 import { theme as themeApi } from "../api.ts";
+import { storageGetJson, storageSet } from "../safe-storage.ts";
 import { useCanvas } from "../store.ts";
 import { toastError } from "../toast.ts";
 import { ShapeStep } from "./DesignLanguage/ShapeStep.tsx";
@@ -22,20 +23,11 @@ const SECTIONS = ["imagery", "rules", "colour", "type", "shape"] as const;
 const DEFAULT_OPEN = ["imagery", "colour"];
 
 function readStoredSections(): string[] {
-  if (typeof localStorage === "undefined") return DEFAULT_OPEN;
-  const raw = localStorage.getItem(SECTION_STORAGE_KEY);
-  if (!raw) return DEFAULT_OPEN;
-  try {
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) {
-      // Names from before the rail shared the stage's controls mean nothing now.
-      const known = parsed.filter((s) => (SECTIONS as readonly unknown[]).includes(s));
-      return known.length > 0 || parsed.length === 0 ? (known as string[]) : DEFAULT_OPEN;
-    }
-  } catch {
-    /* fallthrough */
-  }
-  return DEFAULT_OPEN;
+  const parsed = storageGetJson(SECTION_STORAGE_KEY);
+  if (!Array.isArray(parsed)) return DEFAULT_OPEN;
+  // Names from before the rail shared the stage's controls mean nothing now.
+  const known = parsed.filter((s) => (SECTIONS as readonly unknown[]).includes(s));
+  return known.length > 0 || parsed.length === 0 ? (known as string[]) : DEFAULT_OPEN;
 }
 
 /**
@@ -70,8 +62,7 @@ export function ThemePanel({ theme }: Props) {
   const [browsingRole, setBrowsingRole] = useState<string | null>(null);
 
   useEffect(() => {
-    if (typeof localStorage === "undefined") return;
-    localStorage.setItem(SECTION_STORAGE_KEY, JSON.stringify(openSections));
+    storageSet(SECTION_STORAGE_KEY, JSON.stringify(openSections));
   }, [openSections]);
 
   if (browsingRole !== null) {

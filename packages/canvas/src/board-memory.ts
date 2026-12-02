@@ -9,6 +9,13 @@
  * validates and returns null on anything unexpected, and every write swallows
  * quota / private-mode failures.
  */
+import {
+  storageGet,
+  storageGetJson,
+  storageKeys,
+  storageRemove,
+  storageSet,
+} from "./safe-storage.ts";
 
 const LAST_BOARD_KEY = "velloo:lastBoard";
 const VIEW_PREFIX = "velloo:boardView:";
@@ -24,21 +31,11 @@ export interface BoardView {
  * one that was never in this folder.
  */
 export function readLastBoard(): string | null {
-  if (typeof localStorage === "undefined") return null;
-  try {
-    return localStorage.getItem(LAST_BOARD_KEY) || null;
-  } catch {
-    return null;
-  }
+  return storageGet(LAST_BOARD_KEY) || null;
 }
 
 export function writeLastBoard(boardId: string): void {
-  if (typeof localStorage === "undefined") return;
-  try {
-    localStorage.setItem(LAST_BOARD_KEY, boardId);
-  } catch {
-    // See the module comment: resuming is a convenience, not a critical path.
-  }
+  storageSet(LAST_BOARD_KEY, boardId);
 }
 
 /**
@@ -46,35 +43,24 @@ export function writeLastBoard(boardId: string): void {
  * stored value is corrupt) so the caller falls back to fit-to-content.
  */
 export function readBoardView(boardId: string): BoardView | null {
-  if (typeof localStorage === "undefined") return null;
-  try {
-    const raw = localStorage.getItem(VIEW_PREFIX + boardId);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<BoardView>;
-    const zoom =
-      typeof parsed.zoom === "number" && Number.isFinite(parsed.zoom) ? parsed.zoom : null;
-    const px =
-      parsed.pan && typeof parsed.pan.x === "number" && Number.isFinite(parsed.pan.x)
-        ? parsed.pan.x
-        : null;
-    const py =
-      parsed.pan && typeof parsed.pan.y === "number" && Number.isFinite(parsed.pan.y)
-        ? parsed.pan.y
-        : null;
-    if (zoom === null || px === null || py === null) return null;
-    return { pan: { x: px, y: py }, zoom };
-  } catch {
-    return null;
-  }
+  const stored = storageGetJson(VIEW_PREFIX + boardId);
+  if (!stored || typeof stored !== "object") return null;
+  const parsed = stored as Partial<BoardView>;
+  const zoom = typeof parsed.zoom === "number" && Number.isFinite(parsed.zoom) ? parsed.zoom : null;
+  const px =
+    parsed.pan && typeof parsed.pan.x === "number" && Number.isFinite(parsed.pan.x)
+      ? parsed.pan.x
+      : null;
+  const py =
+    parsed.pan && typeof parsed.pan.y === "number" && Number.isFinite(parsed.pan.y)
+      ? parsed.pan.y
+      : null;
+  if (zoom === null || px === null || py === null) return null;
+  return { pan: { x: px, y: py }, zoom };
 }
 
 export function writeBoardView(boardId: string, view: BoardView): void {
-  if (typeof localStorage === "undefined") return;
-  try {
-    localStorage.setItem(VIEW_PREFIX + boardId, JSON.stringify(view));
-  } catch {
-    // See the module comment.
-  }
+  storageSet(VIEW_PREFIX + boardId, JSON.stringify(view));
 }
 
 /**
@@ -83,16 +69,6 @@ export function writeBoardView(boardId: string, view: BoardView): void {
  * found by prefix rather than listed.
  */
 export function clearBoardMemory(): void {
-  if (typeof localStorage === "undefined") return;
-  try {
-    localStorage.removeItem(LAST_BOARD_KEY);
-    const stale: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (key?.startsWith(VIEW_PREFIX)) stale.push(key);
-    }
-    for (const key of stale) localStorage.removeItem(key);
-  } catch {
-    // See the module comment.
-  }
+  storageRemove(LAST_BOARD_KEY);
+  for (const key of storageKeys(VIEW_PREFIX)) storageRemove(key);
 }
