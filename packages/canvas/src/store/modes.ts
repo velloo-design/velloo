@@ -5,12 +5,35 @@ import { clampPaneWidth, PANE_WIDTH } from "../pane-width.ts";
 import type { CanvasState } from "./index.ts";
 import type { AppTheme, DesignMode } from "./types.ts";
 
-const APP_THEME_KEY = "velloo:appTheme";
+export const APP_THEME_KEY = "velloo:appTheme";
+
+/**
+ * `localStorage` access throws where site data is blocked (and in some private
+ * modes), and these reads run while the store is created — so an exception here
+ * would take the whole canvas down over a preference.
+ */
+function storageGet(key: string): string | null {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function storageSet(key: string, value: string): void {
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(key, value);
+  } catch {
+    // Unpersisted, but the preference still applies to this session.
+  }
+}
+
+export function parseAppTheme(raw: string | null): AppTheme {
+  return raw === "light" || raw === "dark" || raw === "system" ? raw : "system";
+}
 
 function readAppTheme(): AppTheme {
-  if (typeof localStorage === "undefined") return "system";
-  const raw = localStorage.getItem(APP_THEME_KEY);
-  return raw === "light" || raw === "dark" || raw === "system" ? raw : "system";
+  return parseAppTheme(storageGet(APP_THEME_KEY));
 }
 
 /**
@@ -22,15 +45,13 @@ const DESIGN_MODE_KEY = "velloo:designMode";
 const REMEMBER_DESIGN_MODE_KEY = "velloo:rememberDesignMode";
 
 function readFlag(key: string, fallback: boolean): boolean {
-  if (typeof localStorage === "undefined") return fallback;
-  const raw = localStorage.getItem(key);
+  const raw = storageGet(key);
   return raw === null ? fallback : raw === "true";
 }
 
 function readDesignMode(): DesignMode {
-  if (typeof localStorage === "undefined") return "light";
   if (!readFlag(REMEMBER_DESIGN_MODE_KEY, true)) return "light";
-  return localStorage.getItem(DESIGN_MODE_KEY) === "dark" ? "dark" : "light";
+  return storageGet(DESIGN_MODE_KEY) === "dark" ? "dark" : "light";
 }
 
 const LEFT_PANELS_KEY = "velloo:leftPanels";
@@ -88,9 +109,9 @@ export function revealPane(s: PaneState, side: "left" | "right"): PaneCollapse {
  */
 function readCollapsed<K extends string>(key: string, names: readonly K[]): Record<K, boolean> {
   const out = Object.fromEntries(names.map((n) => [n, false])) as Record<K, boolean>;
-  if (typeof localStorage === "undefined" || !readFlag(REMEMBER_PANELS_KEY, true)) return out;
+  if (!readFlag(REMEMBER_PANELS_KEY, true)) return out;
   try {
-    const raw = localStorage.getItem(key);
+    const raw = storageGet(key);
     if (!raw) return out;
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     for (const n of names) out[n] = parsed[n] === true;
@@ -101,9 +122,7 @@ function readCollapsed<K extends string>(key: string, names: readonly K[]): Reco
 }
 
 function persistCollapsed(key: string, value: Record<string, boolean>) {
-  if (typeof localStorage !== "undefined" && readFlag(REMEMBER_PANELS_KEY, true)) {
-    localStorage.setItem(key, JSON.stringify(value));
-  }
+  if (readFlag(REMEMBER_PANELS_KEY, true)) storageSet(key, JSON.stringify(value));
 }
 
 /**
@@ -119,9 +138,9 @@ function persistPaneCollapsed(side: "left" | "right", collapsed: boolean) {
 /** Dragged pane widths. Clamped on read too — the bounds can move between releases. */
 function readPaneWidths(): { left: number; right: number } {
   const fallback = { left: PANE_WIDTH.default, right: PANE_WIDTH.default };
-  if (typeof localStorage === "undefined" || !readFlag(REMEMBER_PANELS_KEY, true)) return fallback;
+  if (!readFlag(REMEMBER_PANELS_KEY, true)) return fallback;
   try {
-    const raw = localStorage.getItem(PANE_WIDTHS_KEY);
+    const raw = storageGet(PANE_WIDTHS_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as { left?: unknown; right?: unknown };
     return {
@@ -134,8 +153,8 @@ function readPaneWidths(): { left: number; right: number } {
 }
 
 function persistPaneWidths(left: number, right: number) {
-  if (typeof localStorage !== "undefined" && readFlag(REMEMBER_PANELS_KEY, true)) {
-    localStorage.setItem(PANE_WIDTHS_KEY, JSON.stringify({ left, right }));
+  if (readFlag(REMEMBER_PANELS_KEY, true)) {
+    storageSet(PANE_WIDTHS_KEY, JSON.stringify({ left, right }));
   }
 }
 
@@ -275,14 +294,12 @@ export const createModesSlice: StateCreator<CanvasState, [], [], ModesSlice> = (
 
   setAppTheme(appTheme) {
     set({ appTheme });
-    if (typeof localStorage !== "undefined") localStorage.setItem(APP_THEME_KEY, appTheme);
+    storageSet(APP_THEME_KEY, appTheme);
   },
 
   setDesignMode(designMode) {
     set({ designMode });
-    if (typeof localStorage !== "undefined" && readFlag(REMEMBER_DESIGN_MODE_KEY, true)) {
-      localStorage.setItem(DESIGN_MODE_KEY, designMode);
-    }
+    if (readFlag(REMEMBER_DESIGN_MODE_KEY, true)) storageSet(DESIGN_MODE_KEY, designMode);
   },
 
   setRememberDesignMode(rememberDesignMode) {

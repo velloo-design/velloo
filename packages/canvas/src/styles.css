@@ -61,6 +61,22 @@
   --font-mono: var(--font-mono);
 }
 
+/*
+ * The chrome follows the `color-scheme` meta, which public/theme-boot.js and
+ * app-theme.ts set: "light dark" while the app theme follows the system, the
+ * pinned scheme otherwise. The meta alone is only a hint any author
+ * `color-scheme` overrides, hence the mapping.
+ */
+:root {
+  color-scheme: light dark;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+
 /* Velloo brand — duotone (amber + coral) on warm bone (light) / ink (dark). */
 :root {
   --background: #f7f2e6;
