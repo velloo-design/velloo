@@ -337,7 +337,7 @@ describe("a render that fails outright", () => {
     const res = await app.fetch(new Request("http://localhost/api/render/broken"));
     const nonce = /'nonce-([^']+)'/.exec(res.headers.get("content-security-policy") ?? "")?.[1];
     const html = await res.text();
-    const scripts = [...html.matchAll(/<script\b([^>]*)>/g)].map((m) => m[1] ?? "");
+    const scripts = [...html.matchAll(/<script\b([^>]*)>/gi)].map((m) => m[1] ?? "");
     expect(scripts).toEqual([` nonce="${nonce}"`]);
     expect(html).toContain("renderError: meta ? meta.getAttribute('content')");
     expect(html).toContain("fromCanvas(ev)");
