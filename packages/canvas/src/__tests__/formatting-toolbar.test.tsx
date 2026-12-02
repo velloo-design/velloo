@@ -56,4 +56,54 @@ domSuite("formatting toolbar", () => {
     await settle(20);
     await mounted.unmount();
   });
+
+  test("tabbing out of the toolbar ends the edit, as leaving the text does", async () => {
+    const { RichMarkdownEditor } = await import("../components/RichMarkdownEditor.tsx");
+    let blurs = 0;
+    const mounted = await mount(
+      <div>
+        <RichMarkdownEditor
+          value="hello world"
+          onChange={() => {}}
+          onBlur={() => {
+            blurs += 1;
+          }}
+          ariaLabel="Note"
+        />
+        <button type="button" data-after>
+          after
+        </button>
+      </div>,
+    );
+    const editor = $("[data-rich-editor]") as HTMLElement;
+    await interact(() => {
+      editor.focus();
+      const range = document.createRange();
+      range.selectNodeContents(editor);
+      document.getSelection()?.removeAllRanges();
+      document.getSelection()?.addRange(range);
+      document.dispatchEvent(new Event("selectionchange"));
+    });
+    await settle();
+    await interact(() => {
+      editor.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "F10", altKey: true }),
+      );
+    });
+    const bold = $$('[role="toolbar"] button')[0];
+    expect(document.activeElement).toBe(bold ?? null);
+
+    // Moving between the toolbar's own buttons is not leaving.
+    await interact(() => {
+      bold?.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "ArrowRight" }));
+    });
+    await settle(40);
+    expect(blurs).toBe(0);
+
+    await interact(() => ($("[data-after]") as HTMLElement).focus());
+    await settle(40);
+    expect(blurs).toBe(1);
+    expect($('[role="toolbar"]')).toBeNull();
+    await mounted.unmount();
+  });
 });

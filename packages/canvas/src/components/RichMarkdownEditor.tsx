@@ -291,6 +291,8 @@ function FormattingHud({
       className="flex size-7 items-center justify-center rounded-md text-foreground/80 hover:bg-accent hover:text-foreground"
       onMouseDown={keep}
       onFocus={() => setActive(index)}
+      // Reachable by keyboard now, so focus can leave the editor from here too.
+      onBlur={onLeave}
       onClick={onClick}
     >
       {icon}
