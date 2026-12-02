@@ -98,8 +98,13 @@ export function refreshRenderOrigin(): Promise<boolean> {
   return inFlight;
 }
 
-/** For tests, which have no daemon to ask. */
+/** For tests, which have no daemon to ask: also forgets any retry in progress. */
 export function setRenderOrigin(next: string | null): void {
+  if (retryTimer !== null) clearTimeout(retryTimer);
+  retryTimer = null;
+  retryDelay = RETRY_FIRST_MS;
+  inFlight = null;
+  refusals = 0;
   set(next);
 }
 
