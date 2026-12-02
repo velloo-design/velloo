@@ -14,7 +14,11 @@
  * answers the canvas's handshake with the headline in the meta tag: the canvas
  * is on another origin and can't read the document for itself.
  */
-import { RENDER_ERROR_HANDSHAKE, RENDER_ERROR_META } from "@velloo/renderer/iframe-protocol";
+import {
+  RENDER_ERROR_HANDSHAKE,
+  RENDER_ERROR_META,
+  withCanvasOrigins,
+} from "@velloo/renderer/iframe-protocol";
 
 /**
  * Grounds and text per mode, from the brand token table. The mark's amber and
@@ -70,6 +74,8 @@ export interface RenderErrorPage {
   dark: boolean;
   /** The response's CSP nonce, for the handshake script. */
   scriptNonce?: string | undefined;
+  /** The canvas origins the handshake may answer (see `withCanvasOrigins`). */
+  canvasOrigins?: readonly string[] | undefined;
 }
 
 /**
@@ -123,5 +129,5 @@ export function renderErrorDocument(page: RenderErrorPage): string {
 <p class="lede">${escapeHtml(page.lede)}</p>
 <pre>${escapeHtml(page.detail)}</pre>
 <p class="hint">${escapeHtml(page.hint)}</p>
-</main>${page.scriptNonce ? `<script nonce="${escapeHtml(page.scriptNonce)}">${RENDER_ERROR_HANDSHAKE}</script>` : ""}</body></html>`;
+</main>${page.scriptNonce ? `<script nonce="${escapeHtml(page.scriptNonce)}">${withCanvasOrigins(RENDER_ERROR_HANDSHAKE, page.canvasOrigins ?? [])}</script>` : ""}</body></html>`;
 }

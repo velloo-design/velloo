@@ -424,10 +424,12 @@ domSuite("connection lifecycle", () => {
     socket().accept();
     await flush();
     // Only the comments: what the cloud sync is still offering, and those on
-    // Looks and sketchbooks, which no board's load brings. The design isn't refetched.
+    // Looks and sketchbooks, which no board's load brings — and where frames
+    // load from, which a daemon restart moves. The design isn't refetched.
     expect(server.calls.map((call) => call.split("?")[0]).sort()).toEqual([
       "/api/comments",
       "/api/comments/arrivals",
+      "/api/render-origin",
     ]);
   });
 

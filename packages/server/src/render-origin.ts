@@ -20,6 +20,36 @@ import { hostIsLoopback } from "./security.ts";
  * do in the app.
  */
 
+/**
+ * How the render origin tells the render routes which canvas origins may frame
+ * a document and open its channel. Set only here, on requests to the render
+ * port; the canvas port strips it, so a document fetched there names no framer
+ * at all and is served `frame-ancestors 'none'`. A browser can't put a header
+ * on a navigation, and a cross-origin fetch carrying one is preflighted, which
+ * the daemon never answers.
+ */
+export const CANVAS_ORIGINS_HEADER = "x-velloo-canvas-origins";
+
+const LOOPBACK_ORIGIN = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d{1,5}$/;
+
+/** The canvas origins a render request carries; [] on the canvas port. */
+export function canvasOriginsOf(req: Request): string[] {
+  const raw = req.headers.get(CANVAS_ORIGINS_HEADER);
+  if (!raw) return [];
+  return raw
+    .split(",")
+    .map((o) => o.trim())
+    .filter((o) => LOOPBACK_ORIGIN.test(o));
+}
+
+/** `req` with the canvas origins set to `origins`, whatever it arrived with. */
+export function withCanvasOriginsHeader(req: Request, origins: readonly string[]): Request {
+  const headers = new Headers(req.headers);
+  if (origins.length > 0) headers.set(CANVAS_ORIGINS_HEADER, origins.join(", "));
+  else headers.delete(CANVAS_ORIGINS_HEADER);
+  return new Request(req, { headers });
+}
+
 /** The GET routes a rendered document loads from, by exact path or prefix. */
 const READS = new Set(["/api/canvas/bundle.js", "/api/live/bundle.js", "/api/live/bundle-app.js"]);
 const READ_PREFIXES = ["/api/render/", `${HOST_FILES_PREFIX}/`];
@@ -29,6 +59,8 @@ const DIAGNOSTICS = "/api/canvas/runtime-diagnostics";
 export interface RenderOriginRoutes {
   /** The daemon's API app (its own loopback guard still applies). */
   api(req: Request): Response | Promise<Response>;
+  /** The canvas's origins as it has been reached — the only pages that may frame these documents. */
+  canvasOrigins(): readonly string[];
   /** The design's assets and an HTML design's root-relative host files; null ⇒ none. */
   files(req: Request): Promise<Response | null>;
 }
@@ -49,7 +81,7 @@ export async function serveRenderOrigin(
     if (!renderOriginAllows(req.method, url.pathname)) {
       return new Response("forbidden: not a render route", { status: 403 });
     }
-    return routes.api(req);
+    return routes.api(withCanvasOriginsHeader(req, routes.canvasOrigins()));
   }
   // Never the canvas app: served here it would share an origin with the very
   // documents this port exists to keep away from it.

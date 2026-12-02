@@ -46,7 +46,11 @@ import { measureContentHeight } from "./mcp/tools/screenshot-helpers.ts";
 import type { MutationContext } from "./mutations/index.ts";
 import { resolveProviders } from "./providers.ts";
 import { PublishRunner } from "./publish-run.ts";
-import { serveRenderOrigin } from "./render-origin.ts";
+import {
+  CANVAS_ORIGINS_HEADER,
+  serveRenderOrigin,
+  withCanvasOriginsHeader,
+} from "./render-origin.ts";
 import { createRepoComponents } from "./repo/store.ts";
 import { hostAssetRequest } from "./routes/host-files.ts";
 import type { AppRoutes } from "./routes/sketchbook.ts";
@@ -541,6 +545,12 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
   };
 
   const hostname = opts.host ?? "127.0.0.1";
+  const hostLiteral = hostname.includes(":") ? `[${hostname}]` : hostname;
+  // The canvas's origins as it has actually been reached — its bound address,
+  // plus every loopback name a canvas has asked for the render origin from
+  // (`localhost` for `127.0.0.1`, the Vite dev server's port). Only these may
+  // frame a render document or open its channel.
+  const canvasOrigins = new Set<string>();
   // Frames load their documents from here, so design code never shares an
   // origin with the canvas (see render-origin.ts).
   const renderServer = Bun.serve({
@@ -549,22 +559,29 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
     fetch: (req: Request) =>
       serveRenderOrigin(req, {
         api: (request) => app.fetch(request),
+        canvasOrigins: () => [...canvasOrigins],
         files: async (request) =>
           (await serveFolderAsset(request, folder.root)) ?? (await hostAsset(request)),
       }),
   });
-  const renderOrigin = `http://${hostname.includes(":") ? `[${hostname}]` : hostname}:${renderServer.port}`;
+  const renderOrigin = `http://${hostLiteral}:${renderServer.port}`;
 
   const server = Bun.serve({
     port: opts.port ?? 7300,
     hostname,
-    async fetch(req: Request, srv): Promise<Response | undefined> {
+    async fetch(incoming: Request, srv): Promise<Response | undefined> {
+      // Only the render port may say who frames a render document; here it
+      // frames nothing (see CANVAS_ORIGINS_HEADER).
+      const req = incoming.headers.has(CANVAS_ORIGINS_HEADER)
+        ? withCanvasOriginsHeader(incoming, [])
+        : incoming;
       const url = new URL(req.url);
 
       if (url.pathname === "/api/render-origin") {
         if (!requestIsLocal({ host: url.host, origin: req.headers.get("origin") })) {
           return new Response("forbidden", { status: 403 });
         }
+        canvasOrigins.add(`http://${url.host}`);
         return Response.json({ origin: renderOrigin });
       }
 
@@ -602,6 +619,7 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
   });
 
   const port = server.port ?? opts.port ?? 7300;
+  canvasOrigins.add(`http://${hostLiteral}:${port}`);
   const assetOrigin = `http://${opts.host ?? "127.0.0.1"}:${port}/`;
   ctx.frames = createFrameFitter(ctx, (screen, viewport) =>
     measureContentHeight(ctx, { jit, bundler, canvasBundler, assetOrigin }, screen, viewport),

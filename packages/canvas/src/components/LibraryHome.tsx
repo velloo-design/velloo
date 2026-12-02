@@ -2,7 +2,7 @@ import { Search, SearchX } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { SnippetMeta } from "../api.ts";
 import { libraryCategories } from "../library-categories.ts";
-import { onRenderOrigin } from "../render-origin.ts";
+import { onRenderOrigin, useRenderOrigin } from "../render-origin.ts";
 import { type LibraryItemRef, useCanvas } from "../store.ts";
 import { Badge } from "./ui/badge.tsx";
 import { Card, CardFooter } from "./ui/card.tsx";
@@ -293,6 +293,8 @@ function TileButton({
   onClick: () => void;
 }) {
   const isSnippet = tile.isSnippet;
+  // Redraw with the real URL once the render origin is known, or moves.
+  useRenderOrigin();
   const url = onRenderOrigin(
     tile.ref.kind === "snippet"
       ? `/api/render/snippet/${encodeURIComponent(tile.ref.id)}?w=480&h=${tile.previewHeight}&v=${themeVersion}${previewMode}`

@@ -5,6 +5,9 @@ import {
   type NodeRect,
   type ParentMessage,
 } from "../iframe-channel.ts";
+import { setRenderOrigin } from "../render-origin.ts";
+
+const RENDER_ORIGIN = "http://127.0.0.1:7400";
 
 /**
  * The iframe channel is small but easy to wedge: a stale `ready` flag
@@ -60,6 +63,7 @@ class FakeIframe {
 let prevMC: typeof globalThis.MessageChannel | undefined;
 
 beforeEach(() => {
+  setRenderOrigin(RENDER_ORIGIN);
   // Bun/node MessageChannel exists in recent versions; make explicit.
   prevMC = (globalThis as { MessageChannel?: typeof MessageChannel }).MessageChannel;
 });
@@ -166,12 +170,20 @@ describe("IframeChannel", () => {
     channel.destroy();
   });
 
-  test("the port goes only to the canvas's own origin until a render origin is known", () => {
+  test("the port goes only to the render origin, and nowhere while there is none", () => {
     const iframe = new FakeIframe();
     const channel = new IframeChannel(iframe as unknown as HTMLIFrameElement, {});
     channel.attach();
-    expect(iframe.contentWindow.origins).toEqual(["/"]);
+    expect(iframe.contentWindow.origins).toEqual([RENDER_ORIGIN]);
     channel.destroy();
+
+    // Unknown — never the canvas's own origin in its place.
+    setRenderOrigin(null);
+    const blind = new FakeIframe();
+    const waiting = new IframeChannel(blind as unknown as HTMLIFrameElement, {});
+    waiting.attach();
+    expect(blind.contentWindow.origins).toEqual([]);
+    waiting.destroy();
   });
 
   test("an error document's headline reaches onReady, and a screen's is null", async () => {

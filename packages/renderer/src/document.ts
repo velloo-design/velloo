@@ -1,6 +1,7 @@
 import { neutralizeCssText, sanitizeGoogleFontSpec, type Viewport } from "@velloo/schema";
 import { CANVAS_RUNTIME } from "./canvas-runtime.ts";
 import { HOST_FILES_PREFIX, HOST_STYLESHEET_ATTRIBUTE } from "./host-files.ts";
+import { withCanvasOrigins } from "./iframe-protocol.ts";
 import { IFRAME_RUNTIME } from "./iframe-runtime.ts";
 import { LIVE_RUNTIME } from "./live-runtime.ts";
 
@@ -70,6 +71,12 @@ export interface DocumentOptions {
    */
   scriptNonce?: string | undefined;
   /**
+   * The exact canvas origins the runtime may take its channel from — the
+   * pages allowed to frame this document. None: only a capture page talking
+   * to itself.
+   */
+  canvasOrigins?: readonly string[] | undefined;
+  /**
    * The app's stylesheets the design is styled by, in cascade order:
    * root-relative paths load the design's stored copies, https URLs as-is.
    */
@@ -105,11 +112,14 @@ export function buildDocument(opts: DocumentOptions): string {
     canvasBundle,
     selectionRing,
     scriptNonce,
+    canvasOrigins,
     hostStylesheets,
     appCss,
   } = opts;
   const script = scriptNonce ? `<script nonce="${escapeHtml(scriptNonce)}">` : "<script>";
-  const runtime = includeRuntime ? `${script}${IFRAME_RUNTIME}</script>` : "";
+  const runtime = includeRuntime
+    ? `${script}${withCanvasOrigins(IFRAME_RUNTIME, canvasOrigins ?? [])}</script>`
+    : "";
   const live = liveBundleUrl
     ? `${script}${LIVE_RUNTIME.replace("__VELLOO_LIVE_BUNDLE_URL__", JSON.stringify(liveBundleUrl))}</script>`
     : "";

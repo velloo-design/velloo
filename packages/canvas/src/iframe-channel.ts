@@ -107,7 +107,8 @@ export class IframeChannel {
   private sendInit(): void {
     if (this.destroyed || this.ready) return;
     const w = this.iframe.contentWindow;
-    if (!w) {
+    const target = renderTargetOrigin();
+    if (!w || target === null) {
       this.scheduleRetry();
       return;
     }
@@ -121,9 +122,7 @@ export class IframeChannel {
     this.port.onmessage = (ev: MessageEvent) => this.handleMessage(ev.data);
     // Only to the render origin: should the frame be showing anything else —
     // not loaded yet, or navigated away — the port is not delivered.
-    w.postMessage({ type: INIT_MESSAGE_TYPE, version: PROTOCOL_VERSION }, renderTargetOrigin(), [
-      channel.port2,
-    ]);
+    w.postMessage({ type: INIT_MESSAGE_TYPE, version: PROTOCOL_VERSION }, target, [channel.port2]);
     this.scheduleRetry();
   }
 

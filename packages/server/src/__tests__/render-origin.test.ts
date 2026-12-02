@@ -50,13 +50,34 @@ describe("the render origin", () => {
     expect(render.port).not.toBe(canvas.port);
   });
 
-  test("serves a screen's document, framed only from loopback", async () => {
+  test("serves a screen's document, framed only by the canvas as it was reached", async () => {
     const res = await fetch(`${renderOrigin}/api/render/home?w=400&h=300`);
     expect(res.status).toBe(200);
     expect(await res.text()).toContain("hello");
-    expect(res.headers.get("content-security-policy")).toContain(
-      "frame-ancestors 'self' http://127.0.0.1:* http://localhost:*",
+    // Its bound address, and `localhost` once a canvas asked from there.
+    const csp = res.headers.get("content-security-policy") ?? "";
+    expect(csp).toContain(`frame-ancestors ${server.url}`);
+    expect(csp).not.toContain(":*");
+
+    const port = new URL(server.url).port;
+    await fetch(`http://localhost:${port}/api/render-origin`).catch(() => null);
+    const again = await fetch(`${renderOrigin}/api/render/home?w=400&h=300`);
+    expect(again.headers.get("content-security-policy")).toContain(
+      `frame-ancestors ${server.url} http://localhost:${port}`,
     );
+  });
+
+  test("the canvas port serves the same document framed by nobody", async () => {
+    // A frame that navigates itself back onto the canvas's origin would reach
+    // into the canvas; there the document refuses to be framed at all.
+    const res = await fetch(`${server.url}/api/render/home?w=400&h=300`);
+    expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    expect(res.headers.get("x-frame-options")).toBe("DENY");
+    // Nor can a request smuggle the render origin's say-so in.
+    const forged = await fetch(`${server.url}/api/render/home?w=400&h=300`, {
+      headers: { "x-velloo-canvas-origins": "http://127.0.0.1:1" },
+    });
+    expect(forged.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
   });
 
   test("answers none of the canvas's API, and never serves the canvas app", async () => {

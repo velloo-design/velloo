@@ -2,6 +2,7 @@ import { type Frame as FrameT, MAX_BOARD_NAME_LENGTH, type ViewportPreset } from
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { frameRenderSrc } from "../frame-render-src.ts";
 import type { IframeChannel } from "../iframe-channel.ts";
+import { useRenderOrigin } from "../render-origin.ts";
 import { useCanvas } from "../store.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { useAnchoredPaths } from "./Frame/anchored-paths.ts";
@@ -57,6 +58,10 @@ export const Frame = memo(function Frame({
   const frameRootRef = useRef<HTMLDivElement>(null);
   // Far frames wait to load until a pan brings them near (useNearViewport.ts).
   const near = useNearViewport(frameRootRef);
+  // No render origin yet (or the daemon is between ports): no document at all,
+  // never one on the canvas's own origin. The frame shows as pending.
+  const renderOrigin = useRenderOrigin();
+  const live = near && renderOrigin !== null;
   const screen = useCanvas((s) => s.screens[frame.screen]);
   const boardTheme = useCanvas((s) => s.boards[boardId]?.theme);
   // Per-screen version for the iframe cache-buster — editing another screen
@@ -145,7 +150,7 @@ export const Frame = memo(function Frame({
     frame,
     iframeRef: frontRef,
     // The iframe mounts once the screen has loaded and the frame is near.
-    hasScreen: hasScreen && near,
+    hasScreen: hasScreen && live,
     savedScrollRef,
     anchoredPathsRef,
     snippetPathsRef,
@@ -238,7 +243,7 @@ export const Frame = memo(function Frame({
             style={{ width: w, height: h }}
           >
             {([0, 1] as const).map((slot) =>
-              srcs[slot] === null || !near ? null : (
+              srcs[slot] === null || !live ? null : (
                 <iframe
                   key={slot}
                   ref={slotRefs[slot]}

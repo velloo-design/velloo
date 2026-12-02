@@ -29,6 +29,7 @@ import {
   registryForScreen,
   renderPassForScreen,
 } from "../mutations/lookup.ts";
+import { canvasOriginsOf } from "../render-origin.ts";
 import { appStylesheetFor } from "../repo/app-stylesheet.ts";
 import { proposalTheme } from "../sketchbook/sketchbook.ts";
 import { classNamesIn, specimenScreen } from "../specimen.ts";
@@ -43,21 +44,30 @@ import { renderErrorDocument } from "./render-error.ts";
  * a sanitizer bypass has nothing to execute. Styles, fonts and images stay
  * unrestricted: designs load Google Fonts and remote imagery.
  *
- * They are served from the render origin, a port of their own, so design and
- * repository code never shares an origin with the canvas (render-origin.ts).
- * The canvas frames them from another loopback port, which `frame-ancestors`
- * names by host; `X-Frame-Options` can't express a cross-origin framer, so it
- * is left off. `sandbox` keeps their own origin (`allow-same-origin` is the
- * render origin, not the canvas's) so host components' storage and module
- * imports work, and takes top navigation, popups, dialogs and form submission
- * away.
+ * They are meant to be framed only from the render origin, a port of their own,
+ * so design and repository code never shares an origin with the canvas
+ * (render-origin.ts), and only by the canvas itself: `frame-ancestors` names
+ * the exact canvas origins the render origin passes along. Fetched from the
+ * canvas port they name none and are `frame-ancestors 'none'` — otherwise a
+ * framed document could navigate itself back onto the canvas's origin and reach
+ * into it. CSP can't name an IPv6 host (Chromium reads `http://[::1]:7300` as
+ * `'none'`), so a canvas reached at one leaves the directive off, and the
+ * runtime's exact-origin check on the channel is what holds. `sandbox` keeps
+ * the documents' own origin (`allow-same-origin` is the render origin, not the
+ * canvas's) so host components' storage and module imports work, and takes top
+ * navigation, popups, dialogs and form submission away.
  */
-function renderCsp(nonce: string): string {
+function renderCsp(nonce: string, canvasOrigins: readonly string[]): string {
+  const nameable = canvasOrigins.every((o) => !o.includes("["));
   return [
     `script-src 'nonce-${nonce}' 'strict-dynamic' 'report-sample'`,
     "object-src 'none'",
     "base-uri 'none'",
-    "frame-ancestors 'self' http://127.0.0.1:* http://localhost:*",
+    ...(canvasOrigins.length === 0
+      ? ["frame-ancestors 'none'"]
+      : nameable
+        ? [`frame-ancestors ${canvasOrigins.join(" ")}`]
+        : []),
     "sandbox allow-scripts allow-same-origin",
   ].join("; ");
 }
@@ -129,10 +139,12 @@ export function createRenderRouter(
     const owner = opts.libraryOf ?? screen;
     const dark = c.req.query("mode") === "dark";
     const nonce = randomBytes(16).toString("base64");
-    const headers = {
+    const canvasOrigins = canvasOriginsOf(c.req.raw);
+    const headers: Record<string, string> = {
       "Content-Type": "text/html; charset=utf-8",
-      "Content-Security-Policy": renderCsp(nonce),
+      "Content-Security-Policy": renderCsp(nonce, canvasOrigins),
     };
+    if (canvasOrigins.length === 0) headers["X-Frame-Options"] = "DENY";
     try {
       const snapshotCss = await jit.build(opts.extraCandidates);
       const theme = opts.theme ?? themeByName(f, c.req.query("theme"));
@@ -154,6 +166,7 @@ export function createRenderRouter(
         ...(canvasBundle ? { canvasBundle } : {}),
         ...(opts.selectionRing ? { selectionRing: true } : {}),
         scriptNonce: nonce,
+        canvasOrigins,
         hostStylesheets: hostStylesheetsForScreen(ctx, owner),
       });
       return c.body(html, 200, headers);
@@ -178,7 +191,13 @@ export function createRenderRouter(
               hint: "The message above is the renderer's own. It usually names the snippet or the node it choked on.",
             };
       return c.body(
-        renderErrorDocument({ ...page, screenName: screen.name, dark, scriptNonce: nonce }),
+        renderErrorDocument({
+          ...page,
+          screenName: screen.name,
+          dark,
+          scriptNonce: nonce,
+          canvasOrigins,
+        }),
         500,
         headers,
       );

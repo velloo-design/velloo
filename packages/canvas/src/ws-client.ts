@@ -4,6 +4,7 @@ import { setApiConnected } from "./api/connection.ts";
 import { fetchSnippet } from "./api.ts";
 import { announceCommentArrival } from "./comment-arrivals.ts";
 import { announceLanguageChange } from "./language-notice.ts";
+import { refreshRenderOrigin } from "./render-origin.ts";
 import { announceSketchbookChange } from "./sketchbook-notice.ts";
 import { parseActivityEntry } from "./store/activity.ts";
 import { useCanvas } from "./store.ts";
@@ -40,8 +41,12 @@ export function connectWs(): () => void {
     const url = `${proto}//${window.location.host}/ws`;
     socket = new WebSocket(url);
 
-    socket.onopen = () => {
+    socket.onopen = async () => {
       retryDelay = 250;
+      // A restarted daemon serves frames from a new port. Ask before saying
+      // the canvas is connected again, so frames recompute their src against
+      // the new one rather than reloading on the dead one first.
+      await refreshRenderOrigin();
       setApiConnected(true);
       const state = useCanvas.getState();
       const wasDisconnected = state.wsEverConnected && !state.wsConnected;

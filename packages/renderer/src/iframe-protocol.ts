@@ -33,23 +33,35 @@ export const HOVER_RING = "#60a5fa";
 /** `window.postMessage` envelope that carries the MessageChannel port. */
 export const INIT_MESSAGE_TYPE = "__velloo_init";
 
+const CANVAS_ORIGINS_TOKEN = "__VELLOO_CANVAS_ORIGINS__";
+/** A canvas origin: plain http on a loopback name, with its port. */
+const CANVAS_ORIGIN = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):\d{1,5}$/;
+
+/**
+ * Fill a runtime's list of the origins it takes the channel from. Anything
+ * that isn't a loopback http origin is dropped; none at all means only a
+ * capture page talking to itself.
+ */
+export function withCanvasOrigins(js: string, origins: readonly string[]): string {
+  const valid = origins.filter((o) => CANVAS_ORIGIN.test(o));
+  return js.replace(CANVAS_ORIGINS_TOKEN, JSON.stringify(valid));
+}
+
 /**
  * JS source of `fromCanvas(ev)`: is this `message` event the canvas handing a
- * rendered document its channel? Rendered documents live on the render origin
- * and the canvas on another loopback port, so the sender must be the window
- * framing this one, on a loopback origin. A capture page's opaque document
- * (`setContent`'s about:blank) talks to itself, and an opaque origin reads as
- * "null" whoever sent it, so there only the sender's identity can be checked.
+ * rendered document its channel? Only from the window framing this one, and
+ * only from one of the exact canvas origins the server named when it rendered
+ * the document ({@link withCanvasOrigins}) — not any loopback page, which
+ * would let another local dev server open the channel. A capture page's
+ * opaque document (`setContent`'s about:blank) talks to itself, and an opaque
+ * origin reads as "null" whoever sent it, so there only the sender's identity
+ * can be checked.
  */
-export const FROM_CANVAS_JS = String.raw`function fromCanvas(ev) {
+export const FROM_CANVAS_JS = String.raw`const CANVAS_ORIGINS = ${CANVAS_ORIGINS_TOKEN};
+  function fromCanvas(ev) {
     if (ev.source !== window.parent) return false;
     if (ev.origin === 'null') return location.origin === 'null';
-    try {
-      const url = new URL(ev.origin);
-      return url.protocol === 'http:' && (url.hostname === '127.0.0.1' || url.hostname === 'localhost' || url.hostname === '[::1]');
-    } catch (e) {
-      return false;
-    }
+    return CANVAS_ORIGINS.indexOf(ev.origin) !== -1;
   }`;
 
 /**

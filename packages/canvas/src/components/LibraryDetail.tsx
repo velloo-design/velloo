@@ -4,7 +4,7 @@ import { PanelsTopLeft } from "lucide-react";
 import { useMemo } from "react";
 import type { SnippetMeta } from "../api.ts";
 import { categoryForComponent } from "../library-categories.ts";
-import { onRenderOrigin } from "../render-origin.ts";
+import { onRenderOrigin, useRenderOrigin } from "../render-origin.ts";
 import { formatParamDefault } from "../snippet-params.ts";
 import { type LibraryItemRef, libraryFor, libraryStatusKey, useCanvas } from "../store.ts";
 import { FidelityChip, useLibraryStatus } from "./Fidelity.tsx";
@@ -58,6 +58,8 @@ function ComponentDetail({ item }: { item: LibraryItemRef }) {
   const variants = (variantProp?.enumValues ?? []) as string[];
   const sizes = (sizeProp?.enumValues ?? []) as string[];
 
+  // Redraw with the real URL once the render origin is known, or moves.
+  useRenderOrigin();
   const renderUrl = (props?: Record<string, unknown>, opts?: { w?: number; h?: number }) => {
     const w = opts?.w ?? 480;
     const h = opts?.h ?? 180;

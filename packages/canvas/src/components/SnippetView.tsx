@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { postMutate } from "../api/http.ts";
 import { fetchSnippet, type SnippetMeta } from "../api.ts";
 import { IframeChannel } from "../iframe-channel.ts";
-import { onRenderOrigin } from "../render-origin.ts";
+import { onRenderOrigin, useRenderOrigin } from "../render-origin.ts";
 import { useCanvas } from "../store.ts";
 import { toastError } from "../toast.ts";
 import { Inspector } from "./Inspector.tsx";
@@ -115,6 +115,8 @@ export function SnippetView({ snippetId, snippetMeta, presets }: Props) {
   const [viewport, setViewport] = useState<ViewportPreset>(initialPreset);
 
   const previewModeQs = designMode === "dark" ? "&mode=dark" : "";
+  // Redraw with the real URL once the render origin is known, or moves.
+  useRenderOrigin();
   const previewUrl = onRenderOrigin(
     `/api/render/snippet-body/${encodeURIComponent(snippetId)}?w=${viewport.w}&h=${viewport.h}&v=${themeVersion}.${screenRev}${previewModeQs}`,
   );
