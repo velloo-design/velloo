@@ -99,11 +99,13 @@ export async function retryTransientScreenshot<T>(take: () => Promise<T>): Promi
  * A page's picture with its motion and caret held still, so a marquee or a
  * blinking cursor can't read as a difference between two captures of it.
  * `timeout` bounds the capture; without one Playwright's default applies.
+ * A `jpegQuality` takes a JPEG instead of a PNG.
  */
 export async function capturePagePng(
   page: Page,
   fullPage: boolean,
   timeout?: number,
+  jpegQuality?: number,
 ): Promise<Buffer> {
   return retryTransientScreenshot(() =>
     page.screenshot({
@@ -111,6 +113,7 @@ export async function capturePagePng(
       animations: "disabled",
       caret: "hide",
       ...(timeout === undefined ? {} : { timeout }),
+      ...(jpegQuality === undefined ? {} : { type: "jpeg", quality: jpegQuality }),
     }),
   );
 }

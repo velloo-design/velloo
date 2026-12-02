@@ -1,5 +1,10 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { type CaptureNodeRect, captureScreenshot } from "@velloo/renderer";
+import {
+  type CaptureNodeRect,
+  CHROMIUM_INSTALL_CMD,
+  captureScreenshot,
+  chromiumExecutable,
+} from "@velloo/renderer";
 import {
   type Board,
   CommentBoundsSchema,
@@ -37,10 +42,13 @@ export const SCREEN_VIEW_URI = "ui://velloo/screen-view.html";
 const APP_ONLY = { ui: { visibility: ["app"] } };
 /**
  * Claude drops a tool result over ~150k characters and the view never
- * hydrates; a full-page 1440px PNG of an ordinary screen is already near that.
- * The budget leaves room for the rects and threads beside the image.
+ * hydrates. The budget leaves room for the rects and threads beside the image.
+ * The capture is a JPEG: a screen with photographs measured 2.3M base64
+ * characters as a full-size PNG and still 177k at quarter scale, against 370k
+ * and 35k as a JPEG at this quality.
  */
-const PNG_BASE64_BUDGET = 110_000;
+const IMAGE_BASE64_BUDGET = 110_000;
+const JPEG_QUALITY = 80;
 const MIN_SCALE = 0.25;
 
 /** Whether the client's `initialize` says it renders MCP App views. */
@@ -159,6 +167,7 @@ export function registerScreenViewApp(
   bundler: LiveBundler,
   canvasBundler: CanvasBundler,
   assetOrigin?: string,
+  findBrowser: () => Promise<string | null> = chromiumExecutable,
 ): void {
   const liveUrl = makeLiveUrl(ctx, bundler);
   const canvasBundle = makeCanvasBundle(ctx, canvasBundler);
@@ -217,6 +226,13 @@ export function registerScreenViewApp(
       if (!screen) return errorResult(`Screen not found: ${screenId}`);
       const at = placementOf(ctx, screenId, { boardId, frameId });
       if (!isPlacement(at)) return at;
+      // Without it the view could only show an install hint to someone who
+      // may never open a terminal; the agent can tell them what to run.
+      if (!(await findBrowser())) {
+        return errorResult(
+          `The inline view renders with a headless browser, which isn't installed. Ask the person to run \`${CHROMIUM_INSTALL_CMD}\` in a terminal once, then call show_screen again; no restart is needed.`,
+        );
+      }
       const name = screen.name || screenId;
       const link = canvasLink(assetOrigin, screenId, at);
       return {
@@ -276,24 +292,26 @@ export function registerScreenViewApp(
         assetOrigin,
       });
       let scale = 1;
-      let capture = await captureScreenshot({ html, viewport, fullPage: true });
+      const jpegQuality = JPEG_QUALITY;
+      let capture = await captureScreenshot({ html, viewport, fullPage: true, jpegQuality });
       let size = Math.ceil(capture.png.byteLength / 3) * 4;
-      // PNG bytes grow roughly with pixel area, so each try scales by the
+      // Image bytes grow roughly with pixel area, so each try scales by the
       // square root of the overshoot; a guess that still lands over gets one
       // more go before the floor.
-      for (let tries = 0; size > PNG_BASE64_BUDGET && scale > MIN_SCALE && tries < 3; tries++) {
-        scale = Math.max(MIN_SCALE, scale * Math.sqrt(PNG_BASE64_BUDGET / size) * 0.95);
+      for (let tries = 0; size > IMAGE_BASE64_BUDGET && scale > MIN_SCALE && tries < 3; tries++) {
+        scale = Math.max(MIN_SCALE, scale * Math.sqrt(IMAGE_BASE64_BUDGET / size) * 0.95);
         capture = await captureScreenshot({
           html,
           viewport,
           fullPage: true,
           deviceScaleFactor: scale,
+          jpegQuality,
         });
         size = Math.ceil(capture.png.byteLength / 3) * 4;
       }
       // A host drops an oversize result without telling the view, which
       // would then wait forever; an error it can show instead.
-      if (size > PNG_BASE64_BUDGET) {
+      if (size > IMAGE_BASE64_BUDGET) {
         return errorResult(
           `This frame is too tall to show inline, even at ${Math.round(MIN_SCALE * 100)}% scale. Open it in Velloo instead.`,
         );
@@ -307,7 +325,8 @@ export function registerScreenViewApp(
           name: screen.name || screenId,
           viewport,
           scale,
-          png: capture.png.toString("base64"),
+          mimeType: "image/jpeg",
+          image: capture.png.toString("base64"),
           rects: capture.nodeRects.map(roundRect),
           threads,
         },

@@ -56,6 +56,7 @@ export interface CaptureNodeRect {
 }
 
 export interface CaptureResult {
+  /** The picture: a PNG, or a JPEG when `jpegQuality` was asked for. */
   png: Buffer;
   /** Bounding rects in CSS pixels (multiply by deviceScaleFactor for image px). */
   nodeRects: CaptureNodeRect[];
@@ -329,6 +330,11 @@ export async function captureScreenshot(
   opts: Omit<ScreenshotOptions, "outPath" | "clipSelector"> & {
     dom?: boolean;
     freeze?: boolean;
+    /**
+     * Take a JPEG at this quality (0–100). A photograph's PNG is several times
+     * its JPEG, so this is for a picture that has to fit a size budget.
+     */
+    jpegQuality?: number;
   },
 ): Promise<CaptureResult> {
   return withContext(
@@ -355,7 +361,12 @@ export async function captureScreenshot(
           };
         }),
       );
-      const png = await capturePagePng(page, opts.fullPage ?? true, CAPTURE_TIMEOUT_MS);
+      const png = await capturePagePng(
+        page,
+        opts.fullPage ?? true,
+        CAPTURE_TIMEOUT_MS,
+        opts.jpegQuality,
+      );
       const dom = opts.dom ? await extractDom(page) : undefined;
       const canvas = await canvasMountState(page);
       const missing = await missingHostStylesheets(page, opts.html);
