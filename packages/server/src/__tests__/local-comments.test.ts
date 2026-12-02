@@ -376,6 +376,10 @@ describe("cloud comment scope", () => {
     manage = undefined;
     cloud = Bun.serve({
       port: 0,
+      // On the address the service calls. Bound to every interface instead,
+      // it can be handed a port another test's server holds on 127.0.0.1,
+      // and that server then answers this test's requests.
+      hostname: "127.0.0.1",
       fetch: async (request) => {
         const url = new URL(request.url);
         if (request.method === "GET" && url.pathname === "/v1/comment-threads") {
