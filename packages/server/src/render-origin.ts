@@ -1,0 +1,61 @@
+import { HOST_FILES_PREFIX } from "@velloo/renderer";
+import { hostIsLoopback } from "./security.ts";
+
+/**
+ * The render origin: a second loopback port that serves the documents the
+ * canvas shows in its frames, and nothing else.
+ *
+ * Those documents run design-authored markup, live islands and the host app's
+ * own components. On the canvas's origin, any of that could reach into
+ * `parent.document` — press approve on an agent's request, publish, edit the
+ * design — or call the unauthenticated `/api/*` directly. On an origin of
+ * their own they can do neither: the browser keeps them out of the canvas's
+ * DOM, and the canvas's API refuses a request whose `Origin` is not the canvas
+ * itself (`requestIsLocal`). What a rendered document needs from here is a
+ * handful of reads — its own render, the bundles it imports, the host's files
+ * and the design's assets — plus the client mount's diagnostics beacon.
+ *
+ * A real origin rather than an opaque sandbox, because host components keep
+ * working there: `localStorage`, module imports and webfonts all behave as they
+ * do in the app.
+ */
+
+/** The GET routes a rendered document loads from, by exact path or prefix. */
+const READS = new Set(["/api/canvas/bundle.js", "/api/live/bundle.js", "/api/live/bundle-app.js"]);
+const READ_PREFIXES = ["/api/render/", `${HOST_FILES_PREFIX}/`];
+/** The one write: the client mount reporting what failed to draw, by beacon. */
+const DIAGNOSTICS = "/api/canvas/runtime-diagnostics";
+
+export interface RenderOriginRoutes {
+  /** The daemon's API app (its own loopback guard still applies). */
+  api(req: Request): Response | Promise<Response>;
+  /** The design's assets and an HTML design's root-relative host files; null ⇒ none. */
+  files(req: Request): Promise<Response | null>;
+}
+
+export function renderOriginAllows(method: string, pathname: string): boolean {
+  if (method === "POST") return pathname === DIAGNOSTICS;
+  if (method !== "GET" && method !== "HEAD") return false;
+  return READS.has(pathname) || READ_PREFIXES.some((prefix) => pathname.startsWith(prefix));
+}
+
+export async function serveRenderOrigin(
+  req: Request,
+  routes: RenderOriginRoutes,
+): Promise<Response> {
+  const url = new URL(req.url);
+  if (!hostIsLoopback(url.host)) return new Response("forbidden", { status: 403 });
+  if (url.pathname.startsWith("/api/") || url.pathname === "/ws") {
+    if (!renderOriginAllows(req.method, url.pathname)) {
+      return new Response("forbidden: not a render route", { status: 403 });
+    }
+    return routes.api(req);
+  }
+  // Never the canvas app: served here it would share an origin with the very
+  // documents this port exists to keep away from it.
+  if (req.method === "GET" || req.method === "HEAD") {
+    const file = await routes.files(req);
+    if (file) return file;
+  }
+  return new Response("not found", { status: 404 });
+}

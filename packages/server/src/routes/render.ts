@@ -36,26 +36,28 @@ import type { TailwindJit } from "../styles/tailwind-jit.ts";
 import { renderErrorDocument } from "./render-error.ts";
 
 /**
- * Rendered documents are same-origin with the canvas, whose `/api/*` routes are
- * unauthenticated, and they inline design-authored SVG behind a sanitizer. Only
- * scripts carrying this response's nonce run — the inline runtimes — and
- * `'strict-dynamic'` extends that trust to what they load (the live and canvas
- * bundles, by `import()`), so a sanitizer bypass has nothing to execute.
- * Styles, fonts and images stay unrestricted: designs load Google Fonts and
- * remote imagery.
+ * Rendered documents inline design-authored SVG behind a sanitizer, and the
+ * daemon's `/api/*` routes are unauthenticated. Only scripts carrying this
+ * response's nonce run — the inline runtimes — and `'strict-dynamic'` extends
+ * that trust to what they load (the live and canvas bundles, by `import()`), so
+ * a sanitizer bypass has nothing to execute. Styles, fonts and images stay
+ * unrestricted: designs load Google Fonts and remote imagery.
  *
- * `sandbox` keeps the origin (`allow-same-origin`): the canvas reads and
- * restyles these documents directly — node rects, selection overrides, scroll
- * restore, the render-error meta — which an opaque origin would forbid. What
- * it does take away from design and repository code is navigating the canvas,
- * popups, dialogs and form submission. Only the canvas may frame them.
+ * They are served from the render origin, a port of their own, so design and
+ * repository code never shares an origin with the canvas (render-origin.ts).
+ * The canvas frames them from another loopback port, which `frame-ancestors`
+ * names by host; `X-Frame-Options` can't express a cross-origin framer, so it
+ * is left off. `sandbox` keeps their own origin (`allow-same-origin` is the
+ * render origin, not the canvas's) so host components' storage and module
+ * imports work, and takes top navigation, popups, dialogs and form submission
+ * away.
  */
 function renderCsp(nonce: string): string {
   return [
     `script-src 'nonce-${nonce}' 'strict-dynamic' 'report-sample'`,
     "object-src 'none'",
     "base-uri 'none'",
-    "frame-ancestors 'self'",
+    "frame-ancestors 'self' http://127.0.0.1:* http://localhost:*",
     "sandbox allow-scripts allow-same-origin",
   ].join("; ");
 }
@@ -130,7 +132,6 @@ export function createRenderRouter(
     const headers = {
       "Content-Type": "text/html; charset=utf-8",
       "Content-Security-Policy": renderCsp(nonce),
-      "X-Frame-Options": "SAMEORIGIN",
     };
     try {
       const snapshotCss = await jit.build(opts.extraCandidates);
@@ -176,7 +177,11 @@ export function createRenderRouter(
               detail: err instanceof Error ? err.message : String(err),
               hint: "The message above is the renderer's own. It usually names the snippet or the node it choked on.",
             };
-      return c.body(renderErrorDocument({ ...page, screenName: screen.name, dark }), 500, headers);
+      return c.body(
+        renderErrorDocument({ ...page, screenName: screen.name, dark, scriptNonce: nonce }),
+        500,
+        headers,
+      );
     }
   };
 

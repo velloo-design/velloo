@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { Theme } from "@velloo/schema";
-import { $, $$, domSuite, interact, layOut, mount, text } from "./dom.ts";
+import type { ChildMessage } from "../iframe-channel.ts";
+import { $, $$, domSuite, interact, layOut, mount, settle, text } from "./dom.ts";
 
 /**
  * The specimen beside the design-language stage. It is the only thing that
@@ -75,6 +76,31 @@ const src = (scheme: string) => new URL(front(scheme).getAttribute("src") as str
 const toggle = (name: string) =>
   $$("[role='radio']").find((el) => text(el) === name) as HTMLButtonElement;
 const noDarkNote = () => text(document.body).includes("no dark palette yet");
+
+/**
+ * Stand in for the document in an iframe: catch the channel port the canvas
+ * hands it and answer through it, as the frame's runtime would.
+ */
+function connect(el: HTMLIFrameElement) {
+  const received: Array<{ type: string; id?: string; value?: unknown }> = [];
+  let port: MessagePort | null = null;
+  Object.defineProperty(el, "contentWindow", {
+    configurable: true,
+    value: {
+      postMessage(_msg: unknown, _origin: string, transfer: Transferable[]) {
+        port = transfer[0] as MessagePort;
+        port.onmessage = (ev) => received.push(ev.data);
+      },
+    },
+  });
+  return {
+    received,
+    async reply(msg: ChildMessage) {
+      port?.postMessage(msg);
+      await settle();
+    },
+  };
+}
 
 async function load(el: HTMLIFrameElement): Promise<void> {
   await interact(() => {
@@ -245,37 +271,22 @@ domSuite("following the theme as it is edited", () => {
 
   test("the new render opens where the last one was scrolled", async () => {
     await show();
-    const scrolled: Array<() => void> = [];
-    const shown = {
-      scrollX: 0,
-      scrollY: 0,
-      addEventListener: (_: string, fn: () => void) => scrolled.push(fn),
-    };
-    Object.defineProperty(front("light"), "contentWindow", { value: shown });
+    const shown = connect(front("light"));
     await load(front("light"));
-    shown.scrollY = 640;
-    for (const fn of scrolled) fn();
+    await shown.reply({ type: "ready" });
+    await shown.reply({ type: "scrollPos", x: 0, y: 640 });
 
+    // The canvas can't scroll a document on the render origin, so the reload
+    // carries the offset for the frame's own runtime to apply.
     await interact(() => useCanvas.setState({ themeVersion: 2 }));
-    const moved: Array<[number, number]> = [];
-    Object.defineProperty(back("light"), "contentWindow", {
-      value: {
-        addEventListener: () => {},
-        scrollTo: (x: number, y: number) => moved.push([x, y]),
-      },
-    });
-    await load(back("light") as HTMLIFrameElement);
-    expect(moved).toEqual([[0, 640]]);
+    expect(back("light")?.getAttribute("src")).toEndWith("#velloo-scroll=0,640");
   });
 
   test("a face being browsed is painted on the specimen before it is committed", async () => {
     await show();
-    const doc = new DOMParser().parseFromString(
-      "<html><head></head><body></body></html>",
-      "text/html",
-    );
-    Object.defineProperty(front("light"), "contentDocument", { value: doc });
+    const shown = connect(front("light"));
     await load(front("light"));
+    await shown.reply({ type: "ready" });
 
     // A system face: nothing to fetch, so the override is the whole preview.
     await interact(() =>
@@ -283,12 +294,16 @@ domSuite("following the theme as it is edited", () => {
         fontDraft: { role: "display", family: "Georgia", stack: "Georgia, serif" },
       }),
     );
-    expect(doc.getElementById("__velloo-theme-draft")?.textContent).toContain(
-      "--font-display: Georgia, serif",
-    );
+    await settle();
+    const draft = () =>
+      shown.received
+        .filter((m) => m.type === "setOverride" && m.id === "__velloo-theme-draft")
+        .at(-1) as { value: string | null } | undefined;
+    expect(draft()?.value).toContain("--font-display: Georgia, serif");
 
     await interact(() => useCanvas.setState({ fontDraft: null }));
-    expect(doc.getElementById("__velloo-theme-draft")).toBeNull();
+    await settle();
+    expect(draft()?.value).toBeNull();
   });
 });
 

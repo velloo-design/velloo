@@ -1,5 +1,6 @@
 import type { ComponentGroup, PropDescriptor } from "@velloo/provider";
 import type { RepoComponentRef } from "@velloo/schema";
+import { onRenderOrigin } from "../render-origin.ts";
 import { getJson } from "./discovery.ts";
 import { type ComponentDiagnostic, fetchStatus } from "./fidelity.ts";
 
@@ -87,7 +88,7 @@ export function repoRenderUrl(
   qs.set("h", String(opts.h ?? 200));
   if (opts.v !== undefined) qs.set("v", String(opts.v));
   if (opts.dark) qs.set("mode", "dark");
-  return `/api/render/repo/${encodeURIComponent(id)}?${qs.toString()}`;
+  return onRenderOrigin(`/api/render/repo/${encodeURIComponent(id)}?${qs.toString()}`);
 }
 
 /** How the app writes the import: a default export binds its own name. */

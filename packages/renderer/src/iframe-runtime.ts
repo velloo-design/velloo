@@ -1,4 +1,10 @@
-import { COMPUTED_PROPS, HOVER_RING, PROTOCOL_VERSION, SELECT_RING } from "./iframe-protocol.ts";
+import {
+  COMPUTED_PROPS,
+  FROM_CANVAS_JS,
+  HOVER_RING,
+  PROTOCOL_VERSION,
+  SELECT_RING,
+} from "./iframe-protocol.ts";
 
 /**
  * Inlined into every rendered design HTML doc. Establishes a Storybook-style
@@ -503,6 +509,42 @@ export const IFRAME_RUNTIME = String.raw`
     else if (msg.type === 'setChromeScale') setChromeScale(msg.scale);
     else if (msg.type === 'applySnippetFocus') applySnippetFocus(msg.snippetId);
     else if (msg.type === 'restoreScroll') window.scrollTo(msg.x || 0, msg.y || 0);
+    else if (msg.type === 'setOverride') setOverride(msg.id, msg.tag, msg.value);
+  }
+
+  // Canvas-owned head elements (the comment cursor, live theme and font
+  // previews). Only a style or a stylesheet link, and only by an id the canvas
+  // names, so the channel can't be used to put anything else in the document.
+  function setOverride(id, tag, value) {
+    if (typeof id !== 'string' || id.indexOf('__velloo-') !== 0) return;
+    if (tag !== 'style' && tag !== 'link') return;
+    const existing = document.getElementById(id);
+    if (typeof value !== 'string') {
+      if (existing) existing.remove();
+      return;
+    }
+    let el = existing && existing.tagName.toLowerCase() === tag ? existing : null;
+    if (!el) {
+      if (existing) existing.remove();
+      el = document.createElement(tag);
+      el.id = id;
+      document.head.appendChild(el);
+    }
+    if (tag === 'style') el.textContent = value;
+    else if (/^https?:/.test(value)) {
+      el.rel = 'stylesheet';
+      el.href = value;
+    }
+  }
+
+  /** What a comment anchors on: the clicked node's box and text. */
+  function anchorOf(path) {
+    if (path === null) return {};
+    const el = document.querySelector(pathSelector(path));
+    if (!el) return {};
+    const r = el.getBoundingClientRect();
+    const text = (el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 500);
+    return { bounds: { x: r.x, y: r.y, w: r.width, h: r.height }, text: text };
   }
 
   function send(msg) {
@@ -536,7 +578,7 @@ export const IFRAME_RUNTIME = String.raw`
     }
     const snippetPath = findSnippetPath(ev.target);
     // null path = empty space inside the frame → parent clears selection.
-    if (snippetPath === undefined) send({ type: 'select', path: path });
+    if (snippetPath === undefined) send(Object.assign({ type: 'select', path: path }, anchorOf(path)));
     else send({ type: 'select', path: path, snippetPath: snippetPath, instance: instanceIndex(ev.target, snippetPath) });
   }, true);
 
@@ -644,6 +686,16 @@ export const IFRAME_RUNTIME = String.raw`
   // it after a reload — the iframe src embeds theme/version params, so a
   // dark-mode toggle or theme edit is a full navigation that would otherwise
   // reset scroll to the top.
+  // A reload lands in the canvas's hidden back buffer; it asks for the scroll
+  // offset the visible one was at in the URL's fragment, so the swap shows the
+  // same place rather than the top. Applied at load, once the page has its
+  // height — before the frame element's own load event lets the canvas swap.
+  const scrollHint = /^#velloo-scroll=(\d+),(\d+)$/.exec(location.hash);
+  if (scrollHint) {
+    history.replaceState(null, '', location.pathname + location.search);
+    window.addEventListener('load', () => window.scrollTo(Number(scrollHint[1]), Number(scrollHint[2])));
+  }
+
   let scrollTimer = 0;
   window.addEventListener('scroll', () => {
     if (scrollTimer) clearTimeout(scrollTimer);
@@ -654,14 +706,11 @@ export const IFRAME_RUNTIME = String.raw`
     }, 120);
   }, { passive: true });
 
-  // Wait for the parent to send a port via window.postMessage. Only the window
-  // framing this document may open the channel, and only from this document's
-  // own origin. An opaque origin (a headless capture's about:blank, or a frame
-  // sandboxed without allow-same-origin) serializes as "null" whoever sent it,
-  // so there the sender's identity is all that can be checked.
+  // Wait for the parent to send a port via window.postMessage — only the
+  // canvas framing this document may (see FROM_CANVAS_JS).
+  ${FROM_CANVAS_JS}
   window.addEventListener('message', (ev) => {
-    if (ev.source !== window.parent) return;
-    if (location.origin !== 'null' && ev.origin !== location.origin) return;
+    if (!fromCanvas(ev)) return;
     if (ev.data && ev.data.type === '__velloo_init' && ev.ports && ev.ports[0]) {
       port = ev.ports[0];
       port.onmessage = handleParentMessage;

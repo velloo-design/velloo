@@ -166,9 +166,11 @@ describe("script policy on rendered documents", () => {
   test("only the canvas frames them, and their code can't steer it", async () => {
     const res = await app.fetch(new Request("http://localhost/api/render/snippet/stat-card"));
     const csp = res.headers.get("content-security-policy") ?? "";
-    expect(csp).toContain("frame-ancestors 'self'");
-    expect(res.headers.get("x-frame-options")).toBe("SAMEORIGIN");
-    // The canvas reads these documents' DOM, so the origin stays; top
+    // Served from the render origin and framed by the canvas on another
+    // loopback port; X-Frame-Options can't name a cross-origin framer.
+    expect(csp).toContain("frame-ancestors 'self' http://127.0.0.1:* http://localhost:*");
+    expect(res.headers.get("x-frame-options")).toBeNull();
+    // Their own origin stays for host components' storage and imports; top
     // navigation, popups, modals and forms do not.
     expect(csp).toContain("sandbox allow-scripts allow-same-origin");
     expect(csp).not.toMatch(/allow-(top-navigation|popups|modals|forms)/);
@@ -286,11 +288,22 @@ describe("a render that fails outright", () => {
     expect(html).not.toContain("This screen didn't render");
   });
 
-  test("carries no Tailwind, theme CSS or script — it has to render when the screen can't", async () => {
+  test("carries no Tailwind or theme CSS — it has to render when the screen can't", async () => {
     const res = await app.fetch(new Request("http://localhost/api/render/broken"));
     const html = await res.text();
-    expect(html).not.toContain("<script");
     expect(html).not.toContain("--velloo");
+  });
+
+  test("its one script answers the frame's handshake with the headline, under the nonce", async () => {
+    // The canvas is on another origin and can't read the document, so the
+    // error has to be told to it.
+    const res = await app.fetch(new Request("http://localhost/api/render/broken"));
+    const nonce = /'nonce-([^']+)'/.exec(res.headers.get("content-security-policy") ?? "")?.[1];
+    const html = await res.text();
+    const scripts = [...html.matchAll(/<script\b([^>]*)>/g)].map((m) => m[1] ?? "");
+    expect(scripts).toEqual([` nonce="${nonce}"`]);
+    expect(html).toContain("renderError: meta ? meta.getAttribute('content')");
+    expect(html).toContain("fromCanvas(ev)");
   });
 
   test("follows the frame's light/dark mode", async () => {

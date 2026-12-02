@@ -9,12 +9,12 @@
  * that renders nothing, so the one case that most needs explaining was the one
  * case that said least.
  *
- * Deliberately self-contained: no Tailwind, no theme CSS, no fonts, no script.
- * Whatever went wrong upstream, this document has to be renderable — which is
- * also why the canvas learns what happened from a meta tag here rather than
- * from a message this document would have to run code to post.
+ * Deliberately self-contained: no Tailwind, no theme CSS, no fonts. Whatever
+ * went wrong upstream, this document has to be renderable. Its one script
+ * answers the canvas's handshake with the headline in the meta tag: the canvas
+ * is on another origin and can't read the document for itself.
  */
-import { RENDER_ERROR_META } from "@velloo/renderer/iframe-protocol";
+import { RENDER_ERROR_HANDSHAKE, RENDER_ERROR_META } from "@velloo/renderer/iframe-protocol";
 
 /**
  * Grounds and text per mode, from the brand token table. The mark's amber and
@@ -68,6 +68,8 @@ export interface RenderErrorPage {
   hint: string;
   screenName: string;
   dark: boolean;
+  /** The response's CSP nonce, for the handshake script. */
+  scriptNonce?: string | undefined;
 }
 
 /**
@@ -121,5 +123,5 @@ export function renderErrorDocument(page: RenderErrorPage): string {
 <p class="lede">${escapeHtml(page.lede)}</p>
 <pre>${escapeHtml(page.detail)}</pre>
 <p class="hint">${escapeHtml(page.hint)}</p>
-</main></body></html>`;
+</main>${page.scriptNonce ? `<script nonce="${escapeHtml(page.scriptNonce)}">${RENDER_ERROR_HANDSHAKE}</script>` : ""}</body></html>`;
 }

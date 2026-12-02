@@ -46,6 +46,7 @@ import { measureContentHeight } from "./mcp/tools/screenshot-helpers.ts";
 import type { MutationContext } from "./mutations/index.ts";
 import { resolveProviders } from "./providers.ts";
 import { PublishRunner } from "./publish-run.ts";
+import { serveRenderOrigin } from "./render-origin.ts";
 import { createRepoComponents } from "./repo/store.ts";
 import { hostAssetRequest } from "./routes/host-files.ts";
 import type { AppRoutes } from "./routes/sketchbook.ts";
@@ -530,11 +531,42 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
     }
   });
 
+  // An HTML design's root-relative host URLs, answered from its stored copies.
+  const hostAsset = (request: Request): Promise<Response> | null => {
+    if (!Object.values(ctx.providers).some((p) => (p as FrameworkAdapter).hostStylesheets)) {
+      return null;
+    }
+    const hostRequest = hostAssetRequest(request);
+    return hostRequest ? Promise.resolve(app.fetch(hostRequest)) : null;
+  };
+
+  const hostname = opts.host ?? "127.0.0.1";
+  // Frames load their documents from here, so design code never shares an
+  // origin with the canvas (see render-origin.ts).
+  const renderServer = Bun.serve({
+    port: 0,
+    hostname,
+    fetch: (req: Request) =>
+      serveRenderOrigin(req, {
+        api: (request) => app.fetch(request),
+        files: async (request) =>
+          (await serveFolderAsset(request, folder.root)) ?? (await hostAsset(request)),
+      }),
+  });
+  const renderOrigin = `http://${hostname.includes(":") ? `[${hostname}]` : hostname}:${renderServer.port}`;
+
   const server = Bun.serve({
     port: opts.port ?? 7300,
-    hostname: opts.host ?? "127.0.0.1",
+    hostname,
     async fetch(req: Request, srv): Promise<Response | undefined> {
       const url = new URL(req.url);
+
+      if (url.pathname === "/api/render-origin") {
+        if (!requestIsLocal({ host: url.host, origin: req.headers.get("origin") })) {
+          return new Response("forbidden", { status: 403 });
+        }
+        return Response.json({ origin: renderOrigin });
+      }
 
       if (url.pathname === "/ws") {
         // Same loopback guard as the API: a cross-origin page must not be able
@@ -553,13 +585,7 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
       // Static reads only need the rebinding guard: headless screenshot pages
       // fetch fonts and images from here with an opaque `Origin: null`.
       if (!hostIsLoopback(url.host)) return new Response("forbidden", { status: 403 });
-      return serveNonApi(req, folder.root, opts.canvasDist, (request) => {
-        if (!Object.values(ctx.providers).some((p) => (p as FrameworkAdapter).hostStylesheets)) {
-          return null;
-        }
-        const hostRequest = hostAssetRequest(request);
-        return hostRequest ? Promise.resolve(app.fetch(hostRequest)) : null;
-      });
+      return serveNonApi(req, folder.root, opts.canvasDist, hostAsset);
     },
     websocket: {
       open(ws: ServerWebSocket<unknown>) {
@@ -628,6 +654,7 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
       await httpMcp?.close();
       await stdioMcp?.close();
       server.stop(true);
+      renderServer.stop(true);
     },
   };
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { type SpecimenScheme, specimenSrc } from "../../api.ts";
+import { IframeChannel } from "../../iframe-channel.ts";
 import { useCanvas } from "../../store.ts";
 import { type ScrollPos, useDoubleBuffer } from "../Frame/useDoubleBuffer.ts";
 import { useIframeOverrides } from "../Frame/useIframeOverrides.ts";
@@ -146,16 +147,37 @@ export function SpecimenFrame({
   rev: number;
 }) {
   const savedScroll = useRef<ScrollPos | null>(null);
-  const { srcs, front, painted, slotRefs, settleSlot } = useDoubleBuffer(src, savedScroll);
+  const { srcs, urls, front, painted, slotRefs, settleSlot } = useDoubleBuffer(src, savedScroll);
   // The same live previews a board frame gets: a face being browsed or a
   // rhythm control mid-drag paints here before it is committed.
-  useIframeOverrides({
-    slotRefs,
-    front,
+  const channelRef = useRef<IframeChannel | null>(null);
+  const replayOverrides = useIframeOverrides({
+    channelRef,
     screenRev: rev,
-    hasScreen: true,
     frontIsCurrent: srcs[front] === src,
   });
+  // A channel to the visible document, for the overrides and for its scroll
+  // offset — remembered so a re-render after a theme edit opens where this one
+  // was scrolled.
+  const frontSrc = srcs[front];
+  const [slotA, slotB] = slotRefs;
+  useEffect(() => {
+    void frontSrc;
+    const iframe = (front === 0 ? slotA : slotB).current;
+    if (!iframe) return;
+    const channel = new IframeChannel(iframe, {
+      onReady: () => replayOverrides(channel),
+      onScrollPos: (x, y) => {
+        savedScroll.current = { x, y };
+      },
+    });
+    channelRef.current = channel;
+    channel.attach();
+    return () => {
+      channel.destroy();
+      channelRef.current = null;
+    };
+  }, [front, frontSrc, slotA, slotB, replayOverrides]);
 
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: SPECIMEN_WIDTH, h: 800 });
@@ -186,15 +208,10 @@ export function SpecimenFrame({
             key={slot}
             ref={slotRefs[slot]}
             title={`Specimen, ${scheme}${slot === front ? "" : " — loading"}`}
-            src={srcs[slot] as string}
+            src={urls[slot] as string}
             aria-hidden={slot === front ? undefined : true}
             onLoad={() => {
-              // Remembered so a re-render after a theme edit opens where this one was scrolled.
-              const win = slotRefs[slot].current?.contentWindow;
-              win?.addEventListener("scroll", () => {
-                savedScroll.current = { x: win.scrollX, y: win.scrollY };
-              });
-              settleSlot(slot);
+              if (settleSlot(slot)) channelRef.current?.attach();
             }}
             className={`absolute left-0 top-0 origin-top-left border-0${slot === front ? "" : " invisible"}`}
             style={{

@@ -3,8 +3,8 @@ import { ArrowLeft, MousePointerClick, Pencil, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { postMutate } from "../api/http.ts";
 import { fetchSnippet, type SnippetMeta } from "../api.ts";
-import { readRenderError } from "../frame-render-error.ts";
 import { IframeChannel } from "../iframe-channel.ts";
+import { onRenderOrigin } from "../render-origin.ts";
 import { useCanvas } from "../store.ts";
 import { toastError } from "../toast.ts";
 import { Inspector } from "./Inspector.tsx";
@@ -115,7 +115,9 @@ export function SnippetView({ snippetId, snippetMeta, presets }: Props) {
   const [viewport, setViewport] = useState<ViewportPreset>(initialPreset);
 
   const previewModeQs = designMode === "dark" ? "&mode=dark" : "";
-  const previewUrl = `/api/render/snippet-body/${encodeURIComponent(snippetId)}?w=${viewport.w}&h=${viewport.h}&v=${themeVersion}.${screenRev}${previewModeQs}`;
+  const previewUrl = onRenderOrigin(
+    `/api/render/snippet-body/${encodeURIComponent(snippetId)}?w=${viewport.w}&h=${viewport.h}&v=${themeVersion}.${screenRev}${previewModeQs}`,
+  );
 
   // Per-iframe channel so clicks in the snippet preview report paths
   // into the body (not collapsed to the snippet-instance root, which
@@ -141,7 +143,8 @@ export function SnippetView({ snippetId, snippetMeta, presets }: Props) {
       // A theme or body edit reloads the iframe into a document that knows
       // nothing about the current selection, so re-send it (and hover, which
       // survives a reload when the pointer never left the tree).
-      onReady() {
+      onReady({ renderError }) {
+        reportRenderError(virtualScreenId, renderError);
         const s = useCanvas.getState();
         if (s.selection?.screenId === virtualScreenId) {
           channel.send({ type: "applyHighlight", path: s.selection.path });
@@ -165,12 +168,11 @@ export function SnippetView({ snippetId, snippetMeta, presets }: Props) {
       },
     });
     channelRef.current = channel;
-    const onLoad = () => {
-      reportRenderError(virtualScreenId, readRenderError(iframe));
-      channel.attach();
-    };
+    // The document is on another origin, so whether it has loaded can't be
+    // read: attach now (the handshake retries) and again on every load.
+    const onLoad = () => channel.attach();
     iframe.addEventListener("load", onLoad);
-    if (iframe.contentDocument?.readyState === "complete") onLoad();
+    onLoad();
     return () => {
       iframe.removeEventListener("load", onLoad);
       channel.destroy();

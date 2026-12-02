@@ -1,7 +1,7 @@
 import { type Frame as FrameT, MAX_BOARD_NAME_LENGTH, type ViewportPreset } from "@velloo/schema";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { readRenderError } from "../frame-render-error.ts";
 import { frameRenderSrc } from "../frame-render-src.ts";
+import type { IframeChannel } from "../iframe-channel.ts";
 import { useCanvas } from "../store.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { useAnchoredPaths } from "./Frame/anchored-paths.ts";
@@ -64,7 +64,6 @@ export const Frame = memo(function Frame({
   const wsConnected = useCanvas((s) => s.wsConnected);
   const canvasZoom = useCanvas((s) => s.canvasZoom);
   const setFrameInset = useCanvas((s) => s.setFrameInset);
-  const reportRenderError = useCanvas((s) => s.reportRenderError);
   const glowNonce = useCanvas((s) => s.frameGlow[frame.id]);
   const [glowing, setGlowing] = useState(false);
 
@@ -104,7 +103,7 @@ export const Frame = memo(function Frame({
   // Last scroll offset the iframe reported — restored after a reload so
   // theme toggles/edits and resize commits keep the user's place.
   const savedScrollRef = useRef<ScrollPos | null>(null);
-  const { srcs, front, painted, frontRef, slotRefs, settleSlot } = useDoubleBuffer(
+  const { srcs, urls, front, painted, frontRef, slotRefs, settleSlot } = useDoubleBuffer(
     src,
     savedScrollRef,
   );
@@ -136,6 +135,7 @@ export const Frame = memo(function Frame({
     };
   }, [frame.id, hasScreen, setFrameInset]);
 
+  const onReadyRef = useRef<((channel: IframeChannel) => void) | null>(null);
   const channelRef = useFrameChannel({
     boardId,
     frame,
@@ -144,13 +144,12 @@ export const Frame = memo(function Frame({
     savedScrollRef,
     anchoredPathsRef,
     snippetPathsRef,
+    onReadyRef,
   });
   useChannelSync(channelRef, frame, anchoredPaths, snippetPaths);
-  useIframeOverrides({
-    slotRefs,
-    front,
+  onReadyRef.current = useIframeOverrides({
+    channelRef,
     screenRev,
-    hasScreen,
     frontIsCurrent: srcs[front] === src,
   });
 
@@ -238,7 +237,7 @@ export const Frame = memo(function Frame({
                   key={slot}
                   ref={slotRefs[slot]}
                   title={`${screen.name} (${frame.id})${slot === front ? "" : " — loading"}`}
-                  src={srcs[slot] as string}
+                  src={urls[slot] as string}
                   width={w}
                   height={h}
                   // A board can hold dozens of frames, each a full document with
@@ -247,7 +246,6 @@ export const Frame = memo(function Frame({
                   // containment would clip the ring and the flow handle.
                   loading="lazy"
                   onLoad={() => {
-                    reportRenderError(frame.screen, readRenderError(slotRefs[slot].current));
                     // First paint of the visible slot (initial mount) — start the handshake.
                     if (settleSlot(slot)) channelRef.current?.attach();
                   }}

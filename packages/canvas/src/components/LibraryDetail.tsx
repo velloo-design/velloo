@@ -4,6 +4,7 @@ import { PanelsTopLeft } from "lucide-react";
 import { useMemo } from "react";
 import type { SnippetMeta } from "../api.ts";
 import { categoryForComponent } from "../library-categories.ts";
+import { onRenderOrigin } from "../render-origin.ts";
 import { formatParamDefault } from "../snippet-params.ts";
 import { type LibraryItemRef, libraryFor, libraryStatusKey, useCanvas } from "../store.ts";
 import { FidelityChip, useLibraryStatus } from "./Fidelity.tsx";
@@ -61,7 +62,9 @@ function ComponentDetail({ item }: { item: LibraryItemRef }) {
     const w = opts?.w ?? 480;
     const h = opts?.h ?? 180;
     const qs = props ? `&props=${encodeURIComponent(JSON.stringify(props))}` : "";
-    return `/api/render/component/${encodeURIComponent(item.id)}?w=${w}&h=${h}&v=${themeVersion}${qs}${previewModeQs}`;
+    return onRenderOrigin(
+      `/api/render/component/${encodeURIComponent(item.id)}?w=${w}&h=${h}&v=${themeVersion}${qs}${previewModeQs}`,
+    );
   };
 
   return (
@@ -301,7 +304,9 @@ function SnippetDetail({ item, snippets }: { item: LibraryItemRef; snippets: Sni
           <Card className="py-0">
             <div className={PREVIEW_INSET}>
               <iframe
-                src={`/api/render/snippet/${encodeURIComponent(item.id)}?w=720&h=260&v=${themeVersion}${previewModeQs}`}
+                src={onRenderOrigin(
+                  `/api/render/snippet/${encodeURIComponent(item.id)}?w=720&h=260&v=${themeVersion}${previewModeQs}`,
+                )}
                 title={`${item.id} preview`}
                 loading="lazy"
                 className="block w-full h-[260px] border-0"

@@ -34,12 +34,45 @@ export const HOVER_RING = "#60a5fa";
 export const INIT_MESSAGE_TYPE = "__velloo_init";
 
 /**
+ * JS source of `fromCanvas(ev)`: is this `message` event the canvas handing a
+ * rendered document its channel? Rendered documents live on the render origin
+ * and the canvas on another loopback port, so the sender must be the window
+ * framing this one, on a loopback origin. A capture page's opaque document
+ * (`setContent`'s about:blank) talks to itself, and an opaque origin reads as
+ * "null" whoever sent it, so there only the sender's identity can be checked.
+ */
+export const FROM_CANVAS_JS = String.raw`function fromCanvas(ev) {
+    if (ev.source !== window.parent) return false;
+    if (ev.origin === 'null') return location.origin === 'null';
+    try {
+      const url = new URL(ev.origin);
+      return url.protocol === 'http:' && (url.hostname === '127.0.0.1' || url.hostname === 'localhost' || url.hostname === '[::1]');
+    } catch (e) {
+      return false;
+    }
+  }`;
+
+/**
  * `<meta name>` the error document carries instead of a runtime, naming what
  * went wrong. A frame that failed to render has no runtime to hand shake with
  * and an iframe load reports no status to its parent, so this is the only thing
  * the two sides still share; the content is the failure's headline.
  */
 export const RENDER_ERROR_META = "velloo-render-error";
+
+/**
+ * The error document's only script: it answers the canvas's handshake with the
+ * failure's headline, since the canvas — on another origin — can no longer
+ * read the document. Self-contained, so it runs whatever broke the render.
+ */
+export const RENDER_ERROR_HANDSHAKE = String.raw`(() => {
+  ${FROM_CANVAS_JS}
+  window.addEventListener('message', (ev) => {
+    if (!fromCanvas(ev) || !ev.data || ev.data.type !== '${INIT_MESSAGE_TYPE}' || !ev.ports || !ev.ports[0]) return;
+    const meta = document.querySelector('meta[name="${RENDER_ERROR_META}"]');
+    ev.ports[0].postMessage({ type: 'ready', version: ${PROTOCOL_VERSION}, renderError: meta ? meta.getAttribute('content') : 'This screen did not render' });
+  });
+})();`;
 
 /**
  * Resolved CSS for one node, as `getComputedStyle` reports it.
@@ -93,8 +126,12 @@ export interface NodeRect {
 }
 
 export type ChildMessage =
-  /** Handshake ack. `version` is absent in pre-versioning iframe docs. */
-  | { type: "ready"; version?: number }
+  /**
+   * Handshake ack. `version` is absent in pre-versioning iframe docs.
+   * `renderError` is the error document's headline: it is sent only by a
+   * document that failed to render.
+   */
+  | { type: "ready"; version?: number; renderError?: string }
   /**
    * `snippetPath` is present only while the canvas has a snippet focused and
    * the click landed inside one of its instances. It addresses the node in the
@@ -105,7 +142,19 @@ export type ChildMessage =
    * box, but only this one carries the resize grips — one obvious thing to
    * grab instead of eight handles per instance across the whole board.
    */
-  | { type: "select"; path: string | null; snippetPath?: string; instance?: number }
+  | {
+      type: "select";
+      path: string | null;
+      snippetPath?: string;
+      instance?: number;
+      /**
+       * The clicked node's box in the document and its text, which a comment
+       * anchors on. The canvas can't measure them itself: the document is on
+       * another origin.
+       */
+      bounds?: { x: number; y: number; w: number; h: number };
+      text?: string;
+    }
   | { type: "hover"; path: string | null; snippetPath?: string }
   /** Double-click, offered as "edit what this is made of". */
   | { type: "enter"; path: string; snippetId?: string }
@@ -208,7 +257,15 @@ export type ParentMessage =
    * the parent's onReady handler unless a reveal jump is pending (the
    * reveal's scrollIntoView must win). Additive — older docs ignore it.
    */
-  | { type: "restoreScroll"; x: number; y: number };
+  | { type: "restoreScroll"; x: number; y: number }
+  /**
+   * Put (or, with `value: null`, take away) one canvas-owned element in the
+   * document's `<head>`: the comment cursor, a font being browsed, a theme
+   * value mid-drag. A `link` value is a stylesheet URL, a `style` value CSS.
+   * Idempotent by `id`, and replayed on every handshake since a fresh document
+   * starts without.
+   */
+  | { type: "setOverride"; id: string; tag: "style" | "link"; value: string | null };
 
 export const CHILD_MESSAGE_TYPES = [
   "ready",
@@ -235,6 +292,7 @@ export const PARENT_MESSAGE_TYPES = [
   "setChromeScale",
   "applySnippetFocus",
   "restoreScroll",
+  "setOverride",
 ] as const;
 
 // Compile-time pins: each array contains only union members, and no
