@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import type { Screen } from "@velloo/schema";
 import { createServer, type ServerHandle } from "../index.ts";
-import { renderOriginAllows } from "../render-origin.ts";
+import { framersFor, renderOriginAllows } from "../render-origin.ts";
 import {
   designConfig,
   type ScaffoldedFolder,
@@ -13,6 +13,9 @@ import {
  * repository code running in them shares no origin with the canvas: it can't
  * reach `parent.document`, and the canvas's API refuses it.
  */
+
+/** What the canvas page's own fetch carries. */
+const SAME_ORIGIN = { "sec-fetch-site": "same-origin" };
 
 const home = {
   id: "home",
@@ -33,7 +36,7 @@ describe("the render origin", () => {
       screens: { home },
     });
     server = await createServer({ folder: folder.root, port: 0 });
-    const res = await fetch(`${server.url}/api/render-origin`);
+    const res = await fetch(`${server.url}/api/render-origin`, { headers: SAME_ORIGIN });
     renderOrigin = ((await res.json()) as { origin: string }).origin;
   });
 
@@ -60,7 +63,9 @@ describe("the render origin", () => {
     expect(csp).not.toContain(":*");
 
     const port = new URL(server.url).port;
-    await fetch(`http://localhost:${port}/api/render-origin`).catch(() => null);
+    await fetch(`http://localhost:${port}/api/render-origin`, { headers: SAME_ORIGIN }).catch(
+      () => null,
+    );
     const again = await fetch(`${renderOrigin}/api/render/home?w=400&h=300`);
     expect(again.headers.get("content-security-policy")).toContain(
       `frame-ancestors ${server.url} http://localhost:${port}`,
@@ -105,6 +110,16 @@ describe("the render origin", () => {
     expect(own.status).toBe(200);
   });
 
+  test("only the canvas's own page may ask, since asking registers it as a framer", async () => {
+    // A cross-site page's GET carries no Origin and isn't same-origin.
+    for (const headers of [{}, { "sec-fetch-site": "cross-site" }, { "sec-fetch-site": "none" }]) {
+      expect((await fetch(`${server.url}/api/render-origin`, { headers })).status).toBe(403);
+    }
+    // A page of the canvas's own origin that sends an Origin is fine.
+    const own = await fetch(`${server.url}/api/render-origin`, { headers: { origin: server.url } });
+    expect(own.status).toBe(200);
+  });
+
   test("a foreign page can't learn it", async () => {
     const res = await fetch(`${server.url}/api/render-origin`, {
       headers: { origin: "https://evil.example" },
@@ -128,5 +143,69 @@ describe("renderOriginAllows", () => {
     expect(renderOriginAllows("GET", "/api/rendering")).toBe(false);
     expect(renderOriginAllows("DELETE", "/api/canvas/runtime-diagnostics")).toBe(false);
     expect(renderOriginAllows("GET", "/api/comments")).toBe(false);
+  });
+});
+
+describe("a start that fails", () => {
+  test("leaves no render listener behind when the canvas port is taken", async () => {
+    const folder = await scaffoldDesignFolder({
+      label: "render-origin-taken",
+      config: designConfig({ library: { id: "none" } }),
+      screens: { home },
+    });
+    const taken = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response("") });
+    const real = Bun.serve;
+    const bound: number[] = [];
+    // Note every listener the daemon opens, so the test can knock on each.
+    const spy = spyOn(Bun, "serve").mockImplementation(((
+      options: Parameters<typeof Bun.serve>[0],
+    ) => {
+      const listener = real(options);
+      bound.push(listener.port ?? 0);
+      return listener;
+    }) as typeof Bun.serve);
+    try {
+      await expect(createServer({ folder: folder.root, port: taken.port })).rejects.toThrow();
+      // The daemon retries a failed start; anything this one opened must be gone.
+      for (const port of bound) {
+        const answered = await fetch(`http://127.0.0.1:${port}/api/render/home`).then(
+          () => true,
+          () => false,
+        );
+        expect(answered).toBe(false);
+      }
+    } finally {
+      spy.mockRestore();
+      taken.stop(true);
+      await folder.cleanup();
+    }
+  });
+});
+
+describe("framersFor", () => {
+  const canvases = ["http://127.0.0.1:7300", "http://localhost:7300", "http://[::1]:7300"];
+  const from = (referer?: string) =>
+    new Request("http://127.0.0.1:9/api/render/home", referer ? { headers: { referer } } : {});
+
+  test("a canvas CSP can name is always a framer", () => {
+    expect(framersFor(from(), canvases)).toEqual([
+      "http://127.0.0.1:7300",
+      "http://localhost:7300",
+    ]);
+  });
+
+  test("an IPv6 canvas is one only for its own frame's load, by Referer", () => {
+    expect(framersFor(from("http://[::1]:7300/?board=main"), canvases)).toContain(
+      "http://[::1]:7300",
+    );
+    expect(framersFor(from("http://127.0.0.1:7300/"), canvases)).not.toContain("http://[::1]:7300");
+    expect(framersFor(from("https://evil.example/"), canvases)).not.toContain("http://[::1]:7300");
+  });
+
+  test("so an IPv6 canvas never costs an IPv4 one its frame-ancestors", () => {
+    // Nothing un-nameable in the list unless the request came from it.
+    expect(framersFor(from("http://localhost:7300/"), canvases).some((o) => o.includes("["))).toBe(
+      false,
+    );
   });
 });

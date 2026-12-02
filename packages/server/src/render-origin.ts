@@ -50,6 +50,33 @@ export function withCanvasOriginsHeader(req: Request, origins: readonly string[]
   return new Request(req, { headers });
 }
 
+/**
+ * Which of the canvas's origins may frame the document this request is for.
+ *
+ * CSP can't name an IPv6 host — Chromium reads `http://[::1]:7300` as
+ * `'none'` — so a canvas reached at one can't be listed in `frame-ancestors`,
+ * and listing it would mean leaving the directive off for every canvas. It is
+ * only ever named for a request that comes from it: the frame's own load,
+ * whose `Referer` the canvas page's default policy sets to its origin and no
+ * other page can forge. Anything else — another site framing the document,
+ * a request without a Referer — gets the nameable origins alone, which the
+ * browser enforces, or none at all, which is `frame-ancestors 'none'`.
+ */
+export function framersFor(req: Request, canvasOrigins: readonly string[]): string[] {
+  const from = refererOrigin(req);
+  return canvasOrigins.filter((o) => !o.includes("[") || o === from);
+}
+
+function refererOrigin(req: Request): string | null {
+  const referer = req.headers.get("referer");
+  if (!referer) return null;
+  try {
+    return new URL(referer).origin;
+  } catch {
+    return null;
+  }
+}
+
 /** The GET routes a rendered document loads from, by exact path or prefix. */
 const READS = new Set(["/api/canvas/bundle.js", "/api/live/bundle.js", "/api/live/bundle-app.js"]);
 const READ_PREFIXES = ["/api/render/", `${HOST_FILES_PREFIX}/`];
@@ -81,7 +108,7 @@ export async function serveRenderOrigin(
     if (!renderOriginAllows(req.method, url.pathname)) {
       return new Response("forbidden: not a render route", { status: 403 });
     }
-    return routes.api(withCanvasOriginsHeader(req, routes.canvasOrigins()));
+    return routes.api(withCanvasOriginsHeader(req, framersFor(req, routes.canvasOrigins())));
   }
   // Never the canvas app: served here it would share an origin with the very
   // documents this port exists to keep away from it.

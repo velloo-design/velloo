@@ -551,20 +551,6 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
   // (`localhost` for `127.0.0.1`, the Vite dev server's port). Only these may
   // frame a render document or open its channel.
   const canvasOrigins = new Set<string>();
-  // Frames load their documents from here, so design code never shares an
-  // origin with the canvas (see render-origin.ts).
-  const renderServer = Bun.serve({
-    port: 0,
-    hostname,
-    fetch: (req: Request) =>
-      serveRenderOrigin(req, {
-        api: (request) => app.fetch(request),
-        canvasOrigins: () => [...canvasOrigins],
-        files: async (request) =>
-          (await serveFolderAsset(request, folder.root)) ?? (await hostAsset(request)),
-      }),
-  });
-  const renderOrigin = `http://${hostLiteral}:${renderServer.port}`;
 
   const server = Bun.serve({
     port: opts.port ?? 7300,
@@ -578,7 +564,14 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
       const url = new URL(req.url);
 
       if (url.pathname === "/api/render-origin") {
-        if (!requestIsLocal({ host: url.host, origin: req.headers.get("origin") })) {
+        // Asking registers the asker as a canvas origin, so only the canvas's
+        // own page may: same-origin by Fetch Metadata, or an Origin header
+        // requestIsLocal has matched. A cross-site GET sends neither Origin
+        // nor `same-origin`, and a non-browser caller can say what it likes
+        // but already reaches the daemon directly.
+        const origin = req.headers.get("origin");
+        const sameOrigin = req.headers.get("sec-fetch-site") === "same-origin";
+        if (!requestIsLocal({ host: url.host, origin }) || (!sameOrigin && origin === null)) {
           return new Response("forbidden", { status: 403 });
         }
         canvasOrigins.add(`http://${url.host}`);
@@ -618,9 +611,32 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
     },
   });
 
+  // Frames load their documents from here, so design code never shares an
+  // origin with the canvas (see render-origin.ts). Bound after the canvas,
+  // whose port is the one that can be taken: a daemon retrying a failed start
+  // must not leave a listener behind still serving this folder's renders.
+  let renderServer: ReturnType<typeof Bun.serve>;
+  try {
+    renderServer = Bun.serve({
+      port: 0,
+      hostname,
+      fetch: (req: Request) =>
+        serveRenderOrigin(req, {
+          api: (request) => app.fetch(request),
+          canvasOrigins: () => [...canvasOrigins],
+          files: async (request) =>
+            (await serveFolderAsset(request, folder.root)) ?? (await hostAsset(request)),
+        }),
+    });
+  } catch (err) {
+    server.stop(true);
+    throw err;
+  }
+  const renderOrigin = `http://${hostLiteral}:${renderServer.port}`;
+
   const port = server.port ?? opts.port ?? 7300;
   canvasOrigins.add(`http://${hostLiteral}:${port}`);
-  const assetOrigin = `http://${opts.host ?? "127.0.0.1"}:${port}/`;
+  const assetOrigin = `http://${hostLiteral}:${port}/`;
   ctx.frames = createFrameFitter(ctx, (screen, viewport) =>
     measureContentHeight(ctx, { jit, bundler, canvasBundler, assetOrigin }, screen, viewport),
   );
@@ -631,30 +647,38 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
   // reuses this ctx/jit/bundler, so screenshots resolve /assets against the
   // canvas above.
   let stdioMcp: StdioMcpServerHandle | undefined;
-  if (opts.mcp?.transport === "http") {
-    httpMcp = await createMcpServer(ctx, {
-      port: opts.mcp.port ?? 7301,
-      host: opts.host ?? "127.0.0.1",
-      jit,
-      bundler,
-      canvasBundler,
-      comments,
-      assetOrigin,
-      cloud: opts.cloud,
-    });
-  } else if (opts.mcp?.transport === "stdio") {
-    stdioMcp = await createStdioMcpServer(ctx, {
-      jit,
-      bundler,
-      canvasBundler,
-      comments,
-      assetOrigin,
-      cloud: opts.cloud,
-    });
+  try {
+    if (opts.mcp?.transport === "http") {
+      httpMcp = await createMcpServer(ctx, {
+        port: opts.mcp.port ?? 7301,
+        host: opts.host ?? "127.0.0.1",
+        jit,
+        bundler,
+        canvasBundler,
+        comments,
+        assetOrigin,
+        cloud: opts.cloud,
+      });
+    } else if (opts.mcp?.transport === "stdio") {
+      stdioMcp = await createStdioMcpServer(ctx, {
+        jit,
+        bundler,
+        canvasBundler,
+        comments,
+        assetOrigin,
+        cloud: opts.cloud,
+      });
+    }
+  } catch (err) {
+    // Same as a failed bind: nothing of this attempt may outlive it.
+    commentSync?.stop();
+    server.stop(true);
+    renderServer.stop(true);
+    throw err;
   }
 
   return {
-    url: `http://${server.hostname}:${port}`,
+    url: `http://${hostLiteral}:${port}`,
     port,
     mcpUrl: httpMcp?.url,
     mcpPort: httpMcp?.port,

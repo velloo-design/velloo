@@ -51,8 +51,9 @@ import { renderErrorDocument } from "./render-error.ts";
  * canvas port they name none and are `frame-ancestors 'none'` — otherwise a
  * framed document could navigate itself back onto the canvas's origin and reach
  * into it. CSP can't name an IPv6 host (Chromium reads `http://[::1]:7300` as
- * `'none'`), so a canvas reached at one leaves the directive off, and the
- * runtime's exact-origin check on the channel is what holds. `sandbox` keeps
+ * `'none'`), so a canvas reached at one is passed along only for the frame's
+ * own load, which its Referer ties to that canvas (`framersFor`); then the
+ * directive is left off for that one response, and nothing else can get it. `sandbox` keeps
  * the documents' own origin (`allow-same-origin` is the render origin, not the
  * canvas's) so host components' storage and module imports work, and takes top
  * navigation, popups, dialogs and form submission away.
