@@ -50,7 +50,7 @@ export default defineCommand({
       type: "boolean",
       default: true,
       description:
-        "Wire your AI agents' MCP config + guidance — Claude Code / Cursor / Codex / Continue; non-interactive default wires Claude Code + Cursor (use --no-connect to skip)",
+        "Wire your AI agents' MCP config + guidance — Claude Code / Cursor / Codex / Continue; non-interactive default wires Claude Code + Cursor (use --no-connect to skip). For Claude Desktop's chat, run `velloo connect --agent claude-desktop`",
     },
     start: {
       type: "string",

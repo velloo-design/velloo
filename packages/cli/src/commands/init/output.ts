@@ -76,7 +76,9 @@ export function printSummary(
   if (plan.pendingUpstream) {
     console.log(
       pc.dim(
-        `    (real shadcn lands in ${plan.pendingUpstream.relative} when your agent finishes setup — nothing was written to your app)`,
+        plan.pendingUpstream.present
+          ? `    (the canvas reads your components in ${plan.pendingUpstream.relative} — nothing was written to your app)`
+          : `    (real shadcn lands in ${plan.pendingUpstream.relative} when your agent finishes setup — nothing was written to your app)`,
       ),
     );
   }
