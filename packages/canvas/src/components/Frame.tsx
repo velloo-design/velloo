@@ -1,7 +1,8 @@
 import { type Frame as FrameT, MAX_BOARD_NAME_LENGTH, type ViewportPreset } from "@velloo/schema";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { readRenderError } from "../frame-render-error.ts";
 import { frameRenderSrc } from "../frame-render-src.ts";
+import type { IframeChannel } from "../iframe-channel.ts";
+import { useRenderOrigin } from "../render-origin.ts";
 import { useCanvas } from "../store.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { useAnchoredPaths } from "./Frame/anchored-paths.ts";
@@ -14,6 +15,7 @@ import { useFrameActions } from "./Frame/useFrameActions.ts";
 import { useFrameChannel } from "./Frame/useFrameChannel.ts";
 import { useFrameInteractions } from "./Frame/useFrameInteractions.ts";
 import { useIframeOverrides } from "./Frame/useIframeOverrides.ts";
+import { useNearViewport } from "./Frame/useNearViewport.ts";
 import { useSketchbookActions } from "./Frame/useSketchbookActions.ts";
 import { Loading } from "./Loading.tsx";
 import { NameDialog } from "./NameDialog.tsx";
@@ -53,6 +55,13 @@ export const Frame = memo(function Frame({
 }: FrameProps) {
   const otherFrames = useMemo(() => frames.filter((f) => f.id !== frame.id), [frames, frame.id]);
   const chromeHostRef = useRef<HTMLDivElement>(null);
+  const frameRootRef = useRef<HTMLDivElement>(null);
+  // Far frames wait to load until a pan brings them near (useNearViewport.ts).
+  const near = useNearViewport(frameRootRef);
+  // No render origin yet (or the daemon is between ports): no document at all,
+  // never one on the canvas's own origin. The frame shows as pending.
+  const renderOrigin = useRenderOrigin();
+  const live = near && renderOrigin !== null;
   const screen = useCanvas((s) => s.screens[frame.screen]);
   const boardTheme = useCanvas((s) => s.boards[boardId]?.theme);
   // Per-screen version for the iframe cache-buster — editing another screen
@@ -64,7 +73,6 @@ export const Frame = memo(function Frame({
   const wsConnected = useCanvas((s) => s.wsConnected);
   const canvasZoom = useCanvas((s) => s.canvasZoom);
   const setFrameInset = useCanvas((s) => s.setFrameInset);
-  const reportRenderError = useCanvas((s) => s.reportRenderError);
   const glowNonce = useCanvas((s) => s.frameGlow[frame.id]);
   const [glowing, setGlowing] = useState(false);
 
@@ -104,7 +112,7 @@ export const Frame = memo(function Frame({
   // Last scroll offset the iframe reported — restored after a reload so
   // theme toggles/edits and resize commits keep the user's place.
   const savedScrollRef = useRef<ScrollPos | null>(null);
-  const { srcs, front, painted, frontRef, slotRefs, settleSlot } = useDoubleBuffer(
+  const { srcs, urls, front, painted, frontRef, slotRefs, settleSlot } = useDoubleBuffer(
     src,
     savedScrollRef,
   );
@@ -136,21 +144,22 @@ export const Frame = memo(function Frame({
     };
   }, [frame.id, hasScreen, setFrameInset]);
 
+  const onReadyRef = useRef<((channel: IframeChannel) => void) | null>(null);
   const channelRef = useFrameChannel({
     boardId,
     frame,
     iframeRef: frontRef,
-    hasScreen,
+    // The iframe mounts once the screen has loaded and the frame is near.
+    hasScreen: hasScreen && live,
     savedScrollRef,
     anchoredPathsRef,
     snippetPathsRef,
+    onReadyRef,
   });
   useChannelSync(channelRef, frame, anchoredPaths, snippetPaths);
-  useIframeOverrides({
-    slotRefs,
-    front,
+  onReadyRef.current = useIframeOverrides({
+    channelRef,
     screenRev,
-    hasScreen,
     frontIsCurrent: srcs[front] === src,
   });
 
@@ -170,6 +179,7 @@ export const Frame = memo(function Frame({
     <div
       className="absolute group"
       style={{ left: x, top: y }}
+      ref={frameRootRef}
       data-frame-id={frame.id}
       data-group-id={frame.group ?? ""}
     >
@@ -233,16 +243,15 @@ export const Frame = memo(function Frame({
             style={{ width: w, height: h }}
           >
             {([0, 1] as const).map((slot) =>
-              srcs[slot] === null ? null : (
+              srcs[slot] === null || !live ? null : (
                 <iframe
                   key={slot}
                   ref={slotRefs[slot]}
                   title={`${screen.name} (${frame.id})${slot === front ? "" : " — loading"}`}
-                  src={srcs[slot] as string}
+                  src={urls[slot] as string}
                   width={w}
                   height={h}
                   onLoad={() => {
-                    reportRenderError(frame.screen, readRenderError(slotRefs[slot].current));
                     // First paint of the visible slot (initial mount) — start the handshake.
                     if (settleSlot(slot)) channelRef.current?.attach();
                   }}

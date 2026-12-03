@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { previewRenderSrc } from "../frame-render-src.ts";
+import { useRenderOrigin } from "../render-origin.ts";
 import { useCanvas } from "../store.ts";
 import { useViewportPresets } from "../viewport-presets.ts";
 import { PendingRender } from "./PendingRender.tsx";
@@ -93,6 +94,8 @@ export function PreviewDialog() {
     targetEl.addEventListener("pointercancel", onUp);
   };
 
+  // Redraw with the real URL once the render origin is known, or moves.
+  useRenderOrigin();
   if (!target) return null;
 
   const effectiveW = draftWidth ?? width;

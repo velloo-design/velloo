@@ -1,6 +1,7 @@
 import { ChevronRight, Copy, SearchX } from "lucide-react";
 import { useMemo, useState } from "react";
 import { type RepoPropDescriptor, repoImportLine, repoRenderUrl } from "../api.ts";
+import { useRenderOrigin } from "../render-origin.ts";
 import { useCanvas } from "../store.ts";
 import { pushToast } from "../toast.ts";
 import { EmptyState } from "./EmptyState.tsx";
@@ -63,6 +64,8 @@ export function RepoDetail({ id }: { id: string }) {
   );
   useRepoStatus(entry ? [entry.id] : []);
 
+  // Redraw with the real URL once the render origin is known, or moves.
+  useRenderOrigin();
   if (!catalog) return null;
   if (!entry) {
     return (

@@ -25,6 +25,9 @@ import type { Root } from "react-dom/client";
  * file that runs afterwards. `domSuite` skips rather than corrupting them.
  */
 
+/** Where frames load from in tests; fake-server's `/api/render-origin` agrees. */
+const TEST_RENDER_ORIGIN = "http://127.0.0.1:7400";
+
 /**
  * Per-file globals? `--parallel` sets a worker id. `--isolate` on its own also
  * qualifies but is not detectable, so `VELLOO_DOM_TESTS=1` forces the issue.
@@ -44,6 +47,10 @@ if (isolated) {
     // what the tests drive is the parent's src/buffer bookkeeping.
     settings: { disableIframePageLoading: true },
   });
+  // Frames load only from a render origin the daemon named; tests have no
+  // daemon, so they name one (fake-server answers the same).
+  const { setRenderOrigin } = await import("../render-origin.ts");
+  setRenderOrigin(TEST_RENDER_ORIGIN);
 }
 
 /**

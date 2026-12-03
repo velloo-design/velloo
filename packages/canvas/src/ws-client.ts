@@ -4,6 +4,7 @@ import { setApiConnected } from "./api/connection.ts";
 import { fetchSnippet } from "./api.ts";
 import { announceCommentArrival } from "./comment-arrivals.ts";
 import { announceLanguageChange } from "./language-notice.ts";
+import { refreshRenderOrigin } from "./render-origin.ts";
 import { announceSketchbookChange } from "./sketchbook-notice.ts";
 import { parseActivityEntry } from "./store/activity.ts";
 import { useCanvas } from "./store.ts";
@@ -29,6 +30,9 @@ function openIfNoBoard(boardId: string): void {
   void s.selectBoard(boardId);
 }
 
+/** `WebSocket.OPEN`, spelled out: tests stand a fake in for the global. */
+const OPEN = 1;
+
 export function connectWs(): () => void {
   let socket: WebSocket | null = null;
   let stopped = false;
@@ -38,10 +42,19 @@ export function connectWs(): () => void {
     if (stopped) return;
     const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
     const url = `${proto}//${window.location.host}/ws`;
-    socket = new WebSocket(url);
+    const ws = new WebSocket(url);
+    socket = ws;
 
-    socket.onopen = () => {
+    ws.onopen = async () => {
       retryDelay = 250;
+      // A restarted daemon serves frames from a new port. Ask before saying
+      // the canvas is connected again, so frames recompute their src against
+      // the new one rather than reloading on the dead one first.
+      await refreshRenderOrigin();
+      // The daemon may have dropped again while we asked, or the canvas let
+      // go of it. Calling a dead socket connected would leave the next one
+      // thinking nothing was missed, and skip the resync that refetches it.
+      if (stopped || socket !== ws || ws.readyState !== OPEN) return;
       setApiConnected(true);
       const state = useCanvas.getState();
       const wasDisconnected = state.wsEverConnected && !state.wsConnected;
@@ -60,7 +73,7 @@ export function connectWs(): () => void {
       }
     };
 
-    socket.onmessage = (ev) => {
+    ws.onmessage = (ev) => {
       const payload = parseSocketFrame(ev.data);
       if (!payload) return;
       // Activity events are presentation-only metadata riding the same
@@ -215,7 +228,7 @@ export function connectWs(): () => void {
       }
     };
 
-    socket.onclose = () => {
+    ws.onclose = () => {
       setApiConnected(false);
       useCanvas.getState().setWsConnected(false);
       if (stopped) return;
@@ -223,8 +236,8 @@ export function connectWs(): () => void {
       retryDelay = Math.min(retryDelay * 2, 5000);
     };
 
-    socket.onerror = () => {
-      socket?.close();
+    ws.onerror = () => {
+      ws.close();
     };
   }
 

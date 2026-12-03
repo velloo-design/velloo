@@ -1,64 +1,41 @@
 import { type RefObject, useEffect, useRef } from "react";
 import { fontDraftCss, fontDraftUrl } from "../../font-draft.ts";
+import type { IframeChannel } from "../../iframe-channel.ts";
 import { useCanvas } from "../../store.ts";
 import { typesetDraftCss } from "../../typeset-draft.ts";
 
 interface Options {
-  slotRefs: readonly [RefObject<HTMLIFrameElement | null>, RefObject<HTMLIFrameElement | null>];
-  front: 0 | 1;
+  /** The channel to the visible document; it changes with every buffer swap. */
+  channelRef: RefObject<IframeChannel | null>;
   screenRev: number;
-  hasScreen: boolean;
   /** The visible buffer shows the current src — no reload in flight. */
   frontIsCurrent: boolean;
 }
 
+type Override = { tag: "style" | "link"; value: string | null };
+
+const CURSOR = "__velloo-comment-cursor";
+const FONT_DRAFT = "__velloo-font-draft";
+const THEME_DRAFT = "__velloo-theme-draft";
+
 /**
- * Styles the canvas writes straight into both buffers' documents — they're
- * same-origin, and parent CSS can't reach cross-document content. Re-applied
- * after every buffer swap and reload, since a fresh document starts without.
+ * Elements the canvas puts in a frame's `<head>`: parent CSS can't reach a
+ * document on another origin, so they go over the channel. The returned
+ * `replay` re-sends them on every handshake, since a fresh document — a reload,
+ * a swapped buffer — starts without.
  */
 export function useIframeOverrides({
-  slotRefs,
-  front,
+  channelRef,
   screenRev,
-  hasScreen,
   frontIsCurrent,
-}: Options): void {
+}: Options): (channel: IframeChannel) => void {
   const cursorMode = useCanvas((s) => s.cursorMode);
   const typesetDraft = useCanvas((s) => s.typesetDraft);
   const fontDraft = useCanvas((s) => s.fontDraft);
-  const [slotA, slotB] = slotRefs;
-
-  // Comment and note mode need a pick-target cursor *inside* the iframe.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: front/screenRev/hasScreen re-apply the style after iframe swaps/reloads
-  useEffect(() => {
-    const apply = (iframe: HTMLIFrameElement | null) => {
-      const doc = iframe?.contentDocument;
-      if (!doc?.head) return;
-      const id = "__velloo-comment-cursor";
-      let el = doc.getElementById(id);
-      // Match the parent-document cursor for each mode so the reticle
-      // doesn't change as the pointer crosses into a frame.
-      const cursor = cursorMode === "comment" ? "cell" : cursorMode === "note" ? "crosshair" : null;
-      if (cursor) {
-        if (!el) {
-          el = doc.createElement("style");
-          el.id = id;
-          doc.head.appendChild(el);
-        }
-        el.textContent = `*, *::before, *::after { cursor: ${cursor} !important; }`;
-      } else if (el) {
-        el.remove();
-      }
-    };
-    apply(slotA.current);
-    apply(slotB.current);
-  }, [cursorMode, front, screenRev, hasScreen]);
 
   // Live theme preview: while a rhythm control is being dragged or a family is
   // highlighted in the font browser, paint the uncommitted values straight into
-  // this frame's document as CSS-variable overrides. Same-origin, so it's a
-  // direct style write rather than a channel message, and both the type ladder
+  // this frame's document as CSS-variable overrides. Both the type ladder
   // and the font roles re-derive from those variables — the board re-rhythms or
   // re-faces continuously with no reload and no render.
   //
@@ -81,52 +58,39 @@ export function useIframeOverrides({
     heldDraftRef.current = null;
   }
   const draft = heldDraftRef.current;
-  const draftCss = draft?.css ?? "";
-  const draftFontUrl = draft?.fontUrl ?? null;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: front/screenRev/hasScreen re-apply the override after iframe swaps and reloads
-  useEffect(() => {
-    const apply = (iframe: HTMLIFrameElement | null) => {
-      const doc = iframe?.contentDocument;
-      if (!doc?.head) return;
-      // The webfont link goes in first: the override naming the family is inert
-      // until the face is actually being fetched.
-      upsertHeadElement(doc, "__velloo-font-draft", "link", draftFontUrl, (el) => {
-        const link = el as HTMLLinkElement;
-        link.rel = "stylesheet";
-        link.href = draftFontUrl as string;
-      });
-      upsertHeadElement(doc, "__velloo-theme-draft", "style", draftCss || null, (el) => {
-        el.textContent = draftCss;
-      });
-    };
-    apply(slotA.current);
-    apply(slotB.current);
-  }, [draftCss, draftFontUrl, front, screenRev, hasScreen]);
-}
 
-/**
- * Add, update or drop one identified element in an iframe's `<head>`.
- *
- * Preview overrides are written into a document the canvas doesn't own and
- * re-applied after every buffer swap, so each one has to be idempotent and
- * removable by id rather than tracked in React state.
- */
-function upsertHeadElement(
-  doc: Document,
-  id: string,
-  tag: "style" | "link",
-  wanted: string | null,
-  configure: (el: HTMLElement) => void,
-): void {
-  const existing = doc.getElementById(id);
-  if (wanted === null) {
-    existing?.remove();
-    return;
-  }
-  const el = existing ?? doc.createElement(tag);
-  if (!existing) {
-    el.id = id;
-    doc.head.appendChild(el);
-  }
-  configure(el as HTMLElement);
+  // Comment and note mode need a pick-target cursor *inside* the frame, matching
+  // the parent's so the reticle doesn't change as the pointer crosses into it.
+  const cursor = cursorMode === "comment" ? "cell" : cursorMode === "note" ? "crosshair" : null;
+  const wanted: Record<string, Override> = {
+    [CURSOR]: {
+      tag: "style",
+      value: cursor ? `*, *::before, *::after { cursor: ${cursor} !important; }` : null,
+    },
+    // The webfont link goes in first: the override naming the family is inert
+    // until the face is actually being fetched.
+    [FONT_DRAFT]: { tag: "link", value: draft?.fontUrl ?? null },
+    [THEME_DRAFT]: { tag: "style", value: draft?.css || null },
+  };
+  const wantedRef = useRef(wanted);
+  wantedRef.current = wanted;
+
+  const cursorValue = wanted[CURSOR]?.value;
+  const fontValue = wanted[FONT_DRAFT]?.value;
+  const themeValue = wanted[THEME_DRAFT]?.value;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: screenRev re-sends after a reload of the same buffer
+  useEffect(() => {
+    const channel = channelRef.current;
+    if (!channel) return;
+    for (const [id, o] of Object.entries(wantedRef.current)) {
+      channel.send({ type: "setOverride", id, tag: o.tag, value: o.value });
+    }
+  }, [channelRef, cursorValue, fontValue, themeValue, screenRev]);
+
+  const replay = useRef((channel: IframeChannel) => {
+    for (const [id, o] of Object.entries(wantedRef.current)) {
+      if (o.value !== null) channel.send({ type: "setOverride", id, tag: o.tag, value: o.value });
+    }
+  });
+  return replay.current;
 }

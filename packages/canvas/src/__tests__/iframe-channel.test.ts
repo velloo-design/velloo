@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { IframeChannel, type NodeRect, type ParentMessage } from "../iframe-channel.ts";
+import {
+  type ChildMessage,
+  IframeChannel,
+  type NodeRect,
+  type ParentMessage,
+} from "../iframe-channel.ts";
+import { setRenderOrigin } from "../render-origin.ts";
+
+const RENDER_ORIGIN = "http://127.0.0.1:7400";
 
 /**
  * The iframe channel is small but easy to wedge: a stale `ready` flag
@@ -20,14 +28,16 @@ interface PostedInit {
  */
 class FakeWindow {
   posted: PostedInit[] = [];
-  postMessage(msg: { type?: string }, _origin: string, transfer: Transferable[]): void {
+  origins: string[] = [];
+  postMessage(msg: { type?: string }, origin: string, transfer: Transferable[]): void {
+    this.origins.push(origin);
     if (msg?.type === "__velloo_init" && transfer.length > 0) {
       const port = transfer[0] as MessagePort;
       this.posted.push({ port });
     }
   }
   /** Drain ready+arbitrary replies through the most recent port. */
-  reply(msg: { type: "ready" } | { type: "select"; path: string | null }): void {
+  reply(msg: ChildMessage): void {
     const last = this.posted[this.posted.length - 1];
     if (!last) throw new Error("no init posted yet");
     last.port.postMessage(msg);
@@ -53,6 +63,7 @@ class FakeIframe {
 let prevMC: typeof globalThis.MessageChannel | undefined;
 
 beforeEach(() => {
+  setRenderOrigin(RENDER_ORIGIN);
   // Bun/node MessageChannel exists in recent versions; make explicit.
   prevMC = (globalThis as { MessageChannel?: typeof MessageChannel }).MessageChannel;
 });
@@ -156,6 +167,57 @@ describe("IframeChannel", () => {
     iframe.contentWindow.reply({ type: "select", path: "1.2" });
     await tick();
     expect(rectsSeen.at(-1)?.[0]?.path).toBe("1.2");
+    channel.destroy();
+  });
+
+  test("the port goes only to the render origin, and nowhere while there is none", () => {
+    const iframe = new FakeIframe();
+    const channel = new IframeChannel(iframe as unknown as HTMLIFrameElement, {});
+    channel.attach();
+    expect(iframe.contentWindow.origins).toEqual([RENDER_ORIGIN]);
+    channel.destroy();
+
+    // Unknown — never the canvas's own origin in its place.
+    setRenderOrigin(null);
+    const blind = new FakeIframe();
+    const waiting = new IframeChannel(blind as unknown as HTMLIFrameElement, {});
+    waiting.attach();
+    expect(blind.contentWindow.origins).toEqual([]);
+    waiting.destroy();
+  });
+
+  test("an error document's headline reaches onReady, and a screen's is null", async () => {
+    const iframe = new FakeIframe();
+    const errors: (string | null)[] = [];
+    const channel = new IframeChannel(iframe as unknown as HTMLIFrameElement, {
+      onReady: ({ renderError }) => errors.push(renderError),
+    });
+    channel.attach();
+    iframe.contentWindow.reply({ type: "ready", version: 1, renderError: "Too many broken" });
+    await tick();
+    channel.attach();
+    iframe.contentWindow.reply({ type: "ready", version: 1 });
+    await tick();
+    expect(errors).toEqual(["Too many broken", null]);
+    channel.destroy();
+  });
+
+  test("a click's measured box and text come with the selection, for a comment", async () => {
+    const iframe = new FakeIframe();
+    const anchors: unknown[] = [];
+    const channel = new IframeChannel(iframe as unknown as HTMLIFrameElement, {
+      onSelect: (_path, _snippet, _instance, anchor) => anchors.push(anchor),
+    });
+    channel.attach();
+    iframe.contentWindow.reply({ type: "ready" });
+    iframe.contentWindow.reply({
+      type: "select",
+      path: "0.1",
+      bounds: { x: 1, y: 2, w: 3, h: 4 },
+      text: "Hello",
+    });
+    await tick();
+    expect(anchors).toEqual([{ bounds: { x: 1, y: 2, w: 3, h: 4 }, text: "Hello" }]);
     channel.destroy();
   });
 });

@@ -18,7 +18,8 @@ export async function openSketchbookAt(
   for (let i = 0; i < 20; i++) {
     const card = document.querySelector(`[data-direction="${CSS.escape(direction)}"]`);
     if (card) {
-      card.scrollIntoView({ block: "center", behavior: "smooth" });
+      const moving = window.matchMedia("(prefers-reduced-motion: no-preference)").matches;
+      card.scrollIntoView({ block: "center", behavior: moving ? "smooth" : "instant" });
       return;
     }
     await new Promise((r) => setTimeout(r, 50));

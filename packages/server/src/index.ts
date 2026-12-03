@@ -46,6 +46,12 @@ import { measureContentHeight } from "./mcp/tools/screenshot-helpers.ts";
 import type { MutationContext } from "./mutations/index.ts";
 import { resolveProviders } from "./providers.ts";
 import { PublishRunner } from "./publish-run.ts";
+import {
+  CANVAS_ORIGINS_HEADER,
+  CANVAS_REQUEST_HEADER,
+  serveRenderOrigin,
+  withCanvasOriginsHeader,
+} from "./render-origin.ts";
 import { createRepoComponents } from "./repo/store.ts";
 import { hostAssetRequest } from "./routes/host-files.ts";
 import type { AppRoutes } from "./routes/sketchbook.ts";
@@ -151,6 +157,35 @@ const MIME: Record<string, string> = {
   ".ico": "image/x-icon",
 };
 
+/**
+ * The canvas app's own policy. Nothing frames it — its iframes hold rendered
+ * designs, which carry their own `frame-ancestors 'self'` — and a page that
+ * could frame it could steer clicks onto agent approvals or publish. Scripts
+ * by origin: the built `index.html` has no inline script (the pre-paint theme
+ * script is `/theme-boot.js` for exactly this), and the bundle is cached
+ * static HTML that no per-response nonce could reach.
+ */
+const CANVAS_APP_CSP = [
+  "script-src 'self' 'report-sample'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "frame-ancestors 'none'",
+  "form-action 'self'",
+].join("; ");
+
+/** Headers for a file of the canvas bundle; documents also get the framing policy. */
+function canvasAppHeaders(contentType: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    "Content-Type": contentType,
+    "X-Content-Type-Options": "nosniff",
+  };
+  if (contentType.startsWith("text/html")) {
+    headers["Content-Security-Policy"] = CANVAS_APP_CSP;
+    headers["X-Frame-Options"] = "DENY";
+  }
+  return headers;
+}
+
 async function serveStatic(req: Request, canvasDist: string): Promise<Response | null> {
   const url = new URL(req.url);
   const requested = url.pathname === "/" ? "/index.html" : url.pathname;
@@ -160,7 +195,7 @@ async function serveStatic(req: Request, canvasDist: string): Promise<Response |
   const file = Bun.file(fsPath);
   if (!(await file.exists())) return null;
   const type = MIME[extname(fsPath)] ?? "application/octet-stream";
-  return new Response(file, { headers: { "Content-Type": type } });
+  return new Response(file, { headers: canvasAppHeaders(type) });
 }
 
 /**
@@ -316,12 +351,12 @@ export async function serveCanvasApp(req: Request, canvasDist: string): Promise<
 async function serveSpaFallback(canvasDist: string | undefined): Promise<Response> {
   const file = canvasDist ? Bun.file(join(canvasDist, "index.html")) : null;
   if (file && (await file.exists())) {
-    return new Response(file, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    return new Response(file, { headers: canvasAppHeaders("text/html; charset=utf-8") });
   }
   return new Response(
     "<!doctype html><h1>Velloo canvas not built</h1>" +
       "<p>Run <code>bun run --cwd packages/canvas build</code> from the repo root.</p>",
-    { status: 200, headers: { "Content-Type": "text/html; charset=utf-8" } },
+    { status: 200, headers: canvasAppHeaders("text/html; charset=utf-8") },
   );
 }
 
@@ -501,11 +536,52 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
     }
   });
 
+  // An HTML design's root-relative host URLs, answered from its stored copies.
+  const hostAsset = (request: Request): Promise<Response> | null => {
+    if (!Object.values(ctx.providers).some((p) => (p as FrameworkAdapter).hostStylesheets)) {
+      return null;
+    }
+    const hostRequest = hostAssetRequest(request);
+    return hostRequest ? Promise.resolve(app.fetch(hostRequest)) : null;
+  };
+
+  const hostname = opts.host ?? "127.0.0.1";
+  const hostLiteral = hostname.includes(":") ? `[${hostname}]` : hostname;
+  // The canvas's origins as it has actually been reached — its bound address,
+  // plus every loopback name a canvas has asked for the render origin from
+  // (`localhost` for `127.0.0.1`, the Vite dev server's port). Only these may
+  // frame a render document or open its channel.
+  const canvasOrigins = new Set<string>();
+
   const server = Bun.serve({
     port: opts.port ?? 7300,
-    hostname: opts.host ?? "127.0.0.1",
-    async fetch(req: Request, srv): Promise<Response | undefined> {
+    hostname,
+    async fetch(incoming: Request, srv): Promise<Response | undefined> {
+      // Only the render port may say who frames a render document; here it
+      // frames nothing (see CANVAS_ORIGINS_HEADER).
+      const req = incoming.headers.has(CANVAS_ORIGINS_HEADER)
+        ? withCanvasOriginsHeader(incoming, [])
+        : incoming;
       const url = new URL(req.url);
+
+      if (url.pathname === "/api/render-origin") {
+        // Asking registers the asker as a canvas origin, so only the canvas's
+        // own page may. It marks its request with a header of its own: a page
+        // elsewhere can't add one to a plain cross-site GET, and adding one to
+        // a fetch makes it a CORS request whose preflight the daemon never
+        // answers. Unlike Fetch Metadata, every browser sends it (Safari before
+        // 16.4 has none). Where Fetch Metadata is sent, it must agree.
+        const site = req.headers.get("sec-fetch-site");
+        if (
+          !requestIsLocal({ host: url.host, origin: req.headers.get("origin") }) ||
+          req.headers.get(CANVAS_REQUEST_HEADER) !== "1" ||
+          (site !== null && site !== "same-origin")
+        ) {
+          return new Response("forbidden", { status: 403 });
+        }
+        canvasOrigins.add(`http://${url.host}`);
+        return Response.json({ origin: renderOrigin });
+      }
 
       if (url.pathname === "/ws") {
         // Same loopback guard as the API: a cross-origin page must not be able
@@ -524,13 +600,7 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
       // Static reads only need the rebinding guard: headless screenshot pages
       // fetch fonts and images from here with an opaque `Origin: null`.
       if (!hostIsLoopback(url.host)) return new Response("forbidden", { status: 403 });
-      return serveNonApi(req, folder.root, opts.canvasDist, (request) => {
-        if (!Object.values(ctx.providers).some((p) => (p as FrameworkAdapter).hostStylesheets)) {
-          return null;
-        }
-        const hostRequest = hostAssetRequest(request);
-        return hostRequest ? Promise.resolve(app.fetch(hostRequest)) : null;
-      });
+      return serveNonApi(req, folder.root, opts.canvasDist, hostAsset);
     },
     websocket: {
       open(ws: ServerWebSocket<unknown>) {
@@ -546,8 +616,32 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
     },
   });
 
+  // Frames load their documents from here, so design code never shares an
+  // origin with the canvas (see render-origin.ts). Bound after the canvas,
+  // whose port is the one that can be taken: a daemon retrying a failed start
+  // must not leave a listener behind still serving this folder's renders.
+  let renderServer: ReturnType<typeof Bun.serve>;
+  try {
+    renderServer = Bun.serve({
+      port: 0,
+      hostname,
+      fetch: (req: Request) =>
+        serveRenderOrigin(req, {
+          api: (request) => app.fetch(request),
+          canvasOrigins: () => [...canvasOrigins],
+          files: async (request) =>
+            (await serveFolderAsset(request, folder.root)) ?? (await hostAsset(request)),
+        }),
+    });
+  } catch (err) {
+    server.stop(true);
+    throw err;
+  }
+  const renderOrigin = `http://${hostLiteral}:${renderServer.port}`;
+
   const port = server.port ?? opts.port ?? 7300;
-  const assetOrigin = `http://${opts.host ?? "127.0.0.1"}:${port}/`;
+  canvasOrigins.add(`http://${hostLiteral}:${port}`);
+  const assetOrigin = `http://${hostLiteral}:${port}/`;
   ctx.frames = createFrameFitter(ctx, (screen, viewport) =>
     measureContentHeight(ctx, { jit, bundler, canvasBundler, assetOrigin }, screen, viewport),
   );
@@ -558,30 +652,38 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
   // reuses this ctx/jit/bundler, so screenshots resolve /assets against the
   // canvas above.
   let stdioMcp: StdioMcpServerHandle | undefined;
-  if (opts.mcp?.transport === "http") {
-    httpMcp = await createMcpServer(ctx, {
-      port: opts.mcp.port ?? 7301,
-      host: opts.host ?? "127.0.0.1",
-      jit,
-      bundler,
-      canvasBundler,
-      comments,
-      assetOrigin,
-      cloud: opts.cloud,
-    });
-  } else if (opts.mcp?.transport === "stdio") {
-    stdioMcp = await createStdioMcpServer(ctx, {
-      jit,
-      bundler,
-      canvasBundler,
-      comments,
-      assetOrigin,
-      cloud: opts.cloud,
-    });
+  try {
+    if (opts.mcp?.transport === "http") {
+      httpMcp = await createMcpServer(ctx, {
+        port: opts.mcp.port ?? 7301,
+        host: opts.host ?? "127.0.0.1",
+        jit,
+        bundler,
+        canvasBundler,
+        comments,
+        assetOrigin,
+        cloud: opts.cloud,
+      });
+    } else if (opts.mcp?.transport === "stdio") {
+      stdioMcp = await createStdioMcpServer(ctx, {
+        jit,
+        bundler,
+        canvasBundler,
+        comments,
+        assetOrigin,
+        cloud: opts.cloud,
+      });
+    }
+  } catch (err) {
+    // Same as a failed bind: nothing of this attempt may outlive it.
+    commentSync?.stop();
+    server.stop(true);
+    renderServer.stop(true);
+    throw err;
   }
 
   return {
-    url: `http://${server.hostname}:${port}`,
+    url: `http://${hostLiteral}:${port}`,
     port,
     mcpUrl: httpMcp?.url,
     mcpPort: httpMcp?.port,
@@ -599,6 +701,7 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
       await httpMcp?.close();
       await stdioMcp?.close();
       server.stop(true);
+      renderServer.stop(true);
     },
   };
 }

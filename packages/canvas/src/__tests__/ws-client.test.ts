@@ -43,6 +43,8 @@ class FakeSocket {
   onclose: Handler = null;
   onerror: Handler = null;
   closed = false;
+  /** CONNECTING, then OPEN once accepted, CLOSED once closed. */
+  readyState = 0;
 
   constructor(readonly url: string) {
     FakeSocket.live.push(this);
@@ -51,11 +53,13 @@ class FakeSocket {
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    this.readyState = 3;
     this.onclose?.({});
   }
 
   /** Complete the handshake, as the daemon accepting the connection does. */
   accept(): void {
+    this.readyState = 1;
     this.onopen?.({});
   }
 
@@ -424,10 +428,12 @@ domSuite("connection lifecycle", () => {
     socket().accept();
     await flush();
     // Only the comments: what the cloud sync is still offering, and those on
-    // Looks and sketchbooks, which no board's load brings. The design isn't refetched.
+    // Looks and sketchbooks, which no board's load brings — and where frames
+    // load from, which a daemon restart moves. The design isn't refetched.
     expect(server.calls.map((call) => call.split("?")[0]).sort()).toEqual([
       "/api/comments",
       "/api/comments/arrivals",
+      "/api/render-origin",
     ]);
   });
 
@@ -442,6 +448,38 @@ domSuite("connection lifecycle", () => {
     expect(server.calls).toContain("/api/design");
     expect(server.calls).toContain("/api/board/main");
     expect(server.calls).toContain("/api/screen/home");
+  });
+
+  test("a socket that drops while the render origin is asked for isn't counted connected", async () => {
+    await connectedSession();
+    captureTimers();
+    socket().close();
+    timers.shift()?.fn();
+    // The daemon accepts, then drops again before the canvas has heard where
+    // its frames now load from.
+    const flapping = socket();
+    flapping.accept();
+    flapping.close();
+    await flush();
+    expect(useCanvas.getState().wsConnected).toBe(false);
+
+    // So the connection that does hold still knows it missed things.
+    timers.shift()?.fn();
+    server.calls.length = 0;
+    socket().accept();
+    await flush();
+    expect(useCanvas.getState().wsConnected).toBe(true);
+    expect(server.calls).toContain("/api/design");
+  });
+
+  test("a canvas that let go mid-handshake stays let go", async () => {
+    await useCanvas.getState().loadDesign();
+    disconnect = connectWs();
+    socket().accept();
+    disconnect();
+    disconnect = null;
+    await flush();
+    expect(useCanvas.getState().wsConnected).toBe(false);
   });
 });
 

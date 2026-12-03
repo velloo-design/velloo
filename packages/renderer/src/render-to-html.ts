@@ -163,6 +163,8 @@ export interface RenderOptions {
   selectionRing?: boolean | undefined;
   /** CSP nonce for the document's inline scripts. See DocumentOptions. */
   scriptNonce?: string | undefined;
+  /** Who may frame it and open its channel. See DocumentOptions. */
+  canvasOrigins?: readonly string[] | undefined;
   /** The app's stylesheets the screen is styled by (an adapter with `hostStylesheets`). */
   hostStylesheets?: string[] | undefined;
   /** The app's own global CSS as text (see `DocumentOptions.appCss`). */
@@ -252,6 +254,7 @@ export async function renderScreen(
     ...(options.includeRuntime !== undefined ? { includeRuntime: options.includeRuntime } : {}),
     ...(options.selectionRing !== undefined ? { selectionRing: options.selectionRing } : {}),
     ...(options.scriptNonce !== undefined ? { scriptNonce: options.scriptNonce } : {}),
+    ...(options.canvasOrigins !== undefined ? { canvasOrigins: options.canvasOrigins } : {}),
     ...(options.hostStylesheets ? { hostStylesheets: options.hostStylesheets } : {}),
     ...(options.appCss ? { appCss: options.appCss } : {}),
   });

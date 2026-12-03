@@ -1,4 +1,5 @@
 import { fetchUserPrefs, saveUserPrefs } from "./api.ts";
+import { storageGetJson, storageSet } from "./safe-storage.ts";
 
 /**
  * First-run hints: a pinging dot on each part of the canvas worth learning,
@@ -183,20 +184,13 @@ export function hintsMode(search: string, webdriver: boolean): "never" | "all" |
 const LOCAL_KEY = "velloo:hintsSeen";
 
 function seenLocally(): string[] {
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(LOCAL_KEY) ?? "[]");
-    return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === "string") : [];
-  } catch {
-    return [];
-  }
+  const raw = storageGetJson(LOCAL_KEY);
+  return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === "string") : [];
 }
 
+/** Blocked storage loses this copy; the daemon's record is the one that matters. */
 function rememberLocally(ids: string[]): void {
-  try {
-    localStorage.setItem(LOCAL_KEY, JSON.stringify(ids));
-  } catch {
-    // Blocked storage: the daemon's record is the one that matters.
-  }
+  storageSet(LOCAL_KEY, JSON.stringify(ids));
 }
 
 /** Dismissed on this machine — by the daemon's prefs file, and this browser. */

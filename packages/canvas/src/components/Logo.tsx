@@ -65,7 +65,7 @@ function Logo({ className, size = 24 }: Props) {
 /**
  * Full lockup: the mark + the "velloo" wordmark (lowercase, Poppins, the oo as
  * amber + coral dots). Requires the Poppins font to be loaded in the app
- * (falls back to ui-sans-serif). `color` flows to the "vell" letters.
+ * (falls back to Arial scaled to its metrics — see styles.css). `color` flows to the "vell" letters.
  */
 export function LogoLockup({
   className,
@@ -87,7 +87,8 @@ export function LogoLockup({
         style={{
           display: "inline-flex",
           alignItems: "baseline",
-          fontFamily: '"Poppins", ui-sans-serif, system-ui, sans-serif',
+          fontFamily: '"Poppins", "Poppins Fallback", ui-sans-serif, system-ui, sans-serif',
+          fontSizeAdjust: "from-font",
           fontWeight: 700,
           fontSize,
           letterSpacing: "-0.06em",

@@ -16,6 +16,8 @@ interface Options {
   savedScrollRef: RefObject<ScrollPos | null>;
   anchoredPathsRef: RefObject<string[]>;
   snippetPathsRef: RefObject<string[]>;
+  /** Run on every handshake, after the canvas state is replayed (the frame's overrides). */
+  onReadyRef?: RefObject<((channel: IframeChannel) => void) | null>;
 }
 
 /**
@@ -31,6 +33,7 @@ export function useFrameChannel({
   savedScrollRef,
   anchoredPathsRef,
   snippetPathsRef,
+  onReadyRef,
 }: Options): RefObject<IframeChannel | null> {
   const channelRef = useRef<IframeChannel | null>(null);
   const setSelection = useCanvas((s) => s.setSelection);
@@ -38,13 +41,14 @@ export function useFrameChannel({
   const setNodeRects = useCanvas((s) => s.setNodeRects);
   const setSelectionComputed = useCanvas((s) => s.setSelectionComputed);
   const clearNodeRects = useCanvas((s) => s.clearNodeRects);
+  const reportRenderError = useCanvas((s) => s.reportRenderError);
 
   useEffect(() => {
     void hasScreen; // re-run once the screen loads so a late-mounted iframe attaches
     const iframe = iframeRef.current;
     if (!iframe) return;
     const channel = new IframeChannel(iframe, {
-      onSelect(path, snippetPath, instance) {
+      onSelect(path, snippetPath, instance, anchor) {
         if (path === null) {
           setSelection(null);
           return;
@@ -82,21 +86,19 @@ export function useFrameChannel({
         if (state.cursorMode === "comment") {
           const selection = { screenId: frame.screen, path };
           const node = selectedNode(state.screens, selection);
-          const element = Array.from(
-            iframe.contentDocument?.querySelectorAll<HTMLElement>("[data-node-path]") ?? [],
-          ).find((candidate) => candidate.dataset.nodePath === path);
-          if (!node || !element) return;
-          const rect = element.getBoundingClientRect();
+          // Measured by the frame: its document is on another origin.
+          const bounds = anchor?.bounds;
+          if (!node || !bounds) return;
           const locator = nodeLocator(node, path);
           const ref = "$ref" in node ? node.$ref : "$snippet" in node ? node.$snippet : undefined;
-          const text = element.textContent?.trim().replace(/\s+/g, " ").slice(0, 500);
+          const text = anchor?.text;
           state.beginComment({
             kind: "node",
             boardId,
             frameId: frame.id,
             screenId: frame.screen,
             locator,
-            bounds: { x: rect.x, y: rect.y, w: rect.width, h: rect.height },
+            bounds,
             ...((ref || text) && { fingerprint: { ...(ref && { ref }), ...(text && { text }) } }),
           });
           return;
@@ -147,7 +149,8 @@ export function useFrameChannel({
       // and the sync effects are keyed on those values, so nothing re-sends
       // them. Re-establish everything the parent believes is true, and
       // re-request annotation rects so anchors track the fresh layout.
-      onReady() {
+      onReady({ renderError }) {
+        reportRenderError(frame.screen, renderError);
         const s = useCanvas.getState();
         if (s.snippetFocus !== null) {
           channel.send({ type: "applySnippetFocus", snippetId: s.snippetFocus });
@@ -190,6 +193,7 @@ export function useFrameChannel({
         if (s.selection?.screenId === frame.screen) {
           channel.send({ type: "requestComputed", path: s.selection.path });
         }
+        onReadyRef?.current?.(channel);
       },
       // Cmd/Ctrl + wheel inside the iframe → zoom the board. Same
       // factor as Board.tsx's own onWheel handler so the two routes
@@ -232,10 +236,11 @@ export function useFrameChannel({
       },
     });
     channelRef.current = channel;
-    // Already loaded — the common case: a freshly promoted back buffer, or a
-    // hot-reload remount. The initial front load instead lands in the slot's
-    // own load handler.
-    if (iframe.contentDocument?.readyState === "complete") channel.attach();
+    // A freshly promoted back buffer or a hot-reload remount is already loaded;
+    // the document is on another origin, so whether it is can't be read — the
+    // handshake retries until it answers, and the initial front load attaches
+    // again from the slot's own load handler.
+    channel.attach();
     return () => {
       channel.destroy();
       channelRef.current = null;
@@ -260,6 +265,8 @@ export function useFrameChannel({
     setNodeRects,
     setSelectionComputed,
     clearNodeRects,
+    reportRenderError,
+    onReadyRef,
   ]);
 
   return channelRef;

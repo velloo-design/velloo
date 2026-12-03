@@ -13,8 +13,15 @@ import {
   type ParentMessage,
   PROTOCOL_VERSION,
 } from "@velloo/renderer/iframe-protocol";
+import { renderTargetOrigin } from "./render-origin.ts";
 
 export type { ChildMessage, NodeRect, ParentMessage };
+
+/** What a click lands on, for a comment to anchor to: measured in the frame. */
+export interface SelectAnchor {
+  bounds?: { x: number; y: number; w: number; h: number };
+  text?: string;
+}
 
 export interface ChannelHandlers {
   /**
@@ -22,7 +29,12 @@ export interface ChannelHandlers {
    * landed inside one of its instances — it addresses the definition, not the
    * instance.
    */
-  onSelect?(path: string | null, snippetPath?: string, instance?: number): void;
+  onSelect?(
+    path: string | null,
+    snippetPath?: string,
+    instance?: number,
+    anchor?: SelectAnchor,
+  ): void;
   onHover?(path: string | null, snippetPath?: string): void;
   /** Double-click. `snippetId` is set when the target sits inside an instance. */
   onEnter?(path: string, snippetId?: string): void;
@@ -30,7 +42,8 @@ export interface ChannelHandlers {
   onExit?(): void;
   /** A keystroke the iframe declined, so canvas shortcuts survive focus in a frame. */
   onKey?(init: KeyboardEventInit): void;
-  onReady?(): void;
+  /** `renderError` is set when the frame holds the error document, not a screen. */
+  onReady?(info: { renderError: string | null }): void;
   onRects?(rects: NodeRect[]): void;
   /** The selected node's resolved CSS — what the HUD shows for an unset slot. */
   onComputed?(path: string, values: Record<string, string>): void;
@@ -94,7 +107,8 @@ export class IframeChannel {
   private sendInit(): void {
     if (this.destroyed || this.ready) return;
     const w = this.iframe.contentWindow;
-    if (!w) {
+    const target = renderTargetOrigin();
+    if (!w || target === null) {
       this.scheduleRetry();
       return;
     }
@@ -106,7 +120,9 @@ export class IframeChannel {
     const channel = new MessageChannel();
     this.port = channel.port1;
     this.port.onmessage = (ev: MessageEvent) => this.handleMessage(ev.data);
-    w.postMessage({ type: INIT_MESSAGE_TYPE, version: PROTOCOL_VERSION }, "*", [channel.port2]);
+    // Only to the render origin: should the frame be showing anything else —
+    // not loaded yet, or navigated away — the port is not delivered.
+    w.postMessage({ type: INIT_MESSAGE_TYPE, version: PROTOCOL_VERSION }, target, [channel.port2]);
     this.scheduleRetry();
   }
 
@@ -144,11 +160,16 @@ export class IframeChannel {
       this.cancelRetry();
       for (const queued of this.buffered) this.port?.postMessage(queued);
       this.buffered = [];
-      this.handlers.onReady?.();
+      this.handlers.onReady?.({ renderError: msg.renderError ?? null });
       return;
     }
-    if (msg.type === "select") this.handlers.onSelect?.(msg.path, msg.snippetPath, msg.instance);
-    else if (msg.type === "hover") this.handlers.onHover?.(msg.path, msg.snippetPath);
+    if (msg.type === "select") {
+      const anchor = {
+        ...(msg.bounds && { bounds: msg.bounds }),
+        ...(msg.text && { text: msg.text }),
+      };
+      this.handlers.onSelect?.(msg.path, msg.snippetPath, msg.instance, anchor);
+    } else if (msg.type === "hover") this.handlers.onHover?.(msg.path, msg.snippetPath);
     else if (msg.type === "enter") this.handlers.onEnter?.(msg.path, msg.snippetId);
     else if (msg.type === "exit") this.handlers.onExit?.();
     else if (msg.type === "key") {

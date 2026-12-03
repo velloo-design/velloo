@@ -12,6 +12,7 @@ import type {
   UpdateSketchbookBody,
 } from "@velloo/protocol";
 import type { SketchbookFile } from "@velloo/schema";
+import { onRenderOrigin } from "../render-origin.ts";
 import { getJson } from "./discovery.ts";
 import { postJson } from "./http.ts";
 
@@ -30,7 +31,9 @@ export function proposalSpecimenSrc(
   scheme: "light" | "dark",
   version: string,
 ): string {
-  return `/api/render/specimen?mode=${scheme}&${proposalQuery(id, direction, theme)}&v=${encodeURIComponent(version)}`;
+  return onRenderOrigin(
+    `/api/render/specimen?mode=${scheme}&${proposalQuery(id, direction, theme)}&v=${encodeURIComponent(version)}`,
+  );
 }
 
 export const sketchbook = {

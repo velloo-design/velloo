@@ -200,6 +200,15 @@ export function RichMarkdownEditor({
               return;
             }
           }
+          // The toolbar is portalled out of the tab order; Alt+F10 is the
+          // usual way into an editor's toolbar.
+          if (event.altKey && event.key === "F10" && hudRef.current) {
+            event.preventDefault();
+            hudRef.current
+              .querySelector<HTMLButtonElement>('button[tabindex="0"], button')
+              ?.focus();
+            return;
+          }
           onKeyDown?.(event);
         }}
         onBlur={leaveIfGone}
@@ -240,6 +249,11 @@ function caretAtLineStart(line: HTMLElement, selection: Selection): boolean {
   return range.toString().replaceAll("​", "") === "";
 }
 
+const NATIVE_FOCUSGROUP =
+  typeof HTMLElement !== "undefined" && "focusGroup" in HTMLElement.prototype;
+/** Spread, since React's types don't know the attribute yet. */
+const FOCUSGROUP = { focusgroup: "toolbar wrap" } as Record<string, string>;
+
 function FormattingHud({
   ref,
   rect,
@@ -263,29 +277,62 @@ function FormattingHud({
 }) {
   const [linking, setLinking] = useState<Range | null>(null);
   const [href, setHref] = useState("https://");
+  // One tab stop, arrow keys between the buttons: `focusgroup` does it where
+  // the browser has it, and this roving tabindex everywhere else.
+  const [active, setActive] = useState(0);
   // Buttons act on the editor's selection, so they must never take focus from it.
   const keep = (event: React.MouseEvent) => event.preventDefault();
-  const button = (label: string, icon: React.ReactNode, onClick: () => void) => (
+  const button = (index: number, label: string, icon: React.ReactNode, onClick: () => void) => (
     <button
       type="button"
       aria-label={label}
       title={label}
+      tabIndex={NATIVE_FOCUSGROUP ? undefined : index === active ? 0 : -1}
       className="flex size-7 items-center justify-center rounded-md text-foreground/80 hover:bg-accent hover:text-foreground"
       onMouseDown={keep}
+      onFocus={() => setActive(index)}
+      // Reachable by keyboard now, so focus can leave the editor from here too.
+      onBlur={onLeave}
       onClick={onClick}
     >
       {icon}
     </button>
   );
+  const onToolbarKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (linking) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      onDone();
+      return;
+    }
+    if (NATIVE_FOCUSGROUP) return;
+    const items = [...event.currentTarget.querySelectorAll<HTMLButtonElement>("button")];
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    const rtl = getComputedStyle(event.currentTarget).direction === "rtl";
+    const step: Record<string, number> = {
+      ArrowRight: rtl ? -1 : 1,
+      ArrowLeft: rtl ? 1 : -1,
+    };
+    let next: number | null = null;
+    if (event.key in step) next = (at + (step[event.key] ?? 0) + items.length) % items.length;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = items.length - 1;
+    if (next === null) return;
+    event.preventDefault();
+    items[next]?.focus();
+  };
   return (
     <div
       ref={ref}
       role="toolbar"
       aria-label="Formatting"
+      {...FOCUSGROUP}
       data-formatting-hud
       className="fixed z-[100] flex -translate-x-1/2 -translate-y-full items-center gap-0.5 rounded-lg border border-border bg-popover p-1 shadow-lg"
       style={{ left: rect.left + rect.width / 2, top: rect.top - 6 }}
       onPointerDown={(event) => event.stopPropagation()}
+      onKeyDown={onToolbarKey}
     >
       {linking ? (
         <input
@@ -312,12 +359,12 @@ function FormattingHud({
         />
       ) : (
         <>
-          {button("Bold", <Bold size={14} />, onBold)}
-          {button("Italic", <Italic size={14} />, onItalic)}
-          {button("Heading 1", <Heading1 size={14} />, () => onHeading(1))}
-          {button("Heading 2", <Heading2 size={14} />, () => onHeading(2))}
-          {button("Bullet list", <List size={14} />, onBullet)}
-          {button("Link", <Link2 size={14} />, () => {
+          {button(0, "Bold", <Bold size={14} />, onBold)}
+          {button(1, "Italic", <Italic size={14} />, onItalic)}
+          {button(2, "Heading 1", <Heading1 size={14} />, () => onHeading(1))}
+          {button(3, "Heading 2", <Heading2 size={14} />, () => onHeading(2))}
+          {button(4, "Bullet list", <List size={14} />, onBullet)}
+          {button(5, "Link", <Link2 size={14} />, () => {
             const selection = document.getSelection();
             if (selection && selection.rangeCount > 0) {
               setHref("https://");

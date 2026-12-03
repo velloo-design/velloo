@@ -472,6 +472,9 @@ function PlaceStep({
   const [check, setCheck] = useState<InitPlace | null>(null);
   const [checking, setChecking] = useState(false);
   const external = (state.fixed?.storage ?? form.storage) === "external";
+  // The field's invalid state follows the error a person can see, which is
+  // hidden while a fresh check is in flight.
+  const problemShown = Boolean(check?.problem) && !checking;
 
   // Checked as it's typed, so an occupied folder is said before the last step.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `patch` is a fresh closure each render.
@@ -598,16 +601,19 @@ function PlaceStep({
         )}
 
         {form.storage === "custom" && !state.fixed ? (
-          <Field data-invalid={Boolean(check?.problem) || undefined}>
+          <Field data-invalid={problemShown || undefined}>
             <FieldLabel htmlFor="init-folder">Folder</FieldLabel>
             <Input
               id="init-folder"
               placeholder="design"
               value={form.folder}
               onChange={(e) => patch({ folder: e.target.value })}
-              aria-invalid={Boolean(check?.problem) || undefined}
+              aria-invalid={problemShown}
+              aria-describedby={
+                problemShown ? "init-folder-hint init-folder-problem" : "init-folder-hint"
+              }
             />
-            <FieldDescription>
+            <FieldDescription id="init-folder-hint">
               Relative to {state.launchRoot}, or an absolute path.
             </FieldDescription>
           </Field>
@@ -625,7 +631,7 @@ function PlaceStep({
           </Field>
         ) : null}
 
-        {check?.problem && !checking ? <FieldError>{check.problem}</FieldError> : null}
+        {problemShown ? <FieldError id="init-folder-problem">{check?.problem}</FieldError> : null}
       </FieldGroup>
       <Actions>
         <Button onClick={onNext} disabled={checking || Boolean(check?.problem)}>

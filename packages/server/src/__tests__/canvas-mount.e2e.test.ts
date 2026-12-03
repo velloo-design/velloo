@@ -149,9 +149,16 @@ function startServer(html: string, bundle: string): ReturnType<typeof Bun.serve>
         port: 28_000 + Math.floor(Math.random() * 10_000),
         hostname: "127.0.0.1",
         fetch(request) {
-          return new URL(request.url).pathname === "/bundle.js"
+          const url = new URL(request.url);
+          // The page plays the canvas to its own document, so the runtime has
+          // to take the channel from this origin.
+          const page = html.replace(
+            "const CANVAS_ORIGINS = [];",
+            `const CANVAS_ORIGINS = ${JSON.stringify([url.origin])};`,
+          );
+          return url.pathname === "/bundle.js"
             ? new Response(bundle, { headers: { "Content-Type": "text/javascript" } })
-            : new Response(html, { headers: { "Content-Type": "text/html" } });
+            : new Response(page, { headers: { "Content-Type": "text/html" } });
         },
       });
     } catch (error) {

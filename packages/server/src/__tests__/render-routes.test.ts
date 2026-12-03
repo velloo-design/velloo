@@ -8,6 +8,7 @@ import { type DesignFolder, loadDesignFolder } from "../design-folder.ts";
 import { CanvasBundler } from "../live/canvas-bundler.ts";
 import { LiveBundler, liveExtensions } from "../live/component-bundler.ts";
 import type { MutationContext } from "../mutations/index.ts";
+import { CANVAS_ORIGINS_HEADER } from "../render-origin.ts";
 import { TailwindJit } from "../styles/tailwind-jit.ts";
 import { designConfig, designTheme } from "../testing/design-folder.ts";
 
@@ -151,14 +152,65 @@ describe("script policy on rendered documents", () => {
     const csp = res.headers.get("content-security-policy") ?? "";
     const nonce = /'nonce-([^']+)'/.exec(csp)?.[1];
     expect(nonce).toBeDefined();
-    expect(csp).toContain("script-src 'self'");
+    expect(csp).toContain(`script-src 'nonce-${nonce}' 'strict-dynamic' 'report-sample'`);
+    expect(csp).not.toContain("'self' 'nonce");
     expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("base-uri 'none'");
     expect(csp).not.toContain("unsafe-inline");
 
     const html = await res.text();
     const scripts = [...html.matchAll(/<script\b([^>]*)>/gi)].map((m) => m[1] ?? "");
     expect(scripts.length).toBeGreaterThan(0);
     for (const attrs of scripts) expect(attrs).toContain(`nonce="${nonce}"`);
+  });
+
+  test("fetched without the render origin's say-so, they frame nowhere", async () => {
+    // The canvas port: a framed document navigating itself here would be on
+    // the canvas's origin, so here it may not be framed at all.
+    const res = await app.fetch(new Request("http://localhost/api/render/snippet/stat-card"));
+    expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    expect(res.headers.get("x-frame-options")).toBe("DENY");
+    // Its code can't steer whatever does show it: top navigation, popups,
+    // modals and forms stay off; its own origin stays for storage and imports.
+    const csp = res.headers.get("content-security-policy") ?? "";
+    expect(csp).toContain("sandbox allow-scripts allow-same-origin");
+    expect(csp).not.toMatch(/allow-(top-navigation|popups|modals|forms)/);
+    // …and its runtime takes the channel from no page at all.
+    expect(await res.text()).toContain("const CANVAS_ORIGINS = [];");
+  });
+
+  test("the render origin names the exact canvas origins, for framing and for the channel", async () => {
+    const res = await app.fetch(
+      new Request("http://localhost/api/render/snippet/stat-card", {
+        headers: { [CANVAS_ORIGINS_HEADER]: "http://127.0.0.1:7300, http://localhost:7300" },
+      }),
+    );
+    const csp = res.headers.get("content-security-policy") ?? "";
+    expect(csp).toContain("frame-ancestors http://127.0.0.1:7300 http://localhost:7300;");
+    expect(csp).not.toContain(":*");
+    expect(res.headers.get("x-frame-options")).toBeNull();
+    expect(await res.text()).toContain(
+      'const CANVAS_ORIGINS = ["http://127.0.0.1:7300","http://localhost:7300"];',
+    );
+  });
+
+  test("a canvas on an IPv6 host, which CSP can't name, is left to the channel's check", async () => {
+    const res = await app.fetch(
+      new Request("http://localhost/api/render/snippet/stat-card", {
+        headers: { [CANVAS_ORIGINS_HEADER]: "http://[::1]:7300" },
+      }),
+    );
+    expect(res.headers.get("content-security-policy")).not.toContain("frame-ancestors");
+    expect(await res.text()).toContain('const CANVAS_ORIGINS = ["http://[::1]:7300"];');
+  });
+
+  test("anything but a loopback http origin is dropped from the list", async () => {
+    const res = await app.fetch(
+      new Request("http://localhost/api/render/snippet/stat-card", {
+        headers: { [CANVAS_ORIGINS_HEADER]: "https://evil.example, http://127.0.0.1:7300;x" },
+      }),
+    );
+    expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
   });
 
   test("each response gets a fresh nonce", async () => {
@@ -273,11 +325,22 @@ describe("a render that fails outright", () => {
     expect(html).not.toContain("This screen didn't render");
   });
 
-  test("carries no Tailwind, theme CSS or script — it has to render when the screen can't", async () => {
+  test("carries no Tailwind or theme CSS — it has to render when the screen can't", async () => {
     const res = await app.fetch(new Request("http://localhost/api/render/broken"));
     const html = await res.text();
-    expect(html).not.toContain("<script");
     expect(html).not.toContain("--velloo");
+  });
+
+  test("its one script answers the frame's handshake with the headline, under the nonce", async () => {
+    // The canvas is on another origin and can't read the document, so the
+    // error has to be told to it.
+    const res = await app.fetch(new Request("http://localhost/api/render/broken"));
+    const nonce = /'nonce-([^']+)'/.exec(res.headers.get("content-security-policy") ?? "")?.[1];
+    const html = await res.text();
+    const scripts = [...html.matchAll(/<script\b([^>]*)>/gi)].map((m) => m[1] ?? "");
+    expect(scripts).toEqual([` nonce="${nonce}"`]);
+    expect(html).toContain("renderError: meta ? meta.getAttribute('content')");
+    expect(html).toContain("fromCanvas(ev)");
   });
 
   test("follows the frame's light/dark mode", async () => {

@@ -10,6 +10,9 @@ import {
 /** Anything shown by its folder-relative asset path: a sketchbook image, a Look's. */
 interface Pictured {
   path: string;
+  /** Pixel size, when recorded: reserves the image's box so the dialog doesn't jump as it loads. */
+  width?: number | undefined;
+  height?: number | undefined;
 }
 
 /**
@@ -44,7 +47,15 @@ function Lightbox({
             The image at full size. The left and right arrow keys show the others.
           </DialogDescription>
         </DialogHeader>
-        {image ? <img src={`/${image.path}`} alt="" className="w-full rounded" /> : null}
+        {image ? (
+          <img
+            src={`/${image.path}`}
+            alt=""
+            width={image.width}
+            height={image.height}
+            className="h-auto w-full rounded"
+          />
+        ) : null}
         {images.length > 1 && index !== null ? (
           <p className="pb-1 text-center text-xs text-muted-foreground tabular-nums">
             {index + 1} of {images.length} · ← → for the others

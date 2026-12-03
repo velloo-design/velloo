@@ -371,6 +371,22 @@ describe("serving /assets/*", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toContain("text/html");
   });
+
+  test("no other site can frame the canvas app", async () => {
+    // Framed invisibly, the canvas is a click-target for agent approvals and
+    // publish. Both the SPA fallback and `/` itself carry the policy.
+    await mkdir(canvasDist(), { recursive: true });
+    await writeFile(join(canvasDist(), "index.html"), "<!doctype html>", "utf8");
+    for (const path of ["/", "/some/board"]) {
+      const res = await serve(path);
+      const csp = res.headers.get("Content-Security-Policy") ?? "";
+      expect(csp).toContain("frame-ancestors 'none'");
+      expect(csp).toContain("script-src 'self'");
+      expect(csp).toContain("object-src 'none'");
+      expect(csp).toContain("base-uri 'none'");
+      expect(res.headers.get("X-Frame-Options")).toBe("DENY");
+    }
+  });
 });
 
 describe("assetPathFromSrc", () => {

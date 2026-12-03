@@ -345,6 +345,9 @@ export function serveFolder(spec: FolderSpec = {}): FakeServer {
       return json({ ok: true });
     }
     if (path === "/api/design") return json(server.design);
+    // Where frames load from: dom.ts's TEST_RENDER_ORIGIN, so a reconnect's
+    // re-ask changes nothing.
+    if (path === "/api/render-origin") return json({ origin: "http://127.0.0.1:7400" });
     if (path === "/api/prefs") {
       if (method === "POST") {
         const patch = body as { dismissHints?: string[]; resetHints?: true };

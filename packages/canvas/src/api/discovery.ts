@@ -1,5 +1,6 @@
 import type { Manifest, StyleChannel } from "@velloo/provider";
 import type { Board, Screen, Snippet, SnippetParam, Theme, ViewportPreset } from "@velloo/schema";
+import { onRenderOrigin } from "../render-origin.ts";
 import type { AnnotationEntry, CanvasNoteEntry } from "../store.ts";
 import { toApiError } from "./http.ts";
 
@@ -153,5 +154,5 @@ export function fetchTheme(name?: string): Promise<Theme> {
 
 export function renderUrl(screenId: string, w: number, h: number, theme?: string): string {
   const themeParam = theme ? `&theme=${encodeURIComponent(theme)}` : "";
-  return `/api/render/${encodeURIComponent(screenId)}?w=${w}&h=${h}${themeParam}`;
+  return onRenderOrigin(`/api/render/${encodeURIComponent(screenId)}?w=${w}&h=${h}${themeParam}`);
 }

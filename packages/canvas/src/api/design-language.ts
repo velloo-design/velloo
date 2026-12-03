@@ -1,4 +1,5 @@
 import type { Theme } from "@velloo/schema";
+import { onRenderOrigin } from "../render-origin.ts";
 import { getJson } from "./discovery.ts";
 import { postJson } from "./http.ts";
 
@@ -30,7 +31,7 @@ export type SpecimenScheme = "light" | "dark";
  */
 export function specimenSrc(scheme: SpecimenScheme, version: number, themeName: string): string {
   const theme = themeName === "default" ? "" : `&theme=${encodeURIComponent(themeName)}`;
-  return `/api/render/specimen?mode=${scheme}${theme}&v=${version}`;
+  return onRenderOrigin(`/api/render/specimen?mode=${scheme}${theme}&v=${version}`);
 }
 
 export const designLanguage = {

@@ -16,6 +16,18 @@
   src: url("/fonts/poppins-700.woff2") format("woff2");
 }
 
+/* Arial scaled to Poppins' metrics (ascent 1050, descent 350, line gap 100 at
+ * 1000 units/em, 112.16% wider), so the lockup holds its size and baseline
+ * while Poppins swaps in. */
+@font-face {
+  font-family: "Poppins Fallback";
+  src: local("Arial"), local("ArialMT"), local("Helvetica");
+  size-adjust: 112.16%;
+  ascent-override: 93.62%;
+  descent-override: 31.21%;
+  line-gap-override: 8.92%;
+}
+
 /*
  * Canvas chrome theme. Tokens follow shadcn's idiom (--background,
  * --foreground, --card, --primary, …) so vendored shadcn components
@@ -61,6 +73,22 @@
   --font-mono: var(--font-mono);
 }
 
+/*
+ * The chrome follows the `color-scheme` meta, which public/theme-boot.js and
+ * app-theme.ts set: "light dark" while the app theme follows the system, the
+ * pinned scheme otherwise. The meta alone is only a hint any author
+ * `color-scheme` overrides, hence the mapping.
+ */
+:root {
+  color-scheme: light dark;
+}
+:root:has(> head > meta[name="color-scheme"][content="light"]) {
+  color-scheme: light;
+}
+:root:has(> head > meta[name="color-scheme"][content="dark"]) {
+  color-scheme: dark;
+}
+
 /* Velloo brand — duotone (amber + coral) on warm bone (light) / ink (dark). */
 :root {
   --background: #f7f2e6;
@@ -81,7 +109,10 @@
   --destructive-foreground: oklch(0.99 0 0);
   --border: #e2d8c4;
   --input: #e2d8c4;
-  --ring: #ffab1f;
+  /* Burnt amber, not the brand amber: #ffab1f is 1.7:1 on bone, and a focus
+   * indicator needs 3:1 against every chrome surface (this is 3.9:1 on
+   * --secondary, the darkest). */
+  --ring: #a3600a;
   --brand-amber: #ffab1f;
   --brand-coral: #ff6f4d;
   /* First-run tips: off the brand palette on purpose, so a tip is never read
@@ -187,6 +218,17 @@ body,
   ::file-selector-button {
     border-color: var(--border);
   }
+}
+
+/*
+ * The vendored components draw focus as a 3px ring at half opacity
+ * (`focus-visible:ring-ring/50`), which no amber can lift to 3:1 on the light
+ * surfaces. Unlayered, so it beats those utilities without editing the vendored
+ * copies: on light, a focused control's ring is drawn at full strength. An
+ * invalid field keeps its destructive ring.
+ */
+:root:not(.dark) :focus-visible:not([aria-invalid="true"]) {
+  --tw-ring-color: var(--ring);
 }
 
 body {

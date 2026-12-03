@@ -3,6 +3,7 @@ import type { SketchbookProposal } from "@velloo/schema";
 import { CircleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { proposalSpecimenSrc, sketchbook as sketchbookApi } from "../../api/sketchbook.ts";
+import { useRenderOrigin } from "../../render-origin.ts";
 import { useCanvas } from "../../store.ts";
 import { SpecimenFrame } from "../DesignLanguage/SpecimenPreview.tsx";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group.tsx";
@@ -51,6 +52,8 @@ export function ProposalPanel({
 
   const faces = proposal.fonts.map((f) => `${f.family} (${f.role})`);
 
+  // Redraw with the real URL once the render origin is known, or moves.
+  useRenderOrigin();
   return (
     <div className="flex min-w-0 flex-col gap-3" data-proposal={direction}>
       <div className="flex flex-wrap items-center gap-2">
