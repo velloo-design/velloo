@@ -19,6 +19,7 @@ import {
   registryUpsert,
   rememberPort,
   removeLock,
+  stopDaemon,
   writeLock,
 } from "../daemon/runtime.ts";
 import { TOOL_VERSION } from "../version.ts";
@@ -62,6 +63,18 @@ describe("daemon runtime", () => {
     );
     expect(onDisk.canvasPort).toBe(7300);
     expect((await readLock(root))?.pid).toBe(4242);
+  });
+
+  test("a record left by another folder is not this folder's daemon", async () => {
+    // What `cp -R` of a design leaves behind: the original's record in the copy's cache.
+    const original = join(tmp, "original");
+    await mkdir(join(root, ".design", "cache"), { recursive: true });
+    await writeFile(
+      join(root, ".design", "cache", "runtime.json"),
+      JSON.stringify(rec({ root: original })),
+    );
+    expect(await readLock(root)).toBeNull();
+    expect(await stopDaemon(root)).toBe(false);
   });
 
   test("removeLock clears it; readLock tolerates a missing file", async () => {
