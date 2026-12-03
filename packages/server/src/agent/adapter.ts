@@ -27,7 +27,18 @@ export interface AgentLaunch {
    * that reaches it over stdio, for a provider that can only replace a stdio
    * entry with another.
    */
-  mcp?: { name: string; url: string; command?: string[] };
+  mcp?: {
+    name: string;
+    url: string;
+    command?: string[];
+    /**
+     * The environment `command` needs to reach this daemon rather than replace
+     * it: an agent may start its MCP servers with almost none of its own (Codex
+     * does), and a `velloo mcp` that can't tell which cloud the daemon is on
+     * takes it for a stale one and stops it.
+     */
+    env?: Record<string, string>;
+  };
   /** Tells the agent it is running inside the canvas, and on which design. */
   instructions: string;
   /** The provider's own session id, to reopen a conversation it kept. */

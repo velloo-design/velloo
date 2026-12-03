@@ -862,7 +862,7 @@ function mcpOverride(mcp: NonNullable<AgentLaunch["mcp"]>, config: Record<string
   return {
     [`mcp_servers.${mcp.name}`]: useUrl
       ? { url: mcp.url, enabled: true }
-      : { command: exe, args, enabled: true },
+      : { command: exe, args, ...(mcp.env ? { env: mcp.env } : {}), enabled: true },
   };
 }
 

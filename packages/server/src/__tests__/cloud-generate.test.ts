@@ -7,7 +7,12 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { createProvider as createShadcnProvider } from "@velloo/shadcn-snapshot";
 import type { Server } from "bun";
-import { describeGenerateFailure, generateAsset, svgLooksActive } from "../cloud-generate.ts";
+import {
+  describeGenerateFailure,
+  generateAsset,
+  IMAGE_MODEL_TIMEOUT_MS,
+  svgLooksActive,
+} from "../cloud-generate.ts";
 import { loadDesignFolder } from "../design-folder.ts";
 import { registerGenerateTools } from "../mcp/tools/generate.ts";
 import type { MutationContext } from "../mutations/index.ts";
@@ -681,4 +686,10 @@ describe("the generate_asset tool", () => {
     expect(stub.requests[0]?.body).toEqual({ prompt: "hero art", intent: "photograph" });
     await client.close();
   });
+});
+
+test("a sketchbook image is waited for longer than velloo-cloud's own deadline", () => {
+  // The cloud charges for an image it receives, and gives up on its provider
+  // at 10 minutes: a daemon that gave up first would lose a paid image.
+  expect(IMAGE_MODEL_TIMEOUT_MS).toBeGreaterThan(10 * 60_000);
 });

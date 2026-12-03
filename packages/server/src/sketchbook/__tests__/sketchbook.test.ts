@@ -1155,3 +1155,19 @@ test("a direction kept onto a theme that already exists says its tokens weren't 
   expect(again.value.created).toBe(false);
   expect(again.value.proposalSkipped).toBe(true);
 });
+
+test("two Retries of one failure at once draw it once", async () => {
+  await updateSketchbook(t.ctx, id, { brief: BRIEF, directions: DIRECTIONS.slice(0, 1) });
+  refuse = () => true;
+  await generateSketchbook(t.ctx, cloud(), id, { kind: "moodboard" });
+  const [failure] = (await sketchbookState(t.root, id))?.failures ?? [];
+  if (!failure) throw new Error("no failure");
+  refuse = null;
+  requests = [];
+  const [a, b] = await Promise.all([
+    retrySketchbookFailure(t.ctx, cloud(), id, failure.id),
+    retrySketchbookFailure(t.ctx, cloud(), id, failure.id),
+  ]);
+  expect([a.ok, b.ok].sort()).toEqual([false, true]);
+  expect(requests).toHaveLength(1);
+});

@@ -550,6 +550,8 @@ function FailedTile({ failure }: { failure: SketchbookFailure }) {
   const dismiss = useCanvas((s) => s.dismissSketchbookFailure);
   const noun = useNoun(failure.kind).replace(/s$/, "");
   // Retry is a paid draw: once pressed it is spent, until the tile goes or the retry fails.
+  // The ref holds it between clicks a render hasn't caught up with.
+  const spent = useRef(false);
   const [retrying, setRetrying] = useState(false);
   return (
     <div className="flex flex-col gap-1.5" data-failed={failure.id}>
@@ -568,12 +570,16 @@ function FailedTile({ failure }: { failure: SketchbookFailure }) {
           variant="outline"
           disabled={retrying}
           onClick={() => {
-            if (retrying) return;
+            if (spent.current) return;
+            spent.current = true;
             setRetrying(true);
             void retry(failure)
               .then((r) => reportDraw(r, `${noun}s`))
               .catch((err) => toastError(err, `Could not draw the ${noun} again`))
-              .finally(() => setRetrying(false));
+              .finally(() => {
+                spent.current = false;
+                setRetrying(false);
+              });
           }}
         >
           <RotateCw />

@@ -333,6 +333,9 @@ interface SketchbookRun {
   stop(gone?: boolean): void;
 }
 
+/** Failures being drawn again, by folder, sketchbook and failure id. */
+const retrying = new Set<string>();
+
 /** The draws running on a sketchbook, each stopped by setting its flag. */
 const runsByKey = new Map<string, Set<SketchbookRun>>();
 /** Draws still finishing for each sketchbook, so a delete can wait them out. */
@@ -382,7 +385,18 @@ export async function retrySketchbookFailure(
 ): Promise<Result<SketchbookGenerateResult, MutationError>> {
   const found = failuresOf(ctx.folder.root, id).find((f) => f.id === failure);
   if (!found) return err(badRequest(`There is no failed image "${failure}" on this sketchbook.`));
-  return generateSketchbook(ctx, cloud, id, found.retry, { retry: failure });
+  // The failure stays until the draw is under way, so a second Retry in that
+  // window would find it too and draw (and charge) it twice.
+  const key = `${keyOf(ctx.folder.root, id)}\0${failure}`;
+  if (retrying.has(key)) {
+    return err(badRequest(`The failed image "${failure}" is already being drawn again.`));
+  }
+  retrying.add(key);
+  try {
+    return await generateSketchbook(ctx, cloud, id, found.retry, { retry: failure });
+  } finally {
+    retrying.delete(key);
+  }
 }
 
 export async function sketchbookState(root: string, id: string): Promise<SketchbookState | null> {

@@ -122,8 +122,13 @@ export type GenerateAssetError = CloudError;
 
 /** Generation can take a while (raster models run tens of seconds). */
 const FETCH_TIMEOUT_MS = 120_000;
-/** A large model drawing a full page from a mood board can take minutes. */
-const IMAGE_MODEL_TIMEOUT_MS = 330_000;
+/**
+ * A large model drawing a full page from a mood board can take minutes. This
+ * must outlast velloo-cloud's own deadline (GENERATION_DEADLINE_MS, 10 minutes)
+ * with room for the reply: the cloud charges for an image it receives, so a
+ * daemon that gives up first loses an image that was paid for.
+ */
+export const IMAGE_MODEL_TIMEOUT_MS = 11 * 60_000;
 
 /** Reference images travel inline; the cloud caps each at 4 MB. */
 const MAX_REFERENCE_BYTES = 4 * 1024 * 1024;
