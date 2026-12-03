@@ -1,4 +1,5 @@
-import { dirname, relative, resolve, sep } from "node:path";
+import { readdirSync } from "node:fs";
+import { dirname, join, relative, resolve, sep } from "node:path";
 // Version-only subpath imports: pulling these from the provider indexes would
 // drag every framework registry into the CLI's eager bundle graph — the whole
 // point of the lazy provider chunks (see packages/server/src/providers.ts).
@@ -22,9 +23,23 @@ export interface InstallPlan {
   /**
    * Set when the user chose shadcn-upstream: the real vanilla-shadcn install
    * is deferred to the post-init agent handoff so init never touches the
-   * user's app. Carries where those components should land.
+   * user's app. Carries where those components should land, and whether the
+   * app already has some there for the canvas to read.
    */
-  pendingUpstream?: { targetDir: string; relative: string };
+  pendingUpstream?: { targetDir: string; relative: string; present: boolean };
+}
+
+/** Component files in `dir` or one folder down (`ui/button/button.tsx`). */
+function hasComponentFiles(dir: string, depth = 1): boolean {
+  try {
+    return readdirSync(dir, { withFileTypes: true }).some((entry) =>
+      entry.isDirectory()
+        ? depth > 0 && hasComponentFiles(join(dir, entry.name), depth - 1)
+        : /\.(tsx|jsx)$/.test(entry.name),
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -113,7 +128,11 @@ export const WIZARD_PROVIDERS: Record<LibraryId, WizardProviderEntry> = {
           name: "shadcn (upstream)",
           location: `canvas reads client-safe components from ${answers.componentsRelative}; canvas-safe fallbacks cover missing or unsupported files`,
         },
-        pendingUpstream: { targetDir, relative: answers.componentsRelative },
+        pendingUpstream: {
+          targetDir,
+          relative: answers.componentsRelative,
+          present: hasComponentFiles(targetDir),
+        },
       };
     },
     // The canonical design uses shadcn; other providers rebuild native controls.
@@ -122,20 +141,30 @@ export const WIZARD_PROVIDERS: Record<LibraryId, WizardProviderEntry> = {
     scanMatch: (detected) => detected.uiLibrary === "shadcn",
     scanNote: (detected) => `Detected ${detected.uiLibrary} — using that library.`,
     readmeComponentsSection: (plan) =>
-      plan.pendingUpstream
+      plan.pendingUpstream?.present
         ? [
-            "## Bringing shadcn into your app",
+            "## Your shadcn components",
             "",
-            "Init did not write anything into your app. To add shadcn at",
-            `\`${plan.pendingUpstream.relative}\`, ask your AI`,
-            "agent (it was wired up during init) to finish setup — or run",
-            "`npx shadcn@latest add <component>` yourself. Client-safe files render",
-            "directly from the repo; overlays use labeled canvas adaptations and",
-            "broken or missing files visibly fall back to Velloo's snapshot. Then",
-            "`velloo theme export <app>` aligns the theme.",
+            `The canvas reads the client-safe components in \`${plan.pendingUpstream.relative}\``,
+            "directly; overlays use labeled canvas adaptations and broken or missing",
+            "files visibly fall back to Velloo's snapshot. Init did not write",
+            "anything into your app. `velloo theme export <app>` aligns the theme.",
             "",
           ]
-        : bundledComponentsSection(),
+        : plan.pendingUpstream
+          ? [
+              "## Bringing shadcn into your app",
+              "",
+              "Init did not write anything into your app. To add shadcn at",
+              `\`${plan.pendingUpstream.relative}\`, ask your AI`,
+              "agent (it was wired up during init) to finish setup — or run",
+              "`npx shadcn@latest add <component>` yourself. Client-safe files render",
+              "directly from the repo; overlays use labeled canvas adaptations and",
+              "broken or missing files visibly fall back to Velloo's snapshot. Then",
+              "`velloo theme export <app>` aligns the theme.",
+              "",
+            ]
+          : bundledComponentsSection(),
   },
   none: {
     label: "No library",

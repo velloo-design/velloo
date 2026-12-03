@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { CHROMIUM_INSTALL_CMD, chromiumExecutable } from "@velloo/renderer";
 import { localDesignOf } from "@velloo/server";
 import { defineCommand } from "citty";
 import pc from "picocolors";
@@ -202,8 +203,19 @@ export default defineCommand({
           `       ${pc.dim(`Claude Desktop: quit it fully (${process.platform === "darwin" ? "⌘Q" : "File → Exit"}) and reopen. In a chat, ask Claude to show you a screen: it draws inline, and you can comment on it there.`)}`,
         );
       }
+      let step = 2;
+      // The inline view is drawn by the headless browser, and a chat has no
+      // terminal to install it from when the view first asks.
+      if (
+        result.configs.some((c) => AGENTS[c.agent]?.gui) &&
+        (await chromiumExecutable()) === null
+      ) {
+        console.log(
+          `    ${step++}. ${pc.cyan(CHROMIUM_INSTALL_CMD)} ${pc.dim("— the inline view in Claude Desktop is drawn with this headless browser")}`,
+        );
+      }
       console.log(
-        `    2. ${pc.cyan(`velloo run${designArg}`)} ${pc.dim("— optional: open the canvas to watch")}`,
+        `    ${step}. ${pc.cyan(`velloo run${designArg}`)} ${pc.dim("— optional: open the canvas to watch")}`,
       );
     }
     console.log("");

@@ -29,7 +29,6 @@ export const SCREEN_VIEW_HTML = /* html */ `<!doctype html>
 </style></head>
 <body>
 <header><span class="dot" id="dot"></span><b id="title">Velloo</b>
-  <button id="open" hidden>Open in Velloo</button>
   <button id="ask" disabled>Ask agent to address comments</button>
   <button id="full" hidden>Expand</button></header>
 <div id="stage"><img id="shot" alt=""><div id="hover"></div>
@@ -68,7 +67,7 @@ const $ = (id) => document.getElementById(id);
 // Poll fast after a change and back off while nothing moves; a hidden view
 // does not poll at all.
 const BASE_MS = 2000, MAX_MS = 15000;
-const state = { screenId: null, boardId: null, frameId: null, version: null, data: null, timer: null, delay: BASE_MS, target: null, mode: "inline", canOpenLinks: false, canvasUrl: null };
+const state = { screenId: null, boardId: null, frameId: null, version: null, data: null, timer: null, delay: BASE_MS, target: null, mode: "inline" };
 
 async function callTool(name, args) {
   const r = await request("tools/call", { name, arguments: args });
@@ -96,7 +95,7 @@ async function refresh() {
       state.delay = Math.min(MAX_MS, state.delay * 1.5);
     } else {
       state.data = d; state.version = d.version; state.delay = BASE_MS;
-      $("shot").src = "data:image/png;base64," + d.png;
+      $("shot").src = "data:" + (d.mimeType || "image/png") + ";base64," + d.png;
       $("shot").alt = d.name;
       $("title").textContent = d.name;
     }
@@ -184,10 +183,6 @@ $("ask").onclick = () => request("ui/message", {
   role: "user",
   content: [{ type: "text", text: "I left comments on the " + $("title").textContent + " screen in Velloo. Please read the open comment threads and address them." }],
 }).catch((err) => { $("status").textContent = "The host did not take the message: " + err.message; });
-function showOpen() { $("open").hidden = !(state.canOpenLinks && state.canvasUrl); }
-$("open").onclick = () => request("ui/open-link", { url: state.canvasUrl }).catch((err) => {
-  $("status").textContent = "The host did not open the link: " + err.message;
-});
 $("full").onclick = async () => {
   try {
     const r = await request("ui/request-display-mode", { mode: state.mode === "fullscreen" ? "inline" : "fullscreen" });
@@ -219,7 +214,6 @@ function start(screenId, boardId, frameId) {
 handlers["ui/notifications/tool-result"] = (p) => {
   const result = (p && p.structuredContent) || {};
   if (p && p.isError) { $("status").textContent = errorText(p) || "show_screen failed"; return; }
-  if (result.canvasUrl) { state.canvasUrl = result.canvasUrl; showOpen(); }
   start(result.screenId, result.boardId, result.frameId);
 };
 handlers["ui/notifications/host-context-changed"] = applyContext;
@@ -231,8 +225,6 @@ request("ui/initialize", {
   appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
 }).then((r) => {
   applyContext(r.hostContext);
-  state.canOpenLinks = Boolean(r.hostCapabilities && r.hostCapabilities.openLinks);
-  showOpen();
   if (((r.hostContext && r.hostContext.availableDisplayModes) || []).includes("fullscreen")) $("full").hidden = false;
   notify("ui/notifications/initialized", {});
 }).catch((err) => { $("status").textContent = "The host did not initialize the view: " + err.message; });

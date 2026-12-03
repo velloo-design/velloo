@@ -15,7 +15,11 @@ function initialize(capabilities: object) {
   return { jsonrpc: "2.0", id: 0, method: "initialize", params: { capabilities } };
 }
 
-async function session(ctx: MutationContext, rendersApps: boolean) {
+async function session(
+  ctx: MutationContext,
+  rendersApps: boolean,
+  browser: string | null = "/stand-in/chrome-headless-shell",
+) {
   const created: CreateLocalCommentInput[] = [];
   // Registration and these handlers never touch the stylesheet build or the
   // bundlers; only a render would.
@@ -35,6 +39,7 @@ async function session(ctx: MutationContext, rendersApps: boolean) {
     assetOrigin: "http://127.0.0.1:7395/",
     surface: { mode: "guided" },
     rendersApps,
+    findBrowser: async () => browser,
   });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "apps-host", version: "0.0.0" });
@@ -133,13 +138,20 @@ describe("the inline screen view", () => {
       name: "Home",
       boardId: "main",
       frameId: "frame-home",
-      canvasUrl: "http://127.0.0.1:7395/?board=main&screen=home&frame=frame-home",
     });
     expect((shown.content as { text: string }[])[0]?.text).toContain(
       "http://127.0.0.1:7395/?board=main&screen=home&frame=frame-home",
     );
     const missing = await call(client, "show_screen", { screenId: "nope" });
     expect(missing.isError).toBe(true);
+  });
+
+  test("show_screen asks for the browser install before opening a view that can't draw", async () => {
+    const { ctx } = await folder();
+    const { client } = await session(ctx, true, null);
+    const shown = await call(client, "show_screen", { screenId: "home" });
+    expect(shown.isError).toBe(true);
+    expect((shown.content as { text: string }[])[0]?.text).toContain("velloo browser install");
   });
 
   test("refuses a frame on an archived board, and says why", async () => {

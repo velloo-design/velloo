@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { displayPath, printExitInstructions, printSummary } from "../commands/init/output.ts";
@@ -182,6 +183,19 @@ describe("init's summary", () => {
     expect(row(shadcn, "Stack")).toBe("Remix / React Router (imports via ~/components/ui)");
     expect(shadcn).toContain("real shadcn lands in src/components/ui");
     expect(shadcn).toContain("nothing was written to your app");
+
+    const ui = join(tmpdir(), "velloo-output-own-ui");
+    mkdirSync(join(ui, "src", "components", "ui"), { recursive: true });
+    writeFileSync(join(ui, "src", "components", "ui", "button.tsx"), "export {};\n");
+    const own = summary({ library: "shadcn-upstream", source: "in-repo", appRoot: ui });
+    expect(own).toContain("the canvas reads your components in src/components/ui");
+    expect(own).not.toContain("real shadcn lands");
+    const nested = join(tmpdir(), "velloo-output-nested-ui");
+    mkdirSync(join(nested, "src", "components", "ui", "button"), { recursive: true });
+    writeFileSync(join(nested, "src", "components", "ui", "button", "button.tsx"), "export {};\n");
+    expect(summary({ library: "shadcn-upstream", source: "in-repo", appRoot: nested })).toContain(
+      "the canvas reads your components in src/components/ui",
+    );
 
     const mui = summary({ library: "mui", stack: "nextjs" });
     expect(row(mui, "Stack")).toBe("Next.js");

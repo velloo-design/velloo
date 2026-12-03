@@ -113,6 +113,7 @@ export {
   type CaptureResult,
   captureMountedDocument,
   captureScreenshot,
+  captureScreenshotJpeg,
   type FrozenDocument,
   type FrozenStyle,
   measureRendered,

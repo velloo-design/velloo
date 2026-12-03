@@ -338,6 +338,8 @@ export interface SessionServerOptions {
   inCanvas?: boolean | undefined;
   /** The client said it renders MCP App views (`io.modelcontextprotocol/ui`). */
   rendersApps?: boolean | undefined;
+  /** Where the headless browser the view renders with is; tests stand one in. */
+  findBrowser?: (() => Promise<string | null>) | undefined;
 }
 
 /**
@@ -438,6 +440,7 @@ export function buildMcpServer(ctx: MutationContext, opts: SessionServerOptions)
       bundler,
       canvasBundler,
       assetOrigin && trimTrailingSlashes(assetOrigin),
+      opts.findBrowser,
     );
   }
   leanToolListing(mcp);
