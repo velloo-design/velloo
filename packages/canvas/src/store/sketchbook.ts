@@ -478,7 +478,11 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
       const session = books.find((b) => b.id === from)?.agentSession;
       const live =
         session && liveAgentSession({ ...get(), agentActiveSessionId: session }) === session;
-      if (live && get().agentActiveSessionId !== session) await get().selectAgentSession(session);
+      // The work is about the board on screen: stay on it rather than follow the
+      // session back to its sketchbook.
+      if (live && get().agentActiveSessionId !== session) {
+        await get().selectAgentSession(session, { follow: false });
+      }
       await get().askSketchbookAgent(text, [card]);
     },
 

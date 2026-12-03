@@ -162,3 +162,30 @@ test("signed out is said as signed out, so the sign-in button shows", async () =
   await useCanvas.getState().loadSketchbookModels();
   expect(useCanvas.getState().sketchbookSignedOut).toBe(false);
 });
+
+test("work about a board sent to a sketchbook's session leaves the person on the board", async () => {
+  const followed: string[] = [];
+  const real = useCanvas.getState().followSketchbookSession;
+  useCanvas.setState({
+    view: "boards",
+    agentProviders: [],
+    agentSessions: [
+      { id: "s1", provider: "claude-code", state: "idle" } as never,
+      { id: "s2", provider: "codex", state: "idle" } as never,
+    ],
+    agentActiveSessionId: "s2",
+    sketchbooks: [{ id: "sb1", agentSession: "s1" } as never],
+    followSketchbookSession: async (id: string) => {
+      followed.push(id);
+    },
+  });
+  await useCanvas.getState().askAgentAbout("Design a new screen in the “Kiln” look.", {
+    kind: "look",
+    ref: { boardId: "kiln", theme: "Kiln", sketchbook: "sb1" },
+    label: "Design in Kiln",
+  });
+  expect(useCanvas.getState().agentActiveSessionId).toBe("s1");
+  expect(followed).toEqual([]);
+  expect(useCanvas.getState().view).toBe("boards");
+  useCanvas.setState({ followSketchbookSession: real });
+});

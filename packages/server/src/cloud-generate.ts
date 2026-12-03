@@ -440,6 +440,10 @@ async function postGeneration(
         ...(references.length > 0 ? { reference: references } : {}),
       }),
       signal: AbortSignal.timeout(timeoutMs),
+      // Bun drops a connection idle for 5 minutes, and velloo-cloud sends
+      // nothing while the model draws: without this, `timeoutMs` never applied
+      // past 5 minutes, and a slower image was charged and lost.
+      timeout: false,
     });
   } catch (e) {
     const timedOut = e instanceof Error && e.name === "TimeoutError";

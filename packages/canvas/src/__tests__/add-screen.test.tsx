@@ -195,6 +195,26 @@ domSuite("an empty board on a Look", () => {
     ]);
   });
 
+  test("while the sketchbook's session is at work, the step stays spent", async () => {
+    server.looks.Poster = LookSchema.parse({
+      images: [{ path: IMAGE, kind: "moodboard" }],
+      origin: { sketchbook: "sb1", direction: "poster" },
+    });
+    useCanvas.setState({
+      boards: {
+        main: { ...(server.boards as Record<string, Board>).main, theme: "Poster" } as Board,
+      },
+      sketchbooks: [{ id: "sb1", agentSession: "s1" } as never],
+      agentSessions: [{ id: "s1", provider: "claude-code", state: "running" } as never],
+    });
+    await emptyBoard();
+    await settle(20);
+    const design = $("[data-design-in-look]") as HTMLButtonElement;
+    expect(text(design).trim()).toBe("Your agent is designing it…");
+    expect(design.disabled).toBe(true);
+    useCanvas.setState({ sketchbooks: null, agentSessions: [] });
+  });
+
   test("a board on the default theme offers no such step", async () => {
     await emptyBoard();
     expect(button("Design a first screen in Default")).toBeUndefined();

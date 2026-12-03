@@ -10,6 +10,7 @@ import type { Server } from "bun";
 import {
   describeGenerateFailure,
   generateAsset,
+  generateSketchbookImage,
   IMAGE_MODEL_TIMEOUT_MS,
   svgLooksActive,
 } from "../cloud-generate.ts";
@@ -692,4 +693,25 @@ test("a sketchbook image is waited for longer than velloo-cloud's own deadline",
   // The cloud charges for an image it receives, and gives up on its provider
   // at 10 minutes: a daemon that gave up first would lose a paid image.
   expect(IMAGE_MODEL_TIMEOUT_MS).toBeGreaterThan(10 * 60_000);
+});
+
+test("a generation turns off Bun's 5-minute idle timer, so its own deadline is the one that applies", async () => {
+  // The cloud sends nothing while the model draws; Bun would drop the
+  // connection after 5 idle minutes, whatever the abort signal says.
+  const real = globalThis.fetch;
+  const seen: (RequestInit & { timeout?: unknown })[] = [];
+  globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
+    seen.push(init ?? {});
+    return new Response(JSON.stringify({ error: "no" }), { status: 500 });
+  }) as unknown as typeof fetch;
+  try {
+    await generateSketchbookImage(
+      tmpdir(),
+      { url: "http://127.0.0.1:1", token: "vlk_test" },
+      { intent: "mock", prompt: "a page", storeAt: "sketchbook/x/y/mock-1" },
+    );
+  } finally {
+    globalThis.fetch = real;
+  }
+  expect(seen.at(-1)?.timeout).toBe(false);
 });

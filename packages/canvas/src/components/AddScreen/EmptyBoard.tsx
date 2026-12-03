@@ -23,6 +23,21 @@ export function EmptyBoard({ board }: { board: { id: string; name: string } }) {
   const looks = useCanvas((s) => s.looks);
   const look = theme && theme !== "default" ? looks?.find((l) => l.name === theme) : undefined;
   const origin = look?.look?.origin?.sketchbook;
+  // The sketchbook's own session already at work (asked before a reload, or
+  // from the Agent tab): asking again would set it the same job twice.
+  const agentBusy = useCanvas((s) => {
+    const session = origin ? s.sketchbooks?.find((b) => b.id === origin)?.agentSession : null;
+    const state = session ? s.agentSessions.find((a) => a.id === session)?.state : undefined;
+    return state === "running" || state === "awaiting-approval";
+  });
+  useEffect(() => {
+    if (origin && useCanvas.getState().sketchbooks === null) {
+      void useCanvas
+        .getState()
+        .loadSketchbooks()
+        .catch(() => {});
+    }
+  }, [origin]);
   useEffect(() => {
     if (theme && theme !== "default" && useCanvas.getState().looks === null) {
       void useCanvas
@@ -32,7 +47,7 @@ export function EmptyBoard({ board }: { board: { id: string; name: string } }) {
     }
   }, [theme]);
   const ask = () => {
-    if (!theme || asked !== "no") return;
+    if (!theme || asked !== "no" || agentBusy) return;
     setAsked("asking");
     void designInLook(board.id, theme, "", origin)
       // With no session open the ask waits in the agent picker: not sent until one is picked.
@@ -57,9 +72,13 @@ export function EmptyBoard({ board }: { board: { id: string; name: string } }) {
         action={
           <div className="flex flex-wrap justify-center gap-2" data-empty-board-starts>
             {look ? (
-              <Button onClick={ask} disabled={asked !== "no"} data-design-in-look={look.name}>
+              <Button
+                onClick={ask}
+                disabled={asked !== "no" || agentBusy}
+                data-design-in-look={look.name}
+              >
                 <WandSparkles />
-                {asked === "yes"
+                {asked === "yes" || agentBusy
                   ? "Your agent is designing it…"
                   : `Design a first screen in ${named}`}
               </Button>
