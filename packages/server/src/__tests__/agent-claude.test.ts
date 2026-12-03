@@ -104,6 +104,9 @@ describe("Claude Code sessions", () => {
     expect(mcp).toEqual({
       mcpServers: { velloo: { type: "http", url: "http://127.0.0.1:9/mcp" } },
     });
+    // Velloo's own tools run without asking; nothing else is allowed.
+    expect(argv[argv.indexOf("--allowedTools") + 1]).toBe("mcp__velloo");
+    expect(argv.filter((a) => a === "--allowedTools")).toHaveLength(1);
     expect(argv[argv.indexOf("--append-system-prompt") + 1]).toBe("You are in the canvas.");
     await agents.closeAll();
   });

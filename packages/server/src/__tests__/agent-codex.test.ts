@@ -118,6 +118,8 @@ describe("Codex sessions", () => {
           args: ["mcp", "/design"],
           env: { VELLOO_CLOUD_URL: "http://localhost:7402" },
           enabled: true,
+          // Velloo's own tools run without asking, unless the person set one to.
+          default_tools_approval_mode: "approve",
         },
       },
     });
@@ -136,7 +138,13 @@ describe("Codex sessions", () => {
     expect(start?.params).toMatchObject({
       approvalPolicy: "untrusted",
       sandbox: "read-only",
-      config: { "mcp_servers.velloo": { url: "http://127.0.0.1:9/mcp", enabled: true } },
+      config: {
+        "mcp_servers.velloo": {
+          url: "http://127.0.0.1:9/mcp",
+          enabled: true,
+          default_tools_approval_mode: "approve",
+        },
+      },
     });
     await agents.closeAll();
   });
