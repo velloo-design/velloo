@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { SketchbookPending } from "@velloo/protocol";
 import { SketchbookFileSchema } from "@velloo/schema";
+import { openBusy } from "../store/sketchbook.ts";
 import { useCanvas } from "../store.ts";
 
 /**
@@ -23,6 +24,9 @@ const sketchbook = SketchbookFileSchema.parse({
 });
 
 let pending: SketchbookPending[];
+/** What the state route answers: the sketchbook, or 404 once it is deleted. */
+let gone: boolean;
+let signedOut: boolean;
 let finishDraw: () => void;
 
 function json(body: unknown) {
@@ -34,9 +38,15 @@ function json(body: unknown) {
 
 beforeEach(async () => {
   pending = [];
+  gone = false;
+  signedOut = false;
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (url.includes("/api/sketchbook/state")) {
+      if (gone)
+        return new Response(JSON.stringify({ error: "There's no such sketchbook." }), {
+          status: 404,
+        });
       return json({ id: "sb1", sketchbook, pending, promptChars: {} });
     }
     if (url.includes("/api/sketchbook/generate")) {
@@ -45,10 +55,17 @@ beforeEach(async () => {
       });
       return json({ made: [], failed: [] });
     }
-    if (url.includes("/api/sketchbook/models")) return json({ models: null });
+    if (url.includes("/api/sketchbook/models")) {
+      return json({
+        models: null,
+        kinds: [],
+        signedOut,
+        problem: "Not signed in to velloo-cloud.",
+      });
+    }
     return json({});
   }) as typeof fetch;
-  useCanvas.setState({ sketchbookId: "sb1", sketchbookBusy: [] });
+  useCanvas.setState({ sketchbookId: "sb1", sketchbookBusy: {} });
   await useCanvas.getState().refreshSketchbook();
 });
 
@@ -58,7 +75,7 @@ afterEach(() => {
 
 test("a direction whose mocks landed stops loading while another is still drawn", async () => {
   const run = useCanvas.getState().generateSketchbook({ kind: "mock" });
-  expect(useCanvas.getState().sketchbookBusy).toEqual(["mock:a", "mock:b"]);
+  expect(openBusy(useCanvas.getState())).toEqual(["mock:a", "mock:b"]);
 
   // The server tracks both directions as the draw starts.
   pending = [
@@ -66,14 +83,14 @@ test("a direction whose mocks landed stops loading while another is still drawn"
     { direction: "b", kind: "mock", count: 2 },
   ];
   await useCanvas.getState().refreshSketchbook();
-  expect(useCanvas.getState().sketchbookBusy).toEqual([]);
+  expect(openBusy(useCanvas.getState())).toEqual([]);
 
   // Direction a's two mocks land; b's second is still being drawn.
   pending = [{ direction: "b", kind: "mock", count: 2 }];
   await useCanvas.getState().refreshSketchbook();
   const state = useCanvas.getState();
   const busy = (d: string) =>
-    state.sketchbookBusy.includes(`mock:${d}`) ||
+    openBusy(state).includes(`mock:${d}`) ||
     Boolean(state.sketchbook?.pending.some((p) => p.direction === d));
   expect(busy("a")).toBe(false);
   expect(busy("b")).toBe(true);
@@ -81,17 +98,67 @@ test("a direction whose mocks landed stops loading while another is still drawn"
   pending = [];
   finishDraw();
   await run;
-  expect(useCanvas.getState().sketchbookBusy).toEqual([]);
+  expect(openBusy(useCanvas.getState())).toEqual([]);
 });
 
 test("ending a draw the server already ended leaves other draws' markers alone", async () => {
   const run = useCanvas.getState().generateSketchbook({ kind: "mock", directions: ["a"] });
   pending = [{ direction: "a", kind: "mock", count: 1 }];
   await useCanvas.getState().refreshSketchbook();
-  useCanvas.setState({ sketchbookBusy: ["moodboard:b"] });
+  useCanvas.setState({ sketchbookBusy: { sb1: ["moodboard:b"] } });
 
   pending = [];
   finishDraw();
   await run;
-  expect(useCanvas.getState().sketchbookBusy).toEqual(["moodboard:b"]);
+  expect(openBusy(useCanvas.getState())).toEqual(["moodboard:b"]);
+});
+
+test("a draw with no directions named marks only the ones the server draws", async () => {
+  const withDropped = SketchbookFileSchema.parse({
+    ...sketchbook,
+    directions: [
+      ...sketchbook.directions,
+      { id: "c", title: "C", description: "c", picked: true, dropped: true, images: [] },
+    ],
+  });
+  useCanvas.setState({
+    sketchbook: { id: "sb1", sketchbook: withDropped, pending: [], failures: [], promptChars: {} },
+  });
+  const run = useCanvas.getState().generateSketchbook({ kind: "mock" });
+  expect(openBusy(useCanvas.getState())).toEqual(["mock:a", "mock:b"]);
+  finishDraw();
+  await run;
+});
+
+test("a draw left running on one sketchbook doesn't show on another", async () => {
+  const run = useCanvas.getState().generateSketchbook({ kind: "mock", directions: ["a"] });
+  expect(openBusy(useCanvas.getState())).toEqual(["mock:a"]);
+  useCanvas.setState({ sketchbookId: "sb2" });
+  expect(openBusy(useCanvas.getState())).toEqual([]);
+  useCanvas.setState({ sketchbookId: "sb1" });
+  finishDraw();
+  await run;
+});
+
+test("the open sketchbook deleted elsewhere goes back to the home", async () => {
+  gone = true;
+  await useCanvas.getState().refreshSketchbook();
+  expect(useCanvas.getState().sketchbookId).toBeNull();
+  expect(useCanvas.getState().sketchbook).toBeNull();
+});
+
+test("opening a sketchbook that isn't there shows the home, not a spinner", async () => {
+  gone = true;
+  await useCanvas.getState().openSketchbook("sb1");
+  expect(useCanvas.getState().sketchbookId).toBeNull();
+  expect(useCanvas.getState().view).toBe("sketchbook");
+});
+
+test("signed out is said as signed out, so the sign-in button shows", async () => {
+  signedOut = true;
+  await useCanvas.getState().loadSketchbookModels();
+  expect(useCanvas.getState().sketchbookSignedOut).toBe(true);
+  signedOut = false;
+  await useCanvas.getState().loadSketchbookModels();
+  expect(useCanvas.getState().sketchbookSignedOut).toBe(false);
 });

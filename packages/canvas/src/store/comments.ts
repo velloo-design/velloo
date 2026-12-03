@@ -214,6 +214,8 @@ export const createCommentsSlice: StateCreator<CanvasState, [], [], CommentsSlic
 
   async openCommentPlace(anchor) {
     if (anchor.kind === "look") {
+      // Leaving the language stage keeps its edits, as Done does.
+      if (get().view === "language") await get().finishLanguage();
       if (get().view !== "boards") get().closeSketchbook();
       set((state) => ({ view: "boards", rightTab: "theme", ...revealPane(state, "right") }));
       get().focusLook(anchor.look);

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { SKETCHBOOK_STEP_LABELS } from "../../sketchbook-steps.ts";
+import { openBusy } from "../../store/sketchbook.ts";
 import { useCanvas } from "../../store.ts";
 import { toastError } from "../../toast.ts";
 import { ConfirmDialog } from "../ConfirmDialog.tsx";
@@ -68,7 +69,7 @@ export function SketchbookRail() {
     (k) => PAGE_IMAGE_KINDS.includes(k),
   );
   const pending = state?.pending ?? [];
-  const local = useCanvas((s) => s.sketchbookBusy);
+  const local = useCanvas(openBusy);
   // What each image step is drawing: the server's counts, or one for a draw it hasn't reported yet.
   const drawingFor = (pages: boolean) => {
     const ofStep = (kind: string) => PAGE_IMAGE_KINDS.includes(kind) === pages;
@@ -133,7 +134,9 @@ export function SketchbookRail() {
             variant="ghost"
             size="sm"
             className="w-full justify-start text-muted-foreground"
-            onClick={() => void open(null)}
+            onClick={() =>
+              void open(null).catch((err) => toastError(err, "Could not open the sketchbooks"))
+            }
           >
             <ChevronLeft />
             All sketchbooks

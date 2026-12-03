@@ -79,7 +79,7 @@ function MockCard({
         </CardAction>
       </CardHeader>
       <CardContent className={`flex flex-col gap-5 ${kept ? "" : "opacity-60"}`}>
-        <div className="grid gap-3 grid-cols-2 md:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-3">
           {mocks.map((image) => (
             <div key={image.path} className="flex flex-col gap-1.5">
               <ImageTile image={image} busy={false} onOpen={() => onOpen(image)} />

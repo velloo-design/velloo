@@ -1,5 +1,5 @@
 import { Copy } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MODEL_PICKERS, usePreparedAgents } from "../../agent-prepare.ts";
 import { type AgentLaunch, liveAgentSession } from "../../store/agent.ts";
 import { useCanvas } from "../../store.ts";
@@ -57,14 +57,24 @@ export function AgentChoices({
     if (useCanvas.getState().agentProviders === null) void useCanvas.getState().loadAgent();
   }, []);
 
-  const go = (start: AgentLaunch | null) =>
+  // One pick starts one sketchbook and one agent: a double-click must not start two.
+  const starting = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const go = (start: () => AgentLaunch | null) => {
+    if (starting.current) return;
+    starting.current = true;
+    setBusy(true);
     void (async () => {
       try {
-        await onPick(start);
+        await onPick(start());
       } catch (err) {
         toastError(err, "Could not start the agent");
+      } finally {
+        starting.current = false;
+        setBusy(false);
       }
     })();
+  };
 
   const ready = (providers ?? []).filter((p) => p.status === "ready");
   const label = (id: string) => providers?.find((p) => p.id === id)?.label ?? id;
@@ -98,7 +108,7 @@ export function AgentChoices({
     <div className="flex flex-col gap-1.5" data-sketchbook-agents>
       {liveSession ? (
         <Item asChild variant="outline" size="sm" className="cursor-pointer hover:bg-muted/50">
-          <button type="button" onClick={() => go(null)}>
+          <button type="button" disabled={busy} onClick={() => go(() => null)}>
             <ItemMedia>
               <ProviderLogo provider={liveSession.provider} size={18} />
             </ItemMedia>
@@ -116,8 +126,8 @@ export function AgentChoices({
             <button
               type="button"
               className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              disabled={prep?.state === "loading"}
-              onClick={() => go(launch(p.id))}
+              disabled={busy || prep?.state === "loading"}
+              onClick={() => go(() => launch(p.id))}
               data-agent-choice={p.id}
             >
               <ItemMedia>

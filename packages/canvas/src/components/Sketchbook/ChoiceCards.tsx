@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { type ReactNode, useId } from "react";
 
 /** A small set of options as cards, one picked: native radios, so keyboard and screen readers get them free. */
 export function ChoiceCards<T extends string>({
@@ -10,7 +10,7 @@ export function ChoiceCards<T extends string>({
 }: {
   label: string;
   value: T;
-  options: { value: T; title: string; body: string }[];
+  options: { value: T; title: string; body: ReactNode }[];
   onChange: (value: T) => void;
   className?: string | undefined;
 }) {

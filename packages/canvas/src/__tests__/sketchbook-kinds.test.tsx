@@ -103,7 +103,7 @@ beforeEach(() => {
       kind("uikit", "UI kit sheet", { locked: true, tier: "pro" }),
       kind("mobile", "Mobile mock"),
     ],
-    sketchbookBusy: [],
+    sketchbookBusy: {},
     wsConnected: true,
   });
 });

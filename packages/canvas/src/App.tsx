@@ -397,7 +397,13 @@ export function App() {
       <ActivityFeed />
       <Hints />
       {/* Toasts sit over the canvas, never over the pane beside it. */}
-      <Toaster offset={{ right: (rightPaneShown ? rightPaneEdge : 0) + 24, bottom: 24 }} />
+      <Toaster
+        offset={{
+          right: (rightPaneShown ? rightPaneEdge : 0) + 24,
+          // Above the sketchbook's action bar while it is shown (`StageFooter`).
+          bottom: "calc(var(--stage-footer, 0px) + 24px)",
+        }}
+      />
     </div>
   );
 }

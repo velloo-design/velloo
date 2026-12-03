@@ -103,6 +103,7 @@ function ModeSwitch() {
       size="sm"
       spacing={0}
       aria-label="Canvas mode"
+      className="shrink-0"
       data-mode-switch
       value={mode}
       onValueChange={(v) => {
@@ -235,8 +236,9 @@ export function TopBar() {
           <LogoLockup fontSize={15} />
           <ModeSwitch />
           {crumbs.length > 0 ? (
-            <Breadcrumb>
-              <BreadcrumbList className="gap-1.5 text-sm sm:gap-1.5">
+            <Breadcrumb className="min-w-0">
+              {/* One line that truncates: wrapped, it spills out of the bar onto the mode switch. */}
+              <BreadcrumbList className="min-w-0 flex-nowrap gap-1.5 overflow-hidden text-sm sm:gap-1.5">
                 {crumbs.map((crumb, index) => (
                   // The separator is its own <li>, so it's a sibling of the
                   // item rather than nested inside it — an <li> cannot contain
@@ -245,7 +247,7 @@ export function TopBar() {
                   // biome-ignore lint/suspicious/noArrayIndexKey: the trail is rebuilt whole on every change
                   <Fragment key={index}>
                     <BreadcrumbSeparator className="[&>svg]:size-3" />
-                    <BreadcrumbItem>
+                    <BreadcrumbItem className="min-w-0">
                       {index === crumbs.length - 1 ? (
                         <BreadcrumbPage className="truncate">{crumb}</BreadcrumbPage>
                       ) : (

@@ -8,9 +8,11 @@ import {
   screenDirections,
 } from "@velloo/schema";
 import { Frame, LayoutGrid, WandSparkles } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { fetchIntents } from "../../api/assets.ts";
 import { useCanvas } from "../../store.ts";
 import { toastError } from "../../toast.ts";
+import { Credits } from "../Credits.tsx";
 import { EmptyState } from "../EmptyState.tsx";
 import { useLightbox } from "../ImageLightbox.tsx";
 import { Badge } from "../ui/badge.tsx";
@@ -208,6 +210,20 @@ function DesignDialog({ onClose }: { onClose: () => void }) {
   const sketchbook = useCanvas((s) => s.sketchbook?.sketchbook);
   const [images, setImages] = useState<boolean>(sketchbook?.generateImages ?? true);
   const [instructions, setInstructions] = useState(sketchbook?.buildNotes ?? "");
+  // A picture's live price, in credits like every other price; none shown until the cloud says.
+  const [photoPrice, setPhotoPrice] = useState<number | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void fetchIntents()
+      .then((intents) => {
+        const photo = intents.find((i) => i.intent === "photo");
+        if (alive && photo && photo.priceMicros > 0) setPhotoPrice(photo.priceMicros);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [busy, setBusy] = useState(false);
   if (!sketchbook) return null;
   const directions = designDirections(sketchbook);
@@ -247,7 +263,15 @@ function DesignDialog({ onClose }: { onClose: () => void }) {
             {
               value: "yes",
               title: "Generate the pictures they show",
-              body: "Photographs and illustrations drawn to match, paid from your credits (about $0.04 each).",
+              body:
+                photoPrice !== null ? (
+                  <>
+                    Photographs and illustrations drawn to match, paid from your credits (about{" "}
+                    <Credits micros={photoPrice} /> each).
+                  </>
+                ) : (
+                  "Photographs and illustrations drawn to match, paid from your credits."
+                ),
             },
             {
               value: "no",

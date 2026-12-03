@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ColorWheel, HexInput, type Hsv, hexToHsv, hsvToHex } from "../color-picker.tsx";
 import { Popover, PopoverAnchor, PopoverContent } from "../ui/popover.tsx";
 
@@ -25,6 +25,14 @@ function HexCode({ code, onChange }: { code: string; onChange: (next: string) =>
   const leave = useRef<ReturnType<typeof setTimeout> | null>(null);
   // A drag on the wheel may carry the pointer out of the picker; it stays open.
   const dragging = useRef(false);
+  // A close still pending when the words re-render (an agent's new description)
+  // would write an edit into text it never saw.
+  useEffect(
+    () => () => {
+      if (leave.current) clearTimeout(leave.current);
+    },
+    [],
+  );
 
   const stay = () => {
     if (leave.current) clearTimeout(leave.current);
@@ -37,10 +45,14 @@ function HexCode({ code, onChange }: { code: string; onChange: (next: string) =>
     setHsv(hexToHsv(code) ?? { h: 0, s: 0, v: 0 });
     setOpen(true);
   };
+  // A close scheduled on mouse-leave runs with the words as they are then, not as they were.
+  const current = useRef({ code, onChange });
+  current.current = { code, onChange };
   const close = (next = latest.current) => {
     stay();
     setOpen(false);
-    if (next.toLowerCase() !== code.toLowerCase()) onChange(next.toUpperCase());
+    const now = current.current;
+    if (next.toLowerCase() !== now.code.toLowerCase()) now.onChange(next.toUpperCase());
   };
   const later = () => {
     stay();

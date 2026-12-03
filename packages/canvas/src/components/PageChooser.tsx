@@ -113,6 +113,10 @@ export function PageChooser({
           </>
         ) : (
           <NativeSelect id={id} value={value ?? ""} onChange={(e) => onValue(e.target.value)}>
+            {/* Without it the browser shows the first page as chosen while none is. */}
+            <NativeSelectOption value="" disabled>
+              Choose a page…
+            </NativeSelectOption>
             {groupsOf(options).map(([group, items]) => {
               const rows = items.map((o) => (
                 <NativeSelectOption key={o.value} value={o.value}>
