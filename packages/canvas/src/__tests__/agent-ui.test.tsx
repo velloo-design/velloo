@@ -83,6 +83,10 @@ describe("tables an agent writes", () => {
     expect(html).not.toContain("|---|");
   });
 
+  test("a pipe-wrapped line above a plain --- is not a table", () => {
+    expect(parseAgentText("|status: ok|\n---").map((b) => b.kind)).not.toContain("table");
+  });
+
   test("a line of pipes with no rule under it is just a line", () => {
     expect(parseAgentText("| not | a table |").map((b) => b.kind)).toEqual(["p"]);
   });

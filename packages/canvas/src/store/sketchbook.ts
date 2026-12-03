@@ -167,6 +167,8 @@ const GONE_TOAST = {
 };
 
 let visit = 0;
+/** The sketchbook this canvas is deleting: its own delete is not news to announce. */
+let deleting: string | null = null;
 /** A build waiting on the person to pick an agent: its board is shown once one starts. */
 let buildBoardAfterPick: string | null = null;
 
@@ -353,7 +355,7 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
       if (!state) {
         // Deleted while open (by an agent, another tab): back to the home.
         set({ sketchbookId: null, sketchbook: null, sketchbookStep: null });
-        pushToast(GONE_TOAST);
+        if (id !== deleting) pushToast(GONE_TOAST);
         void get()
           .loadSketchbooks()
           .catch(() => {});
@@ -539,7 +541,15 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
     },
 
     async deleteSketchbook() {
-      await sketchbook.remove(openId());
+      const id = openId();
+      // The daemon's change event can beat its answer here, and the refresh it
+      // starts finds the sketchbook gone.
+      deleting = id;
+      try {
+        await sketchbook.remove(id);
+      } finally {
+        deleting = null;
+      }
       set({ sketchbookStep: null });
       await get().openSketchbook(null);
     },

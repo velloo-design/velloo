@@ -46,7 +46,9 @@ export function parseAgentText(source: string): Block[] {
       continue;
     }
     // A GFM table: a header row, its rule, then rows while they last.
-    if (TABLE_ROW.test(line) && TABLE_RULE.test(lines[i + 1] ?? "")) {
+    // The rule must carry a pipe: a bare `---` under a line is a rule, not a table.
+    const rule = lines[i + 1] ?? "";
+    if (TABLE_ROW.test(line) && rule.includes("|") && TABLE_RULE.test(rule)) {
       flush();
       const head = cells(line);
       const rows: string[][] = [];

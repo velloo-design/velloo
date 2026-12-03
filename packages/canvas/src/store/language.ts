@@ -229,8 +229,7 @@ export const createLanguageSlice: StateCreator<CanvasState, [], [], LanguageSlic
         if (isNew && currentBoardId) {
           await mutate.updateBoard({ boardId: currentBoardId, patch: { theme: name } });
         } else if (isNew) {
-          const { boardId } = await mutate.addBoard({ name: themeLabel(name) });
-          await mutate.updateBoard({ boardId, patch: { theme: name } });
+          const { boardId } = await mutate.addBoard({ name: themeLabel(name), theme: name });
           started = boardId;
         }
         await leave();

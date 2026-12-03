@@ -256,10 +256,7 @@ describe("a theme made for the visit", () => {
     });
     await state().startTheme("Dusk");
     await state().finishLanguage();
-    expect(server.mutations).toEqual([
-      { op: "add_board", args: { name: "Dusk" } },
-      { op: "update_board", args: { boardId: "dusk", patch: { theme: "Dusk" } } },
-    ]);
+    expect(server.mutations).toEqual([{ op: "add_board", args: { name: "Dusk", theme: "Dusk" } }]);
     expect(Object.keys(server.themes)).toContain("Dusk");
     expect(state().view).toBe("boards");
     expect(selected).toEqual(["dusk"]);

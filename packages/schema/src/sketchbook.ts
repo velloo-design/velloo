@@ -298,6 +298,12 @@ export const SketchbookFileSchema = z.object({
   generateImages: z.boolean().nullable().default(null),
   /** The screens built from its images, one record per screen. */
   outputs: z.array(SketchbookOutputSchema).default([]),
+  /**
+   * Image paths removed from the sketchbook. Never handed to a new image:
+   * comment threads and other images (`revisedFrom`, `sentWith`) may still
+   * name them, and a new image under the same path would inherit those.
+   */
+  retired: z.array(z.string().max(300)).max(2000).default([]),
 });
 export type SketchbookFile = z.infer<typeof SketchbookFileSchema>;
 

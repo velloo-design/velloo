@@ -1,5 +1,5 @@
 import { Import, Plus, SwatchBook, WandSparkles } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useCanvas } from "../../store.ts";
 import { toastError } from "../../toast.ts";
 import { EmptyState } from "../EmptyState.tsx";
@@ -17,8 +17,25 @@ import { designInLook, type ScreenStart } from "./ways.ts";
 export function EmptyBoard({ board }: { board: { id: string; name: string } }) {
   const hasApp = useHasApp();
   const [start, setStart] = useState<ScreenStart | null>(null);
-  // Asked once, the agent is on it: the board fills as it works, so the step stays spent.
+  // Asked once, the agent is on it: the board fills as it works, so the step
+  // stays spent until the session it went to stops working with the board still
+  // empty (interrupted, failed, or it answered without designing), when it is
+  // offered again.
   const [asked, setAsked] = useState<"no" | "asking" | "yes">("no");
+  const [askedOf, setAskedOf] = useState<string | null>(null);
+  const askedBusy = useCanvas((s) => {
+    const state = askedOf ? s.agentSessions.find((a) => a.id === askedOf)?.state : undefined;
+    return state === "running" || state === "awaiting-approval";
+  });
+  const sawBusy = useRef(false);
+  useEffect(() => {
+    if (asked !== "yes") return;
+    if (askedBusy) sawBusy.current = true;
+    else if (sawBusy.current) {
+      sawBusy.current = false;
+      setAsked("no");
+    }
+  }, [asked, askedBusy]);
   const theme = useCanvas((s) => s.boards[board.id]?.theme);
   const looks = useCanvas((s) => s.looks);
   const look = theme && theme !== "default" ? looks?.find((l) => l.name === theme) : undefined;
@@ -51,7 +68,11 @@ export function EmptyBoard({ board }: { board: { id: string; name: string } }) {
     setAsked("asking");
     void designInLook(board.id, theme, "", origin)
       // With no session open the ask waits in the agent picker: not sent until one is picked.
-      .then(() => setAsked(useCanvas.getState().sketchbookAsk === null ? "yes" : "no"))
+      .then(() => {
+        const s = useCanvas.getState();
+        setAskedOf(s.agentActiveSessionId);
+        setAsked(s.sketchbookAsk === null ? "yes" : "no");
+      })
       .catch((err) => {
         setAsked("no");
         toastError(err, "Could not ask the agent");

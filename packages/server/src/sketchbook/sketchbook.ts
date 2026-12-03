@@ -333,6 +333,13 @@ interface SketchbookRun {
   stop(gone?: boolean): void;
 }
 
+/**
+ * Sketchbooks deleted since the daemon started, by `keyOf`: a draw still in its
+ * checks when its sketchbook went (asking the cloud for its kinds) has no run
+ * for the delete to stop, so it looks here before it sends anything.
+ */
+const deleted = new Set<string>();
+
 /** Failures being drawn again, by folder, sketchbook and failure id. */
 const retrying = new Set<string>();
 
@@ -775,8 +782,13 @@ function editSketchbook(
         ),
       };
     }
+    let retired = current.retired;
     if (body.removeDirections?.length) {
       const gone = new Set(body.removeDirections);
+      retired = retire(
+        retired,
+        directions.filter((d) => gone.has(d.id)).flatMap((d) => d.images.map((i) => i.path)),
+      );
       directions = directions.filter((d) => !gone.has(d.id));
     }
     const outputs = current.outputs.filter((o) => directions.some((d) => d.id === o.direction));
@@ -836,6 +848,7 @@ function editSketchbook(
       screenCount: body.screenCount ?? current.screenCount,
       models: { ...current.models, ...body.models },
       outputs,
+      retired,
       generateImages:
         body.generateImages === undefined ? current.generateImages : body.generateImages,
     };
@@ -916,6 +929,7 @@ export async function deleteSketchbook(
   if (!(await readSketchbook(root, id))) return err(missing(id));
   // What hasn't gone to the image model yet never will: it would be charged
   // for a sketchbook that no longer exists.
+  deleted.add(keyOf(root, id));
   for (const run of runsByKey.get(keyOf(root, id)) ?? []) run.stop(true);
   await serialize(root, async () => {
     // A Look keeps what it shows; without knowing what that is, every image stays.
@@ -958,6 +972,11 @@ const PARALLEL = 3;
 /** The file stem each kind is stored under; a kind added since is stored by its own name. */
 const STEMS: Record<string, string> = { moodboard: "board" };
 
+/** `paths` added to a sketchbook's retired list, newest kept when it is full. */
+function retire(retired: readonly string[], paths: readonly string[]): string[] {
+  return [...new Set([...retired, ...paths])].slice(-2000);
+}
+
 /** Image names being drawn, per folder: on disk only once the image lands. */
 const claimedNames = new Map<string, Set<string>>();
 
@@ -974,6 +993,7 @@ async function claimName(
   id: string,
   d: SketchbookDirection,
   kind: string,
+  retired: readonly string[],
 ): Promise<string> {
   const stem = STEMS[kind] ?? kind.replace(/[^a-z0-9-]/g, "");
   const dir = `${IMAGE_DIR}/${id}/${d.id}`;
@@ -983,9 +1003,11 @@ async function claimName(
   // Read after the await, so two draws claiming at once see each other.
   const claimed = claimedNames.get(root) ?? new Set<string>();
   claimedNames.set(root, claimed);
+  const stemOf = (path: string) => path.replace(/^assets\//, "").replace(/\.[a-z]+$/, "");
   const taken = new Set([
     ...onDisk,
-    ...d.images.map((i) => i.path.replace(/^assets\//, "").replace(/\.[a-z]+$/, "")),
+    ...d.images.map((i) => stemOf(i.path)),
+    ...retired.map(stemOf),
   ]);
   for (let n = 1; ; n++) {
     const rel = `${dir}/${stem}-${n}`;
@@ -1174,6 +1196,9 @@ export async function generateSketchbook(
   }
 
   const model = body.model ?? sketchbook.models[kind];
+  // Deleted while this was being checked: nothing has been sent, and from
+  // here to the run being registered there is no await for a delete to slip into.
+  if (deleted.has(keyOf(ctx.folder.root, id))) return err(missing(id));
   const left = new Map(
     wanted.map((d) => [d.id, jobs.filter((j) => j.direction.id === d.id).length]),
   );
@@ -1220,7 +1245,7 @@ export async function generateSketchbook(
 
   const draw = async (job: Job) => {
     const dir = job.direction.id;
-    const storeAt = await claimName(root, id, job.direction, kind);
+    const storeAt = await claimName(root, id, job.direction, kind, sketchbook.retired);
     try {
       await drawAt(job, dir, storeAt);
     } finally {
@@ -1359,7 +1384,7 @@ export async function removeSketchbookImage(
       return { ...d, images };
     });
     if (!found) return err(badRequest(`"${path}" isn't a sketchbook image.`));
-    const next = { ...current, directions };
+    const next = { ...current, directions, retired: retire(current.retired, [path]) };
     return ok({ next, value: next });
   });
   // Only once the record is gone: a failed write must not leave it pointing at nothing.

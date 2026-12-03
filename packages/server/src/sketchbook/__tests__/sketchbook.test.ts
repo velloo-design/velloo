@@ -43,6 +43,8 @@ let refuse: ((body: Record<string, unknown>) => boolean) | null;
 let jpeg: boolean;
 /** While set, the stub holds every generation until it resolves. */
 let gate: Promise<void> | null;
+/** While set, the stub holds the kinds request (a draw's checks) until it resolves. */
+let kindsGate: Promise<void> | null;
 /** Whether the stub lists the sketchbook kinds, as a current cloud does. */
 let listsKinds: boolean;
 /** The sketchbook each test works on, begun fresh. */
@@ -62,12 +64,14 @@ beforeEach(async () => {
   requests = [];
   refuse = null;
   gate = null;
+  kindsGate = null;
   jpeg = false;
   listsKinds = false;
   server = Bun.serve({
     port: 0,
     async fetch(req) {
       if (req.method === "GET") {
+        if (kindsGate) await kindsGate;
         const url = new URL(req.url);
         if (!listsKinds || url.searchParams.get("group") !== "sketchbook") {
           return Response.json({ intents: [] });
@@ -1170,4 +1174,42 @@ test("two Retries of one failure at once draw it once", async () => {
   ]);
   expect([a.ok, b.ok].sort()).toEqual([false, true]);
   expect(requests).toHaveLength(1);
+});
+
+test("a sketchbook deleted while a draw is still being checked is never drawn for", async () => {
+  await updateSketchbook(t.ctx, id, { brief: BRIEF, directions: DIRECTIONS.slice(0, 1) });
+  let release = () => {};
+  kindsGate = new Promise((r) => {
+    release = r;
+  });
+  const run = generateSketchbook(t.ctx, cloud(), id, { kind: "mock", count: 3 });
+  await Bun.sleep(20);
+  expect((await deleteSketchbook(t.ctx, id)).ok).toBe(true);
+  release();
+  const r = await run;
+  expect(r.ok).toBe(false);
+  expect(requests).toHaveLength(0);
+});
+
+test("a removed image's name is never given to a new one", async () => {
+  await updateSketchbook(t.ctx, id, { brief: BRIEF, directions: DIRECTIONS.slice(0, 1) });
+  await generateSketchbook(t.ctx, cloud(), id, { kind: "moodboard" });
+  const first = `assets/sketchbook/${id}/poster/board-1.png`;
+  await removeSketchbookImage(t.ctx, id, first);
+  // The file is gone (no Look shows it), but a comment may still name the path.
+  expect(await stat(join(t.root, first)).catch(() => null)).toBeNull();
+  const r = await generateSketchbook(t.ctx, cloud(), id, { kind: "moodboard" });
+  if (!r.ok) throw new Error(refusal(r));
+  expect(r.value.made.map((m) => m.path)).toEqual([`assets/sketchbook/${id}/poster/board-2.png`]);
+  expect((await read()).sketchbook.retired).toEqual([first]);
+});
+
+test("a removed direction's image names are retired with it", async () => {
+  await updateSketchbook(t.ctx, id, { brief: BRIEF, directions: DIRECTIONS.slice(0, 1) });
+  await generateSketchbook(t.ctx, cloud(), id, { kind: "moodboard" });
+  await updateSketchbook(t.ctx, id, { removeDirections: ["poster"] });
+  await updateSketchbook(t.ctx, id, { directions: DIRECTIONS.slice(0, 1) });
+  const r = await generateSketchbook(t.ctx, cloud(), id, { kind: "moodboard" });
+  if (!r.ok) throw new Error(refusal(r));
+  expect(r.value.made.map((m) => m.path)).toEqual([`assets/sketchbook/${id}/poster/board-2.png`]);
 });
