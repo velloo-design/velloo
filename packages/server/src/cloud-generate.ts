@@ -7,7 +7,9 @@ import {
   cloudJson,
   describeCloudError,
   formatCredits,
+  GENERATE_STREAM_TYPE,
   GenerateResponseSchema,
+  GenerateStreamLineSchema,
   type ImageModels,
   ImageModelsResponseSchema,
   IntentCatalogResponseSchema,
@@ -24,7 +26,7 @@ import {
 import { err, ok, type Result } from "@velloo/result";
 import { svgLooksActive } from "@velloo/schema";
 import { recordGeneratedAssets } from "./assets-store.ts";
-import { type CloudAuth, currentToken, isSecureCloudUrl } from "./cloud.ts";
+import { type CloudAuth, currentToken, isLoopbackCloudUrl, isSecureCloudUrl } from "./cloud.ts";
 import { pngSize, storeAsset, storeAssetAt } from "./fs.ts";
 
 /**
@@ -120,15 +122,23 @@ export interface GeneratedAsset {
  */
 export type GenerateAssetError = CloudError;
 
-/** Generation can take a while (raster models run tens of seconds). */
-const FETCH_TIMEOUT_MS = 120_000;
 /**
- * A large model drawing a full page from a mood board can take minutes. This
- * must outlast velloo-cloud's own deadline (GENERATION_DEADLINE_MS, 10 minutes)
- * with room for the reply: the cloud charges for an image it receives, so a
- * daemon that gives up first loses an image that was paid for.
+ * How long the daemon waits for one generation. It must outlast velloo-cloud's
+ * own deadline with room for the reply — the cloud charges for an image it
+ * receives, so a daemon that gives up first loses an image that was paid for:
+ * 11 minutes against a hosted cloud (its deadline is 10), 35 against one on
+ * this machine (30 there: its stand-in draws one image at a time, and a queue
+ * of them under load takes that long). VELLOO_IMAGE_TIMEOUT_MINUTES overrides
+ * either; set the cloud's ASSETGEN_DEADLINE_MINUTES below it.
  */
-export const IMAGE_MODEL_TIMEOUT_MS = 11 * 60_000;
+export function generationTimeoutMs(
+  cloudUrl: string,
+  env: Record<string, string | undefined> = process.env,
+): number {
+  const minutes = Number(env.VELLOO_IMAGE_TIMEOUT_MINUTES);
+  if (Number.isFinite(minutes) && minutes > 0) return Math.round(minutes * 60_000);
+  return (isLoopbackCloudUrl(cloudUrl) ? 35 : 11) * 60_000;
+}
 
 /** Reference images travel inline; the cloud caps each at 4 MB. */
 const MAX_REFERENCE_BYTES = 4 * 1024 * 1024;
@@ -430,7 +440,13 @@ async function postGeneration(
   try {
     res = await fetch(`${cloud.url}/v1/assets/generate`, {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${token}`,
+        // A cloud that can keeps the connection busy while the model draws
+        // (GENERATE_STREAM_TYPE); one that can't answers plain JSON.
+        accept: `${GENERATE_STREAM_TYPE}, application/json`,
+      },
       body: JSON.stringify({
         prompt: body.prompt,
         intent: body.intent,
@@ -445,6 +461,7 @@ async function postGeneration(
       // past 5 minutes, and a slower image was charged and lost.
       timeout: false,
     });
+    if (isGenerateStream(res)) res = await answerOfStream(res);
   } catch (e) {
     const timedOut = e instanceof Error && e.name === "TimeoutError";
     return err(unreachable(e, { url: cloud.url, ...(timedOut ? { timedOut: true } : {}) }));
@@ -455,6 +472,51 @@ async function postGeneration(
     return err(cloudFailure("generation", res.status, detail, code));
   }
   return cloudJson(res, GenerateResponseSchema, "generation");
+}
+
+function isGenerateStream(res: Response): boolean {
+  return (
+    res.status === 200 && (res.headers.get("content-type") ?? "").startsWith(GENERATE_STREAM_TYPE)
+  );
+}
+
+/**
+ * Follow a cloud's keep-alive lines to its `result`, and hand that back as the
+ * plain response it stands for, so everything after reads one shape. A stream
+ * that ends without one is a dropped connection: it throws, and the caller
+ * reports it as the cloud being unreachable mid-request.
+ */
+async function answerOfStream(res: Response): Promise<Response> {
+  if (!res.body) throw new Error("velloo-cloud's answer had no body");
+  const decoder = new TextDecoder();
+  let pending = "";
+  for await (const chunk of res.body) {
+    pending += decoder.decode(chunk, { stream: true });
+    let newline = pending.indexOf("\n");
+    while (newline !== -1) {
+      const text = pending.slice(0, newline).trim();
+      pending = pending.slice(newline + 1);
+      newline = pending.indexOf("\n");
+      if (!text) continue;
+      const line = parseStreamLine(text);
+      if (!line) throw new Error(`velloo-cloud sent an unreadable line: ${text.slice(0, 120)}`);
+      if (line.type === "waiting") continue;
+      return new Response(JSON.stringify(line.body ?? null), {
+        status: line.status,
+        headers: { "content-type": "application/json" },
+      });
+    }
+  }
+  throw new Error("velloo-cloud closed the connection before answering");
+}
+
+function parseStreamLine(text: string) {
+  try {
+    const parsed = GenerateStreamLineSchema.safeParse(JSON.parse(text));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
 }
 
 /** A mood board or mock from `generateSketchbookImage`, stored at the path it named. */
@@ -492,7 +554,7 @@ export async function generateSketchbookImage(
   // A sketchbook image is a large model drawing a whole page or board, whether
   // the person picked the model or the cloud's default draws it; the cloud
   // waits on the model, so this waits on the cloud.
-  const posted = await postGeneration(root, cloud, req, IMAGE_MODEL_TIMEOUT_MS);
+  const posted = await postGeneration(root, cloud, req, generationTimeoutMs(cloud.url));
   if (!posted.ok) return posted;
   const payload = posted.value;
   const asset = payload.assets[0];
@@ -524,7 +586,7 @@ export async function generateAsset(
   req: GenerateAssetRequest,
 ): Promise<Result<GeneratedAsset, GenerateAssetError>> {
   const refPaths = req.reference ?? [];
-  const posted = await postGeneration(root, cloud, req, FETCH_TIMEOUT_MS);
+  const posted = await postGeneration(root, cloud, req, generationTimeoutMs(cloud.url));
   if (!posted.ok) return posted;
   const payload = posted.value;
 

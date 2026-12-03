@@ -389,6 +389,15 @@ const LOOPBACK_CLOUD_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"])
  * A cloud URL is safe to send the `vlk_` bearer to only over HTTPS, or over
  * plain HTTP to a loopback host (local dev). Mirrors the CLI's guard.
  */
+/** A cloud on this machine (local development), where generations run longer. */
+export function isLoopbackCloudUrl(cloudUrl: string): boolean {
+  try {
+    return LOOPBACK_CLOUD_HOSTS.has(new URL(cloudUrl).hostname);
+  } catch {
+    return false;
+  }
+}
+
 export function isSecureCloudUrl(cloudUrl: string): boolean {
   try {
     const u = new URL(cloudUrl);

@@ -11,7 +11,7 @@ import {
   describeGenerateFailure,
   generateAsset,
   generateSketchbookImage,
-  IMAGE_MODEL_TIMEOUT_MS,
+  generationTimeoutMs,
   svgLooksActive,
 } from "../cloud-generate.ts";
 import { loadDesignFolder } from "../design-folder.ts";
@@ -689,10 +689,91 @@ describe("the generate_asset tool", () => {
   });
 });
 
-test("a sketchbook image is waited for longer than velloo-cloud's own deadline", () => {
-  // The cloud charges for an image it receives, and gives up on its provider
-  // at 10 minutes: a daemon that gave up first would lose a paid image.
-  expect(IMAGE_MODEL_TIMEOUT_MS).toBeGreaterThan(10 * 60_000);
+test("a generation is waited for longer than the cloud's own deadline, and longer locally", () => {
+  // The cloud charges for an image it receives and gives up on its provider at
+  // 10 minutes (30 on a local cloud): a daemon that gave up first would lose a
+  // paid image.
+  expect(generationTimeoutMs("https://api.velloo.ai", {})).toBeGreaterThan(10 * 60_000);
+  expect(generationTimeoutMs("http://localhost:7400", {})).toBeGreaterThan(30 * 60_000);
+  expect(generationTimeoutMs("https://api.velloo.ai", { VELLOO_IMAGE_TIMEOUT_MINUTES: "60" })).toBe(
+    60 * 60_000,
+  );
+  // Nonsense falls back rather than waiting zero or forever.
+  expect(
+    generationTimeoutMs("https://api.velloo.ai", { VELLOO_IMAGE_TIMEOUT_MINUTES: "soon" }),
+  ).toBe(11 * 60_000);
+});
+
+test("a cloud's keep-alive lines are waited through to its answer", async () => {
+  const lines = [
+    { type: "waiting" },
+    { type: "waiting" },
+    {
+      type: "result",
+      status: 200,
+      body: {
+        id: "g1",
+        intent: "mock",
+        model: "velloo-sketch",
+        chargedMicros: 20_000,
+        balanceMicros: 980_000,
+        assets: [{ kind: "image", dataUrl: PNG_DATA_URL }],
+      },
+    },
+  ];
+  const accepts: (string | null)[] = [];
+  const server = Bun.serve({
+    port: 0,
+    fetch(req) {
+      accepts.push(req.headers.get("accept"));
+      const encoder = new TextEncoder();
+      const body = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          for (const line of lines) {
+            controller.enqueue(encoder.encode(`${JSON.stringify(line)}\n`));
+            await Bun.sleep(5);
+          }
+          controller.close();
+        },
+      });
+      return new Response(body, { headers: { "content-type": "application/x-ndjson" } });
+    },
+  });
+  const root = join(tmpdir(), `velloo-stream-${Date.now()}`);
+  try {
+    const r = await generateSketchbookImage(
+      root,
+      { url: `http://127.0.0.1:${server.port}`, token: "vlk_test" },
+      { intent: "mock", prompt: "a page", storeAt: "sketchbook/x/y/mock-1" },
+    );
+    if (!r.ok) throw new Error(JSON.stringify(r.error));
+    expect(r.value.assetPath).toBe("assets/sketchbook/x/y/mock-1.png");
+    expect(r.value.chargedMicros).toBe(20_000);
+    expect(accepts[0]).toContain("application/x-ndjson");
+  } finally {
+    server.stop(true);
+  }
+});
+
+test("a stream that ends without an answer is the cloud dropping the connection", async () => {
+  const server = Bun.serve({
+    port: 0,
+    fetch: () =>
+      new Response(`${JSON.stringify({ type: "waiting" })}\n`, {
+        headers: { "content-type": "application/x-ndjson" },
+      }),
+  });
+  try {
+    const r = await generateSketchbookImage(
+      join(tmpdir(), `velloo-stream-${Date.now()}`),
+      { url: `http://127.0.0.1:${server.port}`, token: "vlk_test" },
+      { intent: "mock", prompt: "a page", storeAt: "sketchbook/x/y/mock-1" },
+    );
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.kind).toBe("Unreachable");
+  } finally {
+    server.stop(true);
+  }
 });
 
 test("a generation turns off Bun's 5-minute idle timer, so its own deadline is the one that applies", async () => {

@@ -371,6 +371,21 @@ export const GeneratedAssetPayloadSchema = z.object({
 });
 
 /**
+ * Asked for with `accept: application/x-ndjson`, a cloud that supports it
+ * answers `POST /v1/assets/generate` with a 200 at once, a `waiting` line every
+ * few seconds while the model draws, then a `result` carrying the status and
+ * body the plain response would have had. Nothing on the wire for minutes is
+ * what a proxy (Cloudflare gives up after 100s) or an idle timer ends. A cloud
+ * that doesn't support it answers plain JSON, as before.
+ */
+export const GENERATE_STREAM_TYPE = "application/x-ndjson";
+
+export const GenerateStreamLineSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("waiting") }),
+  z.object({ type: z.literal("result"), status: z.number(), body: z.unknown() }),
+]);
+
+/**
  * `POST /v1/assets/generate`. The `assets` array is current; a pre-variant
  * cloud answered with one top-level `kind`/`dataUrl`, which normalizes to the
  * same thing rather than being a second code path at the call site.
