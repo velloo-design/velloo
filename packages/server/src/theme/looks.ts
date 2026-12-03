@@ -159,17 +159,22 @@ function firstSentence(text: string): string {
  * Make a Look from a sketchbook direction: a theme, a copy of `from`, and its
  * sidecar holding the direction's current mood board, its mocks and the latest
  * image of each other kind (none, for a direction kept from its words and
- * tokens alone), with the direction as its origin. Named after the direction unless `name` is given;
- * a name that is already a Look's puts the images on that Look instead. A new
- * Look takes the direction's proposed tokens when it has them; otherwise the
+ * tokens alone), with the direction as its origin. Named after the direction unless `name` is given.
+ * A new Look takes the direction's proposed tokens when it has them; otherwise the
  * tokens stay the copy's until someone sets them from the images.
+ *
+ * A name that is already a theme's (a Look or not) puts the images on that
+ * theme and leaves its tokens alone: `proposalSkipped` says when the direction
+ * proposed tokens that were therefore not applied, so the caller can say so.
  */
 export async function lookFromSketchbook(
   ctx: ThemeContext,
   source: { sketchbook: string; direction: string; from?: string | undefined },
   name?: string,
   patch: LookPatch = {},
-): Promise<Result<{ name: string; look: Look; created: boolean }, ThemeError>> {
+): Promise<
+  Result<{ name: string; look: Look; created: boolean; proposalSkipped: boolean }, ThemeError>
+> {
   const read = await readSketchbook(ctx.folder.root, source.sketchbook);
   if (!read) return fail(`There's no sketchbook "${source.sketchbook}".`);
   if (read.problem) return fail(read.problem);
@@ -261,6 +266,11 @@ export async function lookFromSketchbook(
       },
     );
     if (!written.ok) return written;
-    return ok({ name: target, look: written.value, created: existing === undefined });
+    return ok({
+      name: target,
+      look: written.value,
+      created: existing === undefined,
+      proposalSkipped: existing !== undefined && direction.proposal !== undefined,
+    });
   });
 }

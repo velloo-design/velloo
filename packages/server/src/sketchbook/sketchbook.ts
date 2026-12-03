@@ -327,8 +327,16 @@ function setFailures(ctx: MutationContext, id: string, next: SketchbookFailure[]
   ctx.broadcast({ type: "sketchbook-changed", id });
 }
 
+/** A draw in progress. `gone`: its sketchbook was deleted, so what lands is thrown away. */
+interface SketchbookRun {
+  gone: boolean;
+  stop(gone?: boolean): void;
+}
+
 /** The draws running on a sketchbook, each stopped by setting its flag. */
-const runsByKey = new Map<string, Set<{ stop(): void }>>();
+const runsByKey = new Map<string, Set<SketchbookRun>>();
+/** Draws still finishing for each sketchbook, so a delete can wait them out. */
+const runDone = new Map<string, Set<Promise<unknown>>>();
 
 /**
  * Stop the sketchbook's draws: the images not yet sent to the image model
@@ -374,9 +382,7 @@ export async function retrySketchbookFailure(
 ): Promise<Result<SketchbookGenerateResult, MutationError>> {
   const found = failuresOf(ctx.folder.root, id).find((f) => f.id === failure);
   if (!found) return err(badRequest(`There is no failed image "${failure}" on this sketchbook.`));
-  const dismissed = dismissSketchbookFailure(ctx, id, failure);
-  if (!dismissed.ok) return dismissed;
-  return generateSketchbook(ctx, cloud, id, found.retry, { retry: true });
+  return generateSketchbook(ctx, cloud, id, found.retry, { retry: failure });
 }
 
 export async function sketchbookState(root: string, id: string): Promise<SketchbookState | null> {
@@ -894,6 +900,9 @@ export async function deleteSketchbook(
 ): Promise<Result<{ deleted: true }, MutationError>> {
   const root = ctx.folder.root;
   if (!(await readSketchbook(root, id))) return err(missing(id));
+  // What hasn't gone to the image model yet never will: it would be charged
+  // for a sketchbook that no longer exists.
+  for (const run of runsByKey.get(keyOf(root, id)) ?? []) run.stop(true);
   await serialize(root, async () => {
     // A Look keeps what it shows; without knowing what that is, every image stays.
     const kept = await lookImages(root);
@@ -910,6 +919,18 @@ export async function deleteSketchbook(
     await sweep(root);
   });
   failuresByKey.delete(keyOf(root, id));
+  // The images the model already had land after this and are deleted as they
+  // do; once the last has, take the folder they leave.
+  const finishing = [...(runDone.get(keyOf(root, id)) ?? [])];
+  if (finishing.length > 0) {
+    void Promise.allSettled(finishing).then(() =>
+      serialize(root, async () => {
+        if (await readFileOf(root, id)) return;
+        await pruneEmpty(join(root, "assets", IMAGE_DIR, id));
+        await pruneEmpty(join(root, "assets", IMAGE_DIR));
+      }),
+    );
+  }
   ctx.broadcast({ type: "sketchbook-changed", id });
   emitActivity(ctx, "delete_sketchbook", {});
   return ok({ deleted: true });
@@ -923,20 +944,48 @@ const PARALLEL = 3;
 /** The file stem each kind is stored under; a kind added since is stored by its own name. */
 const STEMS: Record<string, string> = { moodboard: "board" };
 
+/** Image names being drawn, per folder: on disk only once the image lands. */
+const claimedNames = new Map<string, Set<string>>();
+
 /**
- * The next free name for a direction's image of `kind`, without its extension:
- * the cloud's reply decides that (JPEG, from a cloud that sends it).
+ * Claim the next free name for a direction's image of `kind`, without its
+ * extension: the cloud's reply decides that (JPEG, from a cloud that sends it).
+ * Free means no file under any extension (a Look keeps showing an image its
+ * sketchbook let go of) and no draw in flight: the record alone would hand a
+ * retry the name of an image still being drawn, and the store overwrites.
+ * Give it back with {@link releaseName} once the image has landed or failed.
  */
-function nextName(id: string, d: SketchbookDirection, kind: string, taken: Set<string>): string {
+async function claimName(
+  root: string,
+  id: string,
+  d: SketchbookDirection,
+  kind: string,
+): Promise<string> {
   const stem = STEMS[kind] ?? kind.replace(/[^a-z0-9-]/g, "");
-  const existing = new Set(d.images.map((i) => i.path.replace(/\.[a-z]+$/, "")));
+  const dir = `${IMAGE_DIR}/${id}/${d.id}`;
+  const onDisk = (await readdir(join(root, "assets", dir)).catch(() => [] as string[])).map(
+    (name) => `${dir}/${name.replace(/\.[a-z]+$/, "")}`,
+  );
+  // Read after the await, so two draws claiming at once see each other.
+  const claimed = claimedNames.get(root) ?? new Set<string>();
+  claimedNames.set(root, claimed);
+  const taken = new Set([
+    ...onDisk,
+    ...d.images.map((i) => i.path.replace(/^assets\//, "").replace(/\.[a-z]+$/, "")),
+  ]);
   for (let n = 1; ; n++) {
-    const rel = `${IMAGE_DIR}/${id}/${d.id}/${stem}-${n}`;
-    if (!existing.has(`assets/${rel}`) && !taken.has(rel)) {
-      taken.add(rel);
+    const rel = `${dir}/${stem}-${n}`;
+    if (!taken.has(rel) && !claimed.has(rel)) {
+      claimed.add(rel);
       return rel;
     }
   }
+}
+
+function releaseName(root: string, rel: string): void {
+  const claimed = claimedNames.get(root);
+  claimed?.delete(rel);
+  if (claimed?.size === 0) claimedNames.delete(root);
 }
 
 type Job = {
@@ -948,7 +997,6 @@ type Job = {
   board?: string;
   /** For a revision: the image it revises, and what was asked. */
   revise?: { image: string; instruction: string };
-  storeAt: string;
 };
 
 const quoted = (list: readonly string[]) => list.map((k) => `"${k}"`).join(", ");
@@ -964,8 +1012,12 @@ export async function generateSketchbook(
   cloud: CloudAuth | undefined,
   id: string,
   body: GenerateSketchbookBody,
-  /** `retry`: drawing a failed image again, so the direction's other failures stay. */
-  opts: { retry?: boolean } = {},
+  /**
+   * `retry`: the failure being drawn again. The direction's other failures
+   * stay, and this one goes only once the draw is under way, so a request
+   * refused up front (signed out, a kind the cloud dropped) keeps its Retry.
+   */
+  opts: { retry?: string } = {},
 ): Promise<Result<SketchbookGenerateResult, MutationError>> {
   if (!cloud?.url) {
     return err(
@@ -1065,7 +1117,6 @@ export async function generateSketchbook(
     );
   }
   const limit = Math.min(MAX_IMAGE_PROMPT, offered.maxPromptChars ?? MAX_IMAGE_PROMPT);
-  const taken = new Set<string>();
   const jobs: Job[] = [];
   const pages = kind === "mock" || (revise !== undefined && PAGE_IMAGE_KINDS.includes(kind));
   const times = body.count ?? (pages ? sketchbook.mockCount : 1);
@@ -1077,7 +1128,6 @@ export async function generateSketchbook(
           prompt: revisePrompt(brief, revise.instruction, kind),
           references: [revise.image],
           revise,
-          storeAt: nextName(id, d, kind, taken),
         });
       }
       continue;
@@ -1097,7 +1147,6 @@ export async function generateSketchbook(
         prompt,
         references: sent.paths,
         ...(sent.board ? { board: sent.board.path } : {}),
-        storeAt: nextName(id, d, kind, taken),
       });
     }
   }
@@ -1126,7 +1175,13 @@ export async function generateSketchbook(
   let balance: number | undefined;
   const root = ctx.folder.root;
   // A new draw of a kind replaces the failures it would have redrawn; a retry keeps the others.
-  if (!opts.retry) {
+  if (opts.retry !== undefined) {
+    setFailures(
+      ctx,
+      id,
+      failuresOf(root, id).filter((f) => f.id !== opts.retry),
+    );
+  } else {
     const before = failuresOf(root, id);
     const after = before.filter(
       (f) => !(f.kind === kind && wanted.some((d) => d.id === f.direction)),
@@ -1151,14 +1206,31 @@ export async function generateSketchbook(
 
   const draw = async (job: Job) => {
     const dir = job.direction.id;
+    const storeAt = await claimName(root, id, job.direction, kind);
+    try {
+      await drawAt(job, dir, storeAt);
+    } finally {
+      releaseName(root, storeAt);
+    }
+    landed(dir);
+  };
+
+  const drawAt = async (job: Job, dir: string, storeAt: string) => {
     const r = await generateSketchbookImage(root, cloud, {
       intent,
       prompt: job.prompt,
       model,
       aspect: body.aspect,
       ...(job.references.length > 0 ? { reference: job.references } : {}),
-      storeAt: job.storeAt,
+      storeAt,
     });
+    if (r.ok && run.gone) {
+      // Its sketchbook was deleted while the model drew it: nothing can show it.
+      charged += r.value.chargedMicros;
+      await rm(join(root, r.value.assetPath), { force: true }).catch(() => {});
+      return;
+    }
+    if (!r.ok && run.gone) return;
     if (r.ok) {
       charged += r.value.chargedMicros;
       balance =
@@ -1208,13 +1280,14 @@ export async function generateSketchbook(
         { id: `f${++failureSeq}`, direction: dir, kind, message, retry: retryOf(job) },
       ]);
     }
-    landed(dir);
   };
 
   // Up to PARALLEL at a time; a stop drops the ones no worker has taken yet.
   let next = 0;
-  const run = {
-    stop() {
+  const run: SketchbookRun = {
+    gone: false,
+    stop(gone = false) {
+      if (gone) run.gone = true;
       const dropped = jobs.slice(next);
       next = jobs.length;
       for (const d of wanted) {
@@ -1229,15 +1302,21 @@ export async function generateSketchbook(
   const runs = runsByKey.get(runsKey) ?? new Set();
   runs.add(run);
   runsByKey.set(runsKey, runs);
+  const all = Promise.all(
+    Array.from({ length: Math.min(PARALLEL, jobs.length) }, async () => {
+      for (let i = next++; i < jobs.length; i = next++) await draw(jobs[i] as Job);
+    }),
+  );
+  const done = runDone.get(runsKey) ?? new Set<Promise<unknown>>();
+  done.add(all);
+  runDone.set(runsKey, done);
   try {
-    await Promise.all(
-      Array.from({ length: Math.min(PARALLEL, jobs.length) }, async () => {
-        for (let i = next++; i < jobs.length; i = next++) await draw(jobs[i] as Job);
-      }),
-    );
+    await all;
   } finally {
     runs.delete(run);
     if (runs.size === 0) runsByKey.delete(runsKey);
+    done.delete(all);
+    if (done.size === 0) runDone.delete(runsKey);
     for (const p of progress.values()) p.left(0);
   }
   if (made.length > 0) emitActivity(ctx, "generate_sketchbook", {});
@@ -1253,12 +1332,12 @@ export async function generateSketchbook(
 }
 
 /** Delete one sketchbook image: its file and its record. */
-export function removeSketchbookImage(
+export async function removeSketchbookImage(
   ctx: MutationContext,
   id: string,
   path: string,
 ): Promise<Result<SketchbookFile, MutationError>> {
-  return change(ctx, id, (current) => {
+  const r = await change(ctx, id, (current) => {
     let found = false;
     const directions = current.directions.map((d) => {
       const images = d.images.filter((i) => i.path !== path);
@@ -1266,15 +1345,17 @@ export function removeSketchbookImage(
       return { ...d, images };
     });
     if (!found) return err(badRequest(`"${path}" isn't a sketchbook image.`));
-    if (path.startsWith(`assets/${IMAGE_DIR}/`) && !path.includes("..")) {
-      const root = ctx.folder.root;
-      // A Look that shows it keeps the file; only the sketchbook's record goes.
-      void lookImages(root)
-        .then((kept) => (kept && !kept.has(path) ? rm(join(root, path), { force: true }) : null))
-        .then(() => (drawing(root) ? false : pruneEmpty(join(root, "assets", IMAGE_DIR))))
-        .catch(() => {});
-    }
     const next = { ...current, directions };
     return ok({ next, value: next });
   });
+  // Only once the record is gone: a failed write must not leave it pointing at nothing.
+  if (r.ok && path.startsWith(`assets/${IMAGE_DIR}/`) && !path.includes("..")) {
+    const root = ctx.folder.root;
+    // A Look that shows it keeps the file; only the sketchbook's record goes.
+    await lookImages(root)
+      .then((kept) => (kept && !kept.has(path) ? rm(join(root, path), { force: true }) : null))
+      .then(() => (drawing(root) ? false : pruneEmpty(join(root, "assets", IMAGE_DIR))))
+      .catch(() => {});
+  }
+  return r;
 }

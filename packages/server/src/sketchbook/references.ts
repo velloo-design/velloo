@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ReferencePatch } from "@velloo/protocol";
 import {
@@ -145,6 +145,29 @@ function shotFailure(url: string, e: unknown): string {
 }
 
 /**
+ * Where a new reference's image goes: `refs/<refId>.<ext>`, unless a file of
+ * that stem is already there — one a Look kept after the sketchbook let it go,
+ * which storing over would replace in the Look.
+ */
+async function freeRefFile(
+  root: string,
+  sketchbookId: string,
+  refId: string,
+  ext: string,
+): Promise<string> {
+  const dir = `sketchbook/${sketchbookId}/refs`;
+  const stems = new Set(
+    (await readdir(join(root, "assets", dir)).catch(() => [] as string[])).map((name) =>
+      name.replace(/\.[a-z]+$/, ""),
+    ),
+  );
+  for (let n = 1; ; n++) {
+    const stem = n === 1 ? refId : `${refId}-${n}`;
+    if (!stems.has(stem)) return `${dir}/${stem}.${ext}`;
+  }
+}
+
+/**
  * Make a new reference's image and store it as `refs/<refId>.<ext>` in the
  * sketchbook's folder. Returns the reference to record; nothing is recorded
  * here, so the sweep would take the file if the record never lands.
@@ -228,7 +251,7 @@ export async function makeReference(
   try {
     stored = await storeAssetAt(
       ctx.folder.root,
-      `sketchbook/${sketchbookId}/refs/${refId}.${ext}`,
+      await freeRefFile(ctx.folder.root, sketchbookId, refId, ext),
       bytes,
     );
   } catch (e) {

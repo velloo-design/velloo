@@ -1049,3 +1049,109 @@ test("a mood board is revised like a mock: bolder, beside the one it revises", a
     board,
   ]);
 });
+
+test("two draws at once on one direction get names of their own, never one in flight", async () => {
+  await updateSketchbook(t.ctx, id, { brief: BRIEF, directions: DIRECTIONS.slice(0, 1) });
+  let release = () => {};
+  gate = new Promise((r) => {
+    release = r;
+  });
+  const first = generateSketchbook(t.ctx, cloud(), id, { kind: "mock", count: 2 });
+  while (requests.length < 2) await Bun.sleep(5);
+  const second = generateSketchbook(t.ctx, cloud(), id, { kind: "mock", count: 1 });
+  while (requests.length < 3) await Bun.sleep(5);
+  release();
+  const [a, b] = await Promise.all([first, second]);
+  if (!a.ok || !b.ok) throw new Error("a draw failed");
+  const paths = [...a.value.made, ...b.value.made].map((m) => m.path);
+  expect(new Set(paths).size).toBe(3);
+  expect((await read()).sketchbook.directions[0]?.images.map((i) => i.path).sort()).toEqual(
+    [...paths].sort(),
+  );
+});
+
+test("an image a Look kept after its sketchbook let it go is never drawn over", async () => {
+  await updateSketchbook(t.ctx, id, { brief: BRIEF, directions: DIRECTIONS.slice(0, 1) });
+  await generateSketchbook(t.ctx, cloud(), id, { kind: "moodboard" });
+  const board = `assets/sketchbook/${id}/poster/board-1.png`;
+  const look = await lookFromSketchbook(t.ctx, { sketchbook: id, direction: "poster" });
+  if (!look.ok) throw new Error(JSON.stringify(look.error));
+  const kept = await readFile(join(t.root, board));
+  await removeSketchbookImage(t.ctx, id, board);
+  jpeg = true;
+  const r = await generateSketchbook(t.ctx, cloud(), id, { kind: "moodboard" });
+  if (!r.ok) throw new Error(refusal(r));
+  expect(r.value.made.map((m) => m.path)).toEqual([`assets/sketchbook/${id}/poster/board-2.jpg`]);
+  expect(await readFile(join(t.root, board))).toEqual(kept);
+});
+
+test("a reference never takes the file of one a Look kept", async () => {
+  await mkdir(join(t.root, `assets/sketchbook/${id}/refs`), { recursive: true });
+  await writeFile(join(t.root, `assets/sketchbook/${id}/refs/ref.png`), png(4, 4));
+  const r = await updateSketchbook(t.ctx, id, {
+    references: [{ data: `data:image/png;base64,${png(20, 10).toString("base64")}` }],
+  });
+  if (!r.ok) throw new Error(refusal(r));
+  expect(r.value.references.map((x) => [x.id, x.path])).toEqual([
+    ["ref", `assets/sketchbook/${id}/refs/ref-2.png`],
+  ]);
+  expect(
+    Png.sync.read(await readFile(join(t.root, `assets/sketchbook/${id}/refs/ref.png`))).width,
+  ).toBe(4);
+});
+
+test("deleting a sketchbook mid-draw sends nothing more, and what lands is thrown away", async () => {
+  await updateSketchbook(t.ctx, id, { brief: BRIEF, directions: DIRECTIONS.slice(0, 1) });
+  let release = () => {};
+  gate = new Promise((r) => {
+    release = r;
+  });
+  const run = generateSketchbook(t.ctx, cloud(), id, { kind: "mock", count: 6 });
+  while (requests.length < 3) await Bun.sleep(5);
+  const deleted = await deleteSketchbook(t.ctx, id);
+  expect(deleted.ok).toBe(true);
+  release();
+  const r = await run;
+  if (!r.ok) throw new Error(refusal(r));
+  // The three the model already had were charged; the three queued never went.
+  expect(requests).toHaveLength(3);
+  expect(r.value.made).toEqual([]);
+  expect((await sketchbookState(t.root, id)) ?? null).toBeNull();
+  for (let i = 0; i < 50; i++) {
+    if (!(await stat(join(t.root, `assets/sketchbook/${id}`)).catch(() => null))) break;
+    await Bun.sleep(10);
+  }
+  expect(await stat(join(t.root, `assets/sketchbook/${id}`)).catch(() => null)).toBeNull();
+});
+
+test("a retry refused before drawing keeps its failure, to retry again", async () => {
+  await updateSketchbook(t.ctx, id, { brief: BRIEF, directions: DIRECTIONS.slice(0, 1) });
+  refuse = () => true;
+  await generateSketchbook(t.ctx, cloud(), id, { kind: "moodboard" });
+  const [failure] = (await sketchbookState(t.root, id))?.failures ?? [];
+  if (!failure) throw new Error("no failure");
+  const r = await retrySketchbookFailure(t.ctx, undefined, id, failure.id);
+  expect(r.ok).toBe(false);
+  expect((await sketchbookState(t.root, id))?.failures.map((f) => f.id)).toEqual([failure.id]);
+});
+
+test("a direction kept onto a theme that already exists says its tokens weren't applied", async () => {
+  await updateSketchbook(t.ctx, id, { brief: BRIEF, directions: DIRECTIONS.slice(0, 1) });
+  await generateSketchbook(t.ctx, cloud(), id, { kind: "moodboard" });
+  const first = await lookFromSketchbook(t.ctx, { sketchbook: id, direction: "poster" });
+  if (!first.ok) throw new Error(JSON.stringify(first.error));
+  expect(first.value.proposalSkipped).toBe(false);
+  await updateSketchbook(t.ctx, id, {
+    directions: [
+      { id: "poster", proposal: { tokens: { "colors.primary": "#c2410c" }, fonts: [] } },
+    ],
+  });
+  const again = await lookFromSketchbook(
+    t.ctx,
+    { sketchbook: id, direction: "poster" },
+    first.value.name,
+  );
+  if (!again.ok) throw new Error(JSON.stringify(again.error));
+  expect(again.value.created).toBe(false);
+  expect(again.value.proposalSkipped).toBe(true);
+});
