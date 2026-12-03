@@ -138,7 +138,6 @@ describe("the inline screen view", () => {
       name: "Home",
       boardId: "main",
       frameId: "frame-home",
-      canvasUrl: "http://127.0.0.1:7395/?board=main&screen=home&frame=frame-home",
     });
     expect((shown.content as { text: string }[])[0]?.text).toContain(
       "http://127.0.0.1:7395/?board=main&screen=home&frame=frame-home",

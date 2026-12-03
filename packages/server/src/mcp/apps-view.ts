@@ -26,19 +26,15 @@ export const SCREEN_VIEW_HTML = /* html */ `<!doctype html>
   #composer textarea { width:100%; height:64px; font:inherit; color:var(--fg); background:transparent; border:1px solid var(--line); border-radius:6px; padding:6px; resize:none; }
   #composer .row { display:flex; gap:6px; justify-content:flex-end; margin-top:6px; }
   #status { padding:0 10px 10px; color:var(--muted); font-size:12px; }
-  #link { padding:0 10px 10px; color:var(--muted); font-size:12px; user-select:text; overflow-wrap:anywhere; }
-  #link a { color:var(--fg); }
 </style></head>
 <body>
 <header><span class="dot" id="dot"></span><b id="title">Velloo</b>
-  <button id="open" hidden>Open in Velloo</button>
   <button id="ask" disabled>Ask agent to address comments</button>
   <button id="full" hidden>Expand</button></header>
 <div id="stage"><img id="shot" alt=""><div id="hover"></div>
   <div id="composer"><textarea id="body" placeholder="Comment on this element"></textarea>
     <div class="row"><button id="cancel">Cancel</button><button class="primary" id="post">Comment</button></div></div></div>
 <div id="status">Waiting for the screen…</div>
-<div id="link" hidden></div>
 <script>
 let nextId = 1;
 const pending = new Map();
@@ -71,7 +67,7 @@ const $ = (id) => document.getElementById(id);
 // Poll fast after a change and back off while nothing moves; a hidden view
 // does not poll at all.
 const BASE_MS = 2000, MAX_MS = 15000;
-const state = { screenId: null, boardId: null, frameId: null, version: null, data: null, timer: null, delay: BASE_MS, target: null, mode: "inline", canOpenLinks: false, canvasUrl: null };
+const state = { screenId: null, boardId: null, frameId: null, version: null, data: null, timer: null, delay: BASE_MS, target: null, mode: "inline" };
 
 async function callTool(name, args) {
   const r = await request("tools/call", { name, arguments: args });
@@ -187,18 +183,6 @@ $("ask").onclick = () => request("ui/message", {
   role: "user",
   content: [{ type: "text", text: "I left comments on the " + $("title").textContent + " screen in Velloo. Please read the open comment threads and address them." }],
 }).catch((err) => { $("status").textContent = "The host did not take the message: " + err.message; });
-function showOpen() { $("open").hidden = !(state.canOpenLinks && state.canvasUrl); }
-// A host can accept the request and still open nothing (Claude Desktop does
-// for the loopback canvas), so the address stays on screen to open by hand.
-function showLink(lead) {
-  const a = document.createElement("a");
-  a.href = state.canvasUrl; a.target = "_blank"; a.rel = "noopener"; a.textContent = state.canvasUrl;
-  $("link").replaceChildren(lead, a);
-  $("link").hidden = false;
-}
-$("open").onclick = () => request("ui/open-link", { url: state.canvasUrl }).then((r) => {
-  showLink(r && r.isError ? "The host would not open Velloo. Open it in your browser: " : "If Velloo didn't open, it's at ");
-}, () => showLink("The host would not open Velloo. Open it in your browser: "));
 $("full").onclick = async () => {
   try {
     const r = await request("ui/request-display-mode", { mode: state.mode === "fullscreen" ? "inline" : "fullscreen" });
@@ -230,7 +214,6 @@ function start(screenId, boardId, frameId) {
 handlers["ui/notifications/tool-result"] = (p) => {
   const result = (p && p.structuredContent) || {};
   if (p && p.isError) { $("status").textContent = errorText(p) || "show_screen failed"; return; }
-  if (result.canvasUrl) { state.canvasUrl = result.canvasUrl; showOpen(); }
   start(result.screenId, result.boardId, result.frameId);
 };
 handlers["ui/notifications/host-context-changed"] = applyContext;
@@ -242,8 +225,6 @@ request("ui/initialize", {
   appCapabilities: { availableDisplayModes: ["inline", "fullscreen"] },
 }).then((r) => {
   applyContext(r.hostContext);
-  state.canOpenLinks = Boolean(r.hostCapabilities && r.hostCapabilities.openLinks);
-  showOpen();
   if (((r.hostContext && r.hostContext.availableDisplayModes) || []).includes("fullscreen")) $("full").hidden = false;
   notify("ui/notifications/initialized", {});
 }).catch((err) => { $("status").textContent = "The host did not initialize the view: " + err.message; });

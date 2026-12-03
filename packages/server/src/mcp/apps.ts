@@ -247,7 +247,6 @@ export function registerScreenViewApp(
           name,
           boardId: at.board.id,
           frameId: at.frame.id,
-          ...(link ? { canvasUrl: link } : {}),
         },
       };
     },
