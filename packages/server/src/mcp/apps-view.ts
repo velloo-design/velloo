@@ -26,6 +26,8 @@ export const SCREEN_VIEW_HTML = /* html */ `<!doctype html>
   #composer textarea { width:100%; height:64px; font:inherit; color:var(--fg); background:transparent; border:1px solid var(--line); border-radius:6px; padding:6px; resize:none; }
   #composer .row { display:flex; gap:6px; justify-content:flex-end; margin-top:6px; }
   #status { padding:0 10px 10px; color:var(--muted); font-size:12px; }
+  #link { padding:0 10px 10px; color:var(--muted); font-size:12px; user-select:text; overflow-wrap:anywhere; }
+  #link a { color:var(--fg); }
 </style></head>
 <body>
 <header><span class="dot" id="dot"></span><b id="title">Velloo</b>
@@ -36,6 +38,7 @@ export const SCREEN_VIEW_HTML = /* html */ `<!doctype html>
   <div id="composer"><textarea id="body" placeholder="Comment on this element"></textarea>
     <div class="row"><button id="cancel">Cancel</button><button class="primary" id="post">Comment</button></div></div></div>
 <div id="status">Waiting for the screen…</div>
+<div id="link" hidden></div>
 <script>
 let nextId = 1;
 const pending = new Map();
@@ -185,9 +188,17 @@ $("ask").onclick = () => request("ui/message", {
   content: [{ type: "text", text: "I left comments on the " + $("title").textContent + " screen in Velloo. Please read the open comment threads and address them." }],
 }).catch((err) => { $("status").textContent = "The host did not take the message: " + err.message; });
 function showOpen() { $("open").hidden = !(state.canOpenLinks && state.canvasUrl); }
-$("open").onclick = () => request("ui/open-link", { url: state.canvasUrl }).catch((err) => {
-  $("status").textContent = "The host did not open the link: " + err.message;
-});
+// A host can accept the request and still open nothing (Claude Desktop does
+// for the loopback canvas), so the address stays on screen to open by hand.
+function showLink(lead) {
+  const a = document.createElement("a");
+  a.href = state.canvasUrl; a.target = "_blank"; a.rel = "noopener"; a.textContent = state.canvasUrl;
+  $("link").replaceChildren(lead, a);
+  $("link").hidden = false;
+}
+$("open").onclick = () => request("ui/open-link", { url: state.canvasUrl }).then((r) => {
+  showLink(r && r.isError ? "The host would not open Velloo. Open it in your browser: " : "If Velloo didn't open, it's at ");
+}, () => showLink("The host would not open Velloo. Open it in your browser: "));
 $("full").onclick = async () => {
   try {
     const r = await request("ui/request-display-mode", { mode: state.mode === "fullscreen" ? "inline" : "fullscreen" });
