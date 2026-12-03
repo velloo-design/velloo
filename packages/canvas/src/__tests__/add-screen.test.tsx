@@ -159,3 +159,44 @@ domSuite("starting a board's first screen", () => {
     expect(server.mutations).toEqual([]);
   });
 });
+
+domSuite("an empty board on a Look", () => {
+  test("leads with a first screen in that Look, asked of the sketchbook it came from", async () => {
+    server.looks.Poster = LookSchema.parse({
+      description: "Screen-printed park posters",
+      images: [{ path: IMAGE, kind: "moodboard" }],
+      origin: { sketchbook: "sb1", direction: "poster" },
+    });
+    useCanvas.setState({
+      boards: {
+        main: { ...(server.boards as Record<string, Board>).main, theme: "Poster" } as Board,
+      },
+    });
+    await emptyBoard();
+    await settle(20);
+    expect($$("[data-empty-board-starts] button").map((b) => text(b).trim())).toEqual([
+      "Design a first screen in Poster",
+      "Blank",
+      "From a theme look",
+    ]);
+    const design = button("Design a first screen in Poster") as HTMLButtonElement;
+    await interact(() => design.click());
+    await interact(() => design.click());
+    await settle(10);
+    expect(asked).toEqual([
+      {
+        text: "Design a new screen in the “Poster” look.",
+        card: {
+          kind: "look",
+          ref: { boardId: "main", theme: "Poster", sketchbook: "sb1" },
+          label: "Design in Poster",
+        },
+      },
+    ]);
+  });
+
+  test("a board on the default theme offers no such step", async () => {
+    await emptyBoard();
+    expect(button("Design a first screen in Default")).toBeUndefined();
+  });
+});

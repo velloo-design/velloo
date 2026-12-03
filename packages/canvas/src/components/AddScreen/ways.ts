@@ -17,9 +17,15 @@ const boardName = (boardId: string): string => {
 /**
  * Put the board on `look` and ask an agent to design a screen on it in that
  * Look. The card carries the how (read the Look, open its images, compose on
- * the board); the line is what the person asked for.
+ * the board); the line is what the person asked for. `sketchbook`, the one the
+ * Look was kept from, sends it to that sketchbook's conversation while it runs.
  */
-export async function designInLook(boardId: string, look: string, what: string): Promise<void> {
+export async function designInLook(
+  boardId: string,
+  look: string,
+  what: string,
+  sketchbook?: string,
+): Promise<void> {
   await mutate.updateBoard({ boardId, patch: { theme: look === "default" ? null : look } });
   const s = useCanvas.getState();
   s.focusLook(null);
@@ -28,7 +34,11 @@ export async function designInLook(boardId: string, look: string, what: string):
     what.trim()
       ? `Design this screen in the “${named}” look: ${what.trim()}`
       : `Design a new screen in the “${named}” look.`,
-    { kind: "look", ref: { boardId, theme: look }, label: `Design in ${named}` },
+    {
+      kind: "look",
+      ref: { boardId, theme: look, ...(sketchbook ? { sketchbook } : {}) },
+      label: `Design in ${named}`,
+    },
   );
 }
 

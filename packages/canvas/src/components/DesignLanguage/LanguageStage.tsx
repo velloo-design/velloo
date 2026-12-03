@@ -109,6 +109,7 @@ export function LanguageStage() {
   const mode = useCanvas((s) => s.languageMode);
   const baseline = useCanvas((s) => s.languageBaseline);
   const isNew = useCanvas((s) => s.languageThemeIsNew);
+  const onBoard = useCanvas((s) => s.currentBoardId !== null);
   const themeCount = useCanvas((s) => s.folderConfig?.themes.length ?? 1);
   const folderId = useCanvas((s) => s.design?.folderId);
   const refreshTheme = useCanvas((s) => s.refreshTheme);
@@ -217,7 +218,9 @@ export function LanguageStage() {
           ) : null}
           <p className="text-xs text-muted-foreground">
             {isNew
-              ? "A new look. Done puts this board on it; Cancel discards it."
+              ? onBoard
+                ? "A new look. Done puts this board on it; Cancel discards it."
+                : "A new look. Done keeps it and starts a board in it; Cancel discards it."
               : themeName === "default" && themeCount <= 1
                 ? "Changes show at once, on every board. Cancel puts them back."
                 : "Changes show at once, on the boards that use this look. Cancel puts them back."}

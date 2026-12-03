@@ -7,6 +7,7 @@ import {
   mutate,
   theme as themeApi,
 } from "../api.ts";
+import { themeLabel } from "../components/theme-label.ts";
 import type { CanvasState } from "./index.ts";
 
 /**
@@ -221,11 +222,19 @@ export const createLanguageSlice: StateCreator<CanvasState, [], [], LanguageSlic
         } = get();
         const changed = baseline && theme && rules ? changedAreas(baseline, theme, rules) : [];
         // A new theme was made for the board on screen; keeping it is what puts
-        // the board on it.
+        // the board on it. With no board on screen (a Look kept from a
+        // sketchbook in a design with none), keeping it starts one in it:
+        // otherwise Done lands on a page that doesn't know the Look exists.
+        let started: string | null = null;
         if (isNew && currentBoardId) {
           await mutate.updateBoard({ boardId: currentBoardId, patch: { theme: name } });
+        } else if (isNew) {
+          const { boardId } = await mutate.addBoard({ name: themeLabel(name) });
+          await mutate.updateBoard({ boardId, patch: { theme: name } });
+          started = boardId;
         }
         await leave();
+        if (started) await get().selectBoard(started);
         // Tokens reach every board on their own. What they cannot reach — a
         // colour set by hand, a layout that now breaks a rule — is an agent's
         // job, and only worth raising when there are boards to go over.
