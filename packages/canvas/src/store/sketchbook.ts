@@ -13,7 +13,9 @@ import type {
 } from "@velloo/protocol";
 import type { AgentContextCard } from "@velloo/protocol/agent";
 import {
+  activeDirections,
   designDirections,
+  mockDirections,
   type SketchbookPage,
   type SketchbookStage,
   type SketchbookSubject,
@@ -23,7 +25,7 @@ import { sketchbookCard } from "../agent-context.ts";
 import { agent } from "../api/agent.ts";
 import { sketchbook } from "../api/sketchbook.ts";
 import { START_FROM_APP } from "../components/Sketchbook/prompts.ts";
-import { toastError } from "../toast.ts";
+import { pushToast, toastError } from "../toast.ts";
 import { type AgentLaunch, liveAgentSession } from "./agent.ts";
 import type { CanvasState } from "./index.ts";
 import { revealPane } from "./modes.ts";
@@ -56,8 +58,11 @@ export interface SketchbookSlice {
   sketchbookSignedOut: boolean;
   /** The step the person is looking at; follows the sketchbook's stage until they pick one. */
   sketchbookStep: SketchbookStage | null;
-  /** Generations this canvas started and is waiting on, as `kind:direction`. */
-  sketchbookBusy: string[];
+  /**
+   * Generations this canvas started and is waiting on, as `kind:direction`,
+   * by sketchbook: a draw left running on one never shows on another.
+   */
+  sketchbookBusy: Record<string, string[]>;
   /** The Agent tab's width before the sketchbook widened it, to give back on close. */
   sketchbookPaneWidth: number | null;
 
@@ -145,7 +150,25 @@ export interface SketchbookSlice {
   followSketchbookSession(sessionId: string): Promise<void>;
 }
 
+const NO_MARKS: readonly string[] = [];
+
+/** The open sketchbook's busy marks (`kind:direction`). */
+export function openBusy(
+  s: Pick<SketchbookSlice, "sketchbookBusy" | "sketchbookId">,
+): readonly string[] {
+  return (s.sketchbookId ? s.sketchbookBusy[s.sketchbookId] : undefined) ?? NO_MARKS;
+}
+
+/** The server's word for a sketchbook that isn't there (deleted, or a stale link). */
+const GONE_TOAST = {
+  kind: "info" as const,
+  id: "sketchbook-gone",
+  message: "That sketchbook isn't there any more: it was deleted.",
+};
+
 let visit = 0;
+/** The sketchbook this canvas is deleting: its own delete is not news to announce. */
+let deleting: string | null = null;
 /** A build waiting on the person to pick an agent: its board is shown once one starts. */
 let buildBoardAfterPick: string | null = null;
 
@@ -161,6 +184,15 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
     const id = get().sketchbookId;
     if (!id) throw new Error("No sketchbook is open.");
     return id;
+  };
+
+  /** The directions a draw with none named covers: as the server picks them. */
+  const defaultTargets = (kind: string): string[] => {
+    const file = get().sketchbook?.sketchbook;
+    if (!file) return [];
+    const ds =
+      kind === "mock" ? mockDirections(file) : activeDirections(file).filter((d) => d.picked);
+    return ds.map((d) => d.id);
   };
 
   /** Show the Agent tab, wider beside the sketchbook. */
@@ -208,10 +240,13 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
    * (`refreshSketchbook` then hands them to its `pending`).
    */
   async function track(
+    id: string,
     marks: string[],
     run: () => Promise<SketchbookGenerateResult>,
   ): Promise<SketchbookGenerateResult> {
-    set((s) => ({ sketchbookBusy: [...s.sketchbookBusy, ...marks] }));
+    set((s) => ({
+      sketchbookBusy: { ...s.sketchbookBusy, [id]: [...(s.sketchbookBusy[id] ?? []), ...marks] },
+    }));
     try {
       const result = await run();
       // The balance went down; the models' lock state can change with it.
@@ -219,12 +254,13 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
       return result;
     } finally {
       set((s) => {
-        const busy = [...s.sketchbookBusy];
+        const busy = [...(s.sketchbookBusy[id] ?? [])];
         for (const m of marks) {
           const at = busy.indexOf(m);
           if (at >= 0) busy.splice(at, 1);
         }
-        return { sketchbookBusy: busy };
+        const { [id]: _done, ...rest } = s.sketchbookBusy;
+        return { sketchbookBusy: busy.length > 0 ? { ...rest, [id]: busy } : rest };
       });
       await get().refreshSketchbook();
     }
@@ -240,13 +276,15 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
     sketchbookKinds: [],
     sketchbookSignedOut: false,
     sketchbookStep: null,
-    sketchbookBusy: [],
+    sketchbookBusy: {},
     sketchbookPaneWidth: null,
     sketchbookAsk: null,
     sketchbookAskCards: null,
     sketchbookLinks: null,
 
     async openSketchbook(id = null) {
+      // Leaving the language stage keeps its edits, as Done does.
+      if (get().view === "language") await get().finishLanguage();
       const mine = ++visit;
       set({
         view: "sketchbook",
@@ -261,6 +299,12 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
         get().loadSketchbooks(),
       ]);
       if (mine !== visit) return;
+      if (id && !state) {
+        // A stale link or Back to a deleted one: the home, not a spinner forever.
+        set({ sketchbookId: null, sketchbook: null });
+        pushToast(GONE_TOAST);
+        return;
+      }
       set({ sketchbook: state });
       // Its conversation comes back with it.
       const linked = state?.sketchbook.agentSession;
@@ -308,13 +352,25 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
       if (!id) return;
       const state = await sketchbook.fetch(id);
       if (get().sketchbookId !== id) return;
+      if (!state) {
+        // Deleted while open (by an agent, another tab): back to the home.
+        set({ sketchbookId: null, sketchbook: null, sketchbookStep: null });
+        if (id !== deleting) pushToast(GONE_TOAST);
+        void get()
+          .loadSketchbooks()
+          .catch(() => {});
+        return;
+      }
       // A draw the server reports is the server's to end, direction by
       // direction; this canvas's own marker only bridges until it does, or
       // the first direction done would keep its tile spinning for the rest.
       const acknowledged = new Set(state.pending.map((p) => `${p.kind}:${p.direction}`));
       set((s) => ({
         sketchbook: state,
-        sketchbookBusy: s.sketchbookBusy.filter((b) => !acknowledged.has(b)),
+        sketchbookBusy: {
+          ...s.sketchbookBusy,
+          [id]: (s.sketchbookBusy[id] ?? []).filter((b) => !acknowledged.has(b)),
+        },
       }));
     },
 
@@ -333,10 +389,15 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
         set({
           sketchbookModels: r.models,
           sketchbookModelsProblem: r.models ? null : (r.problem ?? null),
+          sketchbookSignedOut: r.signedOut === true,
           ...(r.kinds ? { sketchbookKinds: r.kinds } : {}),
         });
       } catch (error) {
-        set({ sketchbookModels: null, sketchbookModelsProblem: (error as Error).message });
+        set({
+          sketchbookModels: null,
+          sketchbookModelsProblem: (error as Error).message,
+          sketchbookSignedOut: false,
+        });
       }
     },
 
@@ -357,14 +418,14 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
               d.images.some((i) => i.path === body.revise?.image),
             )?.id ?? "",
           ]
-        : (body.directions ?? get().sketchbook?.sketchbook.directions.map((d) => d.id) ?? []);
+        : (body.directions ?? defaultTargets(body.kind));
       const marks = targets.map((t) => `${body.kind}:${t}`);
-      return track(marks, () => sketchbook.generate(id, body));
+      return track(id, marks, () => sketchbook.generate(id, body));
     },
 
     async retrySketchbookFailure(failure) {
       const id = openId();
-      return track([`${failure.kind}:${failure.direction}`], () =>
+      return track(id, [`${failure.kind}:${failure.direction}`], () =>
         sketchbook.retry(id, failure.id),
       );
     },
@@ -419,7 +480,11 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
       const session = books.find((b) => b.id === from)?.agentSession;
       const live =
         session && liveAgentSession({ ...get(), agentActiveSessionId: session }) === session;
-      if (live && get().agentActiveSessionId !== session) await get().selectAgentSession(session);
+      // The work is about the board on screen: stay on it rather than follow the
+      // session back to its sketchbook.
+      if (live && get().agentActiveSessionId !== session) {
+        await get().selectAgentSession(session, { follow: false });
+      }
       await get().askSketchbookAgent(text, [card]);
     },
 
@@ -436,9 +501,12 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
     async runSketchbookAgent(start, text) {
       set({ sketchbookAsk: null });
       showAgent();
+      const before = get().agentActiveSessionId;
       await get().launchAgent(start);
       const session = liveAgentSession(get());
-      if (!session) return false;
+      // A start that failed leaves whatever session was open before: never send it this.
+      const started = start.session ?? (session !== before ? session : null);
+      if (!session || session !== started) return false;
       await send(session, text);
       const board = buildBoardAfterPick;
       buildBoardAfterPick = null;
@@ -473,7 +541,15 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
     },
 
     async deleteSketchbook() {
-      await sketchbook.remove(openId());
+      const id = openId();
+      // The daemon's change event can beat its answer here, and the refresh it
+      // starts finds the sketchbook gone.
+      deleting = id;
+      try {
+        await sketchbook.remove(id);
+      } finally {
+        deleting = null;
+      }
       set({ sketchbookStep: null });
       await get().openSketchbook(null);
     },

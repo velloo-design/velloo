@@ -6,6 +6,7 @@ import {
 } from "@velloo/protocol";
 import { LogIn } from "lucide-react";
 import { useCanvas } from "../../store.ts";
+import { toastError } from "../../toast.ts";
 import { Credits } from "../Credits.tsx";
 import { Button } from "../ui/button.tsx";
 import {
@@ -123,7 +124,11 @@ export function ModelPicker({ intent }: { intent: string }) {
   return (
     <Select
       value={current?.id ?? ""}
-      onValueChange={(id) => void update({ models: { [intent]: id } })}
+      onValueChange={(id) =>
+        void update({ models: { [intent]: id } }).catch((err) =>
+          toastError(err, "Could not change the model"),
+        )
+      }
     >
       <SelectTrigger
         size="sm"

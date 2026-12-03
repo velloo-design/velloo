@@ -78,7 +78,13 @@ the provider offered; none of them writes the person's config.
 
 Each provider keeps its own login, settings, MCP servers and approval rules.
 Velloo adds its MCP server to the session and otherwise inherits what the
-person configured; it never auto-approves and never widens a sandbox.
+person configured; it never widens a sandbox. The one approval it settles in
+advance is its own server's tools — the design open beside the agent, edited
+through the canvas's history — through each provider's own config
+(`--allowedTools mcp__velloo` for Claude Code, `default_tools_approval_mode`
+for Codex). The person's deny rules, and a Velloo tool they set to ask, still
+win; commands, file edits and every other server ask as they always did, and
+Velloo never answers an approval itself.
 
 ## What is kept
 

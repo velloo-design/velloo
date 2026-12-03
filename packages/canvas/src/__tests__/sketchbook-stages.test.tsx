@@ -138,7 +138,7 @@ beforeEach(() => {
     sketchbookId: "sb1",
     sketchbookModels: MODELS,
     sketchbookKinds: KINDS,
-    sketchbookBusy: [],
+    sketchbookBusy: {},
     sketchbooks: [],
     wsConnected: true,
     updateSketchbook: async (body: UpdateSketchbookBody) => {
@@ -450,5 +450,89 @@ domSuite("sketchbook inspiration and screens", () => {
       "MocksSkipped",
       "Screens2 to design from 2 directions",
     ]);
+  });
+});
+
+domSuite("sketchbook paid actions", () => {
+  test("a double-click on Draw inspiration draws it once", async () => {
+    let release = () => {};
+    const saved = new Promise<void>((r) => {
+      release = r;
+    });
+    useCanvas.setState({
+      updateSketchbook: async (body: UpdateSketchbookBody) => {
+        updates.push(body);
+        if ("inspiration" in body) await saved;
+      },
+    });
+    views.push(await mount(<SketchbookView />));
+    await settle(10);
+    const picker = $("[data-inspiration-picker]") as HTMLElement;
+    const draw = button(/^Draw inspiration/, picker);
+    await interact(() => {
+      draw.click();
+      draw.click();
+    });
+    expect((draw as HTMLButtonElement).disabled).toBe(true);
+    release();
+    await settle(10);
+    expect(updates.filter((u) => "inspiration" in u)).toHaveLength(1);
+    expect(draws).toEqual([{ kind: "moodboard", directions: ["instrument"] }]);
+  });
+
+  test("a failed image's Retry is spent once pressed", async () => {
+    let retries = 0;
+    let finish = () => {};
+    useCanvas.setState({
+      retrySketchbookFailure: async () => {
+        retries++;
+        await new Promise<void>((r) => {
+          finish = r;
+        });
+        return { made: [], failed: [] };
+      },
+    });
+    const sketchbook = file({ stage: "inspiration" });
+    useCanvas.setState({
+      sketchbook: {
+        id: "sb1",
+        sketchbook,
+        pending: [],
+        failures: [
+          {
+            id: "f1",
+            direction: "poster",
+            kind: "moodboard",
+            message: "the model refused",
+            retry: { kind: "moodboard", count: 1, directions: ["poster"] },
+          },
+        ],
+        promptChars: {},
+      },
+      sketchbookStep: "inspiration",
+    });
+    views.push(await mount(<SketchbookView />));
+    await settle(10);
+    const retry = button(/^Retry$/, $('[data-failed="f1"]') as HTMLElement);
+    await interact(() => retry.click());
+    await interact(() => retry.click());
+    expect(retries).toBe(1);
+    expect((retry as HTMLButtonElement).disabled).toBe(true);
+    finish();
+    await settle(10);
+  });
+
+  test("deleting a drawn image asks first, and each image is named for a screen reader", async () => {
+    open(file({ stage: "inspiration" }));
+    views.push(await mount(<SketchbookView />));
+    await settle(10);
+    const card = $('[data-direction="poster"]') as HTMLElement;
+    expect(
+      card.querySelector('button[aria-label="Open the mood board at full size"]'),
+    ).not.toBeNull();
+    const trash = card.querySelector('button[aria-label="Delete this image"]') as HTMLElement;
+    await interact(() => trash.click());
+    await settle(10);
+    expect(text($("[role='alertdialog'], [role='dialog']"))).toContain("Delete this mood board?");
   });
 });

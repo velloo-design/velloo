@@ -244,12 +244,23 @@ describe("a theme made for the visit", () => {
     expect(state().view).toBe("boards");
   });
 
-  test("with no board on screen there is nothing to pin, and the theme is still kept", async () => {
+  test("with no board on screen, keeping it starts a board in it and opens that board", async () => {
     await onBoard(null);
+    server.replies.add_board = { boardId: "dusk", board: {} };
+    const selected: string[] = [];
+    const real = state().selectBoard;
+    useCanvas.setState({
+      selectBoard: async (id: string) => {
+        selected.push(id);
+      },
+    });
     await state().startTheme("Dusk");
     await state().finishLanguage();
-    expect(server.mutations).toEqual([]);
+    expect(server.mutations).toEqual([{ op: "add_board", args: { name: "Dusk", theme: "Dusk" } }]);
     expect(Object.keys(server.themes)).toContain("Dusk");
+    expect(state().view).toBe("boards");
+    expect(selected).toEqual(["dusk"]);
+    useCanvas.setState({ selectBoard: real });
   });
 
   test("a changed one is handed off for the board it was made for, and no other", async () => {

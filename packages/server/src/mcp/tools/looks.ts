@@ -43,6 +43,10 @@ export function otherLooks(looks: ReadonlyMap<string, Look>, except?: string) {
 const AFTER_SKETCHBOOK = (name: string) =>
   `The Look "${name}" holds the direction's images, and its tokens are still a copy. Open the images, then set its colours, faces and radius from them (set_theme { theme: "${name}" }), and write its rules and imagery note (update_look { theme: "${name}", rules, imagery }). Pin it to a board with update_board { patch: { theme } }.`;
 
+/** Said when a direction's images went onto a theme that already existed. */
+const PROPOSAL_SKIPPED = (name: string) =>
+  `"${name}" was already a theme, so its tokens were kept and the direction's proposed tokens were not applied: apply them with set_theme { theme: "${name}" } only if the person wants this theme changed.`;
+
 /**
  * Looks: a theme's tokens plus its imagery, rules and origin. Reading one is
  * `get_theme`'s; this is the one write. Guide: velloo://guide/sketchbook.
@@ -64,7 +68,9 @@ export function registerLookTools(mcp: McpServer, ctx: MutationContext): void {
           theme: r.value.name,
           created: r.value.created,
           look: lookWithFiles(ctx.folder.root, r.value.look),
-          next: AFTER_SKETCHBOOK(r.value.name),
+          next: r.value.proposalSkipped
+            ? `${PROPOSAL_SKIPPED(r.value.name)} ${AFTER_SKETCHBOOK(r.value.name)}`
+            : AFTER_SKETCHBOOK(r.value.name),
         });
       }
       const name = theme ?? "default";

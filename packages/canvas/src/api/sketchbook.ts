@@ -14,7 +14,7 @@ import type {
 import type { SketchbookFile } from "@velloo/schema";
 import { onRenderOrigin } from "../render-origin.ts";
 import { getJson } from "./discovery.ts";
-import { postJson } from "./http.ts";
+import { postJson, toApiError } from "./http.ts";
 
 const proposalQuery = (id: string, direction: string, theme: string) =>
   new URLSearchParams({
@@ -41,8 +41,12 @@ export const sketchbook = {
   list(): Promise<SketchbookList> {
     return getJson("/api/sketchbook", "sketchbooks");
   },
-  fetch(id: string): Promise<SketchbookState> {
-    return getJson(`/api/sketchbook/state?id=${encodeURIComponent(id)}`, "sketchbook");
+  /** Null when there is no such sketchbook (deleted, or a stale link). */
+  async fetch(id: string): Promise<SketchbookState | null> {
+    const res = await fetch(`/api/sketchbook/state?id=${encodeURIComponent(id)}`);
+    if (res.status === 404) return null;
+    if (!res.ok) throw await toApiError(res, "sketchbook");
+    return (await res.json()) as SketchbookState;
   },
   create(
     body: Pick<UpdateSketchbookBody, "origin" | "page" | "name" | "subject">,

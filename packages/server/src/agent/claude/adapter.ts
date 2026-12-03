@@ -79,6 +79,9 @@ export interface ClaudeAdapterOptions {
  * and anything those rules would ask about comes to Velloo as a `can_use_tool`
  * control request (`--permission-prompt-tool stdio`). Velloo never passes a
  * permission mode, so it can neither widen nor narrow what the person chose.
+ * The one thing it allows is its own MCP server, the one it adds to the
+ * session (`--allowedTools mcp__velloo`): the design open beside the agent,
+ * edited through the canvas's own history. The person's deny rules still win.
  */
 export class ClaudeCodeAdapter implements AgentAdapter {
   readonly id = "claude-code";
@@ -334,6 +337,8 @@ class ClaudeSession implements AgentConnection {
             JSON.stringify({
               mcpServers: { [launch.mcp.name]: { type: "http", url: launch.mcp.url } },
             }),
+            "--allowedTools",
+            `mcp__${launch.mcp.name}`,
           ]
         : []),
     ];

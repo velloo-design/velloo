@@ -24,7 +24,12 @@ function manager() {
     broadcast: (frame) => frames.push(frame),
     launch: () => ({
       cwd: dir,
-      mcp: { name: "velloo", url: "http://127.0.0.1:9/mcp", command: ["velloo", "mcp", "/design"] },
+      mcp: {
+        name: "velloo",
+        url: "http://127.0.0.1:9/mcp",
+        command: ["velloo", "mcp", "/design"],
+        env: { VELLOO_CLOUD_URL: "http://localhost:7402" },
+      },
       instructions: "You are in the canvas.",
     }),
     storeDir: join(dir, "store"),
@@ -105,7 +110,17 @@ describe("Codex sessions", () => {
       sandbox: "workspace-write",
       developerInstructions: "You are in the canvas.",
       config: {
-        "mcp_servers.velloo": { command: "velloo", args: ["mcp", "/design"], enabled: true },
+        // The cloud goes with the command: Codex starts MCP servers with almost
+        // none of its own environment, and a `velloo mcp` that can't tell which
+        // cloud the daemon is on stops it as stale.
+        "mcp_servers.velloo": {
+          command: "velloo",
+          args: ["mcp", "/design"],
+          env: { VELLOO_CLOUD_URL: "http://localhost:7402" },
+          enabled: true,
+          // Velloo's own tools run without asking, unless the person set one to.
+          default_tools_approval_mode: "approve",
+        },
       },
     });
     await agents.closeAll();
@@ -123,7 +138,13 @@ describe("Codex sessions", () => {
     expect(start?.params).toMatchObject({
       approvalPolicy: "untrusted",
       sandbox: "read-only",
-      config: { "mcp_servers.velloo": { url: "http://127.0.0.1:9/mcp", enabled: true } },
+      config: {
+        "mcp_servers.velloo": {
+          url: "http://127.0.0.1:9/mcp",
+          enabled: true,
+          default_tools_approval_mode: "approve",
+        },
+      },
     });
     await agents.closeAll();
   });

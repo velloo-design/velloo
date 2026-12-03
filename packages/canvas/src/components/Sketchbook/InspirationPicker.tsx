@@ -7,7 +7,7 @@ import {
 } from "@velloo/protocol";
 import { activeDirections, latestOf, type SketchbookDirection } from "@velloo/schema";
 import { ChevronDown, ImagePlus, Lock, Palette } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useCanvas } from "../../store.ts";
 import { toastError } from "../../toast.ts";
 import { Credits } from "../Credits.tsx";
@@ -68,6 +68,9 @@ export function InspirationPicker() {
   const modelOf = useModelOf();
   const draw = useDraw();
   const moveTo = useMoveTo();
+  // A paid draw: a second click while the first is starting must not draw it all again.
+  const starting = useRef(false);
+  const [busy, setBusy] = useState(false);
   const subject = sketchbook?.subject ?? "page";
   // What the cloud draws: the rest are shown, unavailable, and left out of the draw and its price.
   const intents = offered.map((k) => k.intent);
@@ -130,11 +133,17 @@ export function InspirationPicker() {
   );
 
   const go = async () => {
+    if (starting.current) return;
+    starting.current = true;
+    setBusy(true);
     try {
       await update({ inspiration: { kinds: chosenKinds, custom: ask } });
     } catch (err) {
       toastError(err, "Could not save the inspiration");
       return;
+    } finally {
+      starting.current = false;
+      setBusy(false);
     }
     for (const d of draws) {
       const noun = `${kindLabel(d.kind, offered).toLowerCase()}s`;
@@ -263,7 +272,11 @@ export function InspirationPicker() {
           Skip to mocks
         </Button>
         {models ? (
-          <Button size="sm" disabled={picked.length === 0 || !selected} onClick={() => void go()}>
+          <Button
+            size="sm"
+            disabled={picked.length === 0 || !selected || busy}
+            onClick={() => void go()}
+          >
             <Palette />
             {picked.length === 0 ? (
               "Keep a direction to continue"

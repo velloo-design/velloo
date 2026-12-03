@@ -1,9 +1,10 @@
 import { Fragment, type JSX, type ReactNode } from "react";
 import { safeHref } from "../../markdown/parse.ts";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table.tsx";
 
 /**
- * What a coding agent writes: paragraphs, lists, headings, fenced code and
- * inline code, bold and links. The comment `Markdown` deliberately stays
+ * What a coding agent writes: paragraphs, lists, headings, tables, fenced
+ * code and inline code, bold and links. The comment `Markdown` deliberately stays
  * smaller (its editor round-trips every construct it renders); an agent's
  * answer is read-only and leans on code spans, so it gets its own reader.
  */
@@ -12,7 +13,17 @@ type Block =
   | { kind: "p"; text: string }
   | { kind: "h"; level: number; text: string }
   | { kind: "ul" | "ol"; items: string[] }
-  | { kind: "code"; lang: string; text: string };
+  | { kind: "code"; lang: string; text: string }
+  | { kind: "table"; head: string[]; rows: string[][] };
+
+/** A table row's cells: `| a | b |` → ["a", "b"]; an escaped `\|` stays in its cell. */
+function cells(line: string): string[] {
+  const inner = line.trim().replace(/^\|/, "").replace(/\|$/, "");
+  return inner.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
+}
+
+const TABLE_ROW = /^\s*\|.*\|\s*$/;
+const TABLE_RULE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
 
 export function parseAgentText(source: string): Block[] {
   const lines = source.replace(/\r\n?/g, "\n").split("\n");
@@ -32,6 +43,20 @@ export function parseAgentText(source: string): Block[] {
       while (i < lines.length && !/^\s*```\s*$/.test(lines[i] as string))
         body.push(lines[i++] as string);
       blocks.push({ kind: "code", lang: fence[1] ?? "", text: body.join("\n") });
+      continue;
+    }
+    // A GFM table: a header row, its rule, then rows while they last.
+    // The rule must carry a pipe: a bare `---` under a line is a rule, not a table.
+    const rule = lines[i + 1] ?? "";
+    if (TABLE_ROW.test(line) && rule.includes("|") && TABLE_RULE.test(rule)) {
+      flush();
+      const head = cells(line);
+      const rows: string[][] = [];
+      i += 2;
+      while (i < lines.length && TABLE_ROW.test(lines[i] as string))
+        rows.push(cells(lines[i++] as string));
+      i--;
+      blocks.push({ kind: "table", head, rows });
       continue;
     }
     const heading = line.match(/^(#{1,4})\s+(.*)$/);
@@ -147,6 +172,34 @@ function renderBlock(block: Block): JSX.Element {
         </List>
       );
     }
+    case "table":
+      return (
+        <Table className="text-xs">
+          <TableHeader>
+            <TableRow>
+              {block.head.map((cell, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: columns are positional
+                <TableHead key={i} className="h-8 px-2">
+                  {renderInlineAgentText(cell)}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {block.rows.map((row, r) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: rows are derived from the text
+              <TableRow key={r}>
+                {row.map((cell, c) => (
+                  // biome-ignore lint/suspicious/noArrayIndexKey: columns are positional
+                  <TableCell key={c} className="px-2 py-1.5 whitespace-normal align-top">
+                    {renderInlineAgentText(cell)}
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      );
     case "code":
       return (
         <pre className="max-h-64 overflow-auto rounded-md bg-muted px-2 py-1.5 font-mono text-[11px] leading-relaxed">

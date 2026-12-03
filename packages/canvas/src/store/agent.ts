@@ -74,7 +74,12 @@ export interface AgentSlice {
 
   loadAgent(): Promise<void>;
   refreshAgentProviders(): Promise<void>;
-  selectAgentSession(id: string | null): Promise<void>;
+  /**
+   * Show a session in the Agent tab. It brings back the sketchbook it runs
+   * (`followSketchbookSession`) unless `follow` is false: a session picked only
+   * to send it work about a board must leave the person on that board.
+   */
+  selectAgentSession(id: string | null, opts?: { follow?: boolean }): Promise<void>;
   startAgentSession(provider: string, resume?: string): Promise<void>;
   /** Start a session, or make one started ahead the active one, on the model picked for it. */
   launchAgent(launch: AgentLaunch): Promise<void>;
@@ -361,7 +366,7 @@ export const createAgentSlice: StateCreator<CanvasState, [], [], AgentSlice> = (
       }
     },
 
-    async selectAgentSession(id) {
+    async selectAgentSession(id, opts) {
       set({ agentActiveSessionId: id });
       if (!id) return;
       try {
@@ -369,7 +374,7 @@ export const createAgentSlice: StateCreator<CanvasState, [], [], AgentSlice> = (
       } catch (error) {
         toastError(error, "Could not open that session");
       }
-      await get().followSketchbookSession(id);
+      if (opts?.follow !== false) await get().followSketchbookSession(id);
     },
 
     async startAgentSession(provider, resume) {

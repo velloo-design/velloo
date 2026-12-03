@@ -41,16 +41,27 @@ function discard(sessions: Set<string>) {
 export function usePreparedAgents() {
   const [prepared, setPrepared] = useState<Record<string, PreparedModels>>({});
   const unused = useRef(new Set<string>());
+  // Bumped when the choice is made or the picker goes: a start still in flight
+  // then belongs to nobody, and is stopped as soon as it has an id.
+  const round = useRef(0);
 
   useEffect(() => {
     const left = unused.current;
-    return () => discard(left);
+    return () => {
+      round.current++;
+      discard(left);
+    };
   }, []);
 
   const read = async (provider: string) => {
     setPrepared((p) => ({ ...p, [provider]: { state: "loading" } }));
+    const mine = round.current;
     try {
       const { session } = await agent.start({ provider });
+      if (mine !== round.current) {
+        discard(new Set([session.id]));
+        return;
+      }
       unused.current.add(session.id);
       useCanvas.setState((s) => ({ agentPreparing: [...s.agentPreparing, session.id] }));
       const deadline = Date.now() + MODELS_TIMEOUT_MS;
@@ -59,6 +70,8 @@ export function usePreparedAgents() {
         controls = (await agent.snapshot(session.id)).controls;
         if (!controls) await new Promise((r) => setTimeout(r, 300));
       }
+      // The choice was made (or the picker closed) while it answered: already discarded.
+      if (mine !== round.current) return;
       setPrepared((p) => ({
         ...p,
         [provider]: {
@@ -86,6 +99,7 @@ export function usePreparedAgents() {
     const kept = prep?.state === "ready" ? prep : undefined;
     if (kept) unused.current.delete(kept.session);
     // Any others were read for this choice, which is made.
+    round.current++;
     discard(unused.current);
     setPrepared({});
     return kept ? { provider, session: kept.session, model: kept.model } : { provider };

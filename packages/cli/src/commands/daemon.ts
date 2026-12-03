@@ -103,6 +103,9 @@ export default defineCommand({
     };
     // How an agent the canvas starts reaches this design over stdio.
     const agentMcpCommand = selfCommand(["mcp", root]);
+    // Which cloud this daemon is on, said to that command outright: an agent
+    // may not pass our environment on, and one that can't tell would stop us.
+    const agentMcpEnv = { VELLOO_CLOUD_URL: cloudUrl };
     let handle: ServerHandle;
     try {
       handle = await createServer({
@@ -116,6 +119,7 @@ export default defineCommand({
         publish,
         updates,
         agentMcpCommand,
+        agentMcpEnv,
         appRoutes,
       });
     } catch (err) {
@@ -132,6 +136,7 @@ export default defineCommand({
         publish,
         updates,
         agentMcpCommand,
+        agentMcpEnv,
         appRoutes,
       });
     }

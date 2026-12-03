@@ -74,7 +74,7 @@ export const mutate = {
       readAsTransitions?: Array<{ from: string; to: string; state: string }>;
     }>("connect_frames", args);
   },
-  addBoard(args: { name: string; id?: string; group?: string }) {
+  addBoard(args: { name: string; id?: string; group?: string; theme?: string }) {
     return postMutate<{ boardId: string; board: unknown }>("add_board", args);
   },
   updateBoard(args: {

@@ -121,6 +121,8 @@ export interface ServerOptions {
    * the CLI, which alone knows how this velloo was installed.
    */
   agentMcpCommand?: string[] | undefined;
+  /** The environment that command needs to find this daemon (its cloud). */
+  agentMcpEnv?: Record<string, string> | undefined;
   /**
    * The app's routes, for the pages the sketchbook offers to redesign.
    * Provided by the CLI, which owns the route scanner. Omit ⇒ no routes.
@@ -441,7 +443,8 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
       ? new AgentSessionManager({
           adapters,
           broadcast: (frame) => broadcaster.broadcast(frame),
-          launch: () => agentLaunchFor(folder, httpMcp?.url, opts.agentMcpCommand),
+          launch: () =>
+            agentLaunchFor(folder, httpMcp?.url, opts.agentMcpCommand, opts.agentMcpEnv),
           expand: (body) => expandPrompt(body, folder, (id) => comments.get(id).catch(() => null)),
           storeDir: agentSessionsDir(folderIdentity(folder), folder.root),
           legacyStoreDir: legacyAgentSessionsDir(folderIdentity(folder)),

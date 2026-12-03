@@ -30,6 +30,7 @@ export function agentLaunchFor(
   folder: DesignFolder,
   mcpUrl: string | undefined,
   mcpCommand: string[] | undefined,
+  mcpEnv?: Record<string, string>,
 ): Omit<AgentLaunch, "resume"> {
   return {
     cwd: agentCwd(folder),
@@ -39,6 +40,7 @@ export function agentLaunchFor(
             name: VELLOO_MCP_NAME,
             url: withMcpSessionUrl(mcpUrl, { inCanvas: true }),
             ...(mcpCommand ? { command: [...mcpCommand, "--in-canvas"] } : {}),
+            ...(mcpCommand && mcpEnv ? { env: mcpEnv } : {}),
           },
         }
       : {}),

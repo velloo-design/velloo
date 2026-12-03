@@ -33,10 +33,12 @@ import {
   WandSparkles,
   X,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { sketchbook as sketchbookApi } from "../../api/sketchbook.ts";
+import { openBusy } from "../../store/sketchbook.ts";
 import { useCanvas } from "../../store.ts";
 import { pushToast, toastError } from "../../toast.ts";
+import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import { Credits } from "../Credits.tsx";
 import { PlaceComments } from "../PlaceComments.tsx";
 import { Badge } from "../ui/badge.tsx";
@@ -135,7 +137,7 @@ function useDrawingCount(direction: string, kind: string): number {
       .filter((p) => p.direction === direction && p.kind === kind)
       .reduce((n, p) => n + p.count, 0),
   );
-  const local = useCanvas((s) => s.sketchbookBusy.includes(`${kind}:${direction}`));
+  const local = useCanvas((s) => openBusy(s).includes(`${kind}:${direction}`));
   return pending > 0 ? pending : local ? 1 : 0;
 }
 
@@ -144,7 +146,7 @@ const NONE_PENDING: SketchbookPending[] = [];
 /** Everything being drawn on the open sketchbook, by this canvas or anyone. */
 export function useDrawing(): { images: number; stopping: boolean } {
   const pending = useCanvas((s) => s.sketchbook?.pending) ?? NONE_PENDING;
-  const local = useCanvas((s) => s.sketchbookBusy);
+  const local = useCanvas(openBusy);
   const reported = new Set(pending.map((p) => `${p.kind}:${p.direction}`));
   const images =
     pending.reduce((n, p) => n + p.count, 0) + local.filter((b) => !reported.has(b)).length;
@@ -158,7 +160,7 @@ export function useDrawing(): { images: number; stopping: boolean } {
 function useBusyKinds(direction: string): string[] {
   const pending = useCanvas((s) => s.sketchbook?.pending);
   const failures = useCanvas((s) => s.sketchbook?.failures);
-  const local = useCanvas((s) => s.sketchbookBusy);
+  const local = useCanvas(openBusy);
   return [
     ...new Set([
       ...(pending ?? []).filter((p) => p.direction === direction).map((p) => p.kind),
@@ -228,14 +230,40 @@ export function StepFrame({
         </div>
       </div>
       {footer ? (
-        <footer className="border-t bg-card">
+        <StageFooter>
           <div className="mx-auto w-full max-w-6xl flex flex-wrap items-center gap-2 px-6 py-3">
             <DrawingStatus />
             {footer}
           </div>
-        </footer>
+        </StageFooter>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The stage's action bar. Its height is published as `--stage-footer` so the
+ * toasts sit above it: one landing on "Draw" would cover the next step's button.
+ */
+function StageFooter({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const publish = () => root.style.setProperty("--stage-footer", `${el.offsetHeight}px`);
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--stage-footer");
+    };
+  }, []);
+  return (
+    <footer ref={ref} className="border-t bg-card">
+      {children}
+    </footer>
   );
 }
 
@@ -288,10 +316,16 @@ export function ImageTile({
   const sketchbookId = useCanvas((s) => s.sketchbookId);
   const file = useCanvas((s) => s.sketchbook?.sketchbook);
   const direction = image && file ? findSketchbookImage(file, image.path)?.direction.id : undefined;
+  const noun = useNoun(kind).replace(/s$/, "");
   return (
     <div className={`relative overflow-hidden rounded-lg border bg-muted ${aspectOf(kind)}`}>
       {image ? (
-        <button type="button" className="block size-full cursor-zoom-in" onClick={onOpen}>
+        <button
+          type="button"
+          className="block size-full cursor-zoom-in"
+          aria-label={`Open the ${noun} at full size`}
+          onClick={onOpen}
+        >
           <img
             src={src(image)}
             alt=""
@@ -472,8 +506,9 @@ export function KindGroup({
         </h3>
         {action}
       </div>
+      {/* Columns from the room the card has, not the window's: a tile is never narrower than its controls. */}
       <div
-        className={`grid gap-3 ${tall ? "grid-cols-2 md:grid-cols-3 xl:grid-cols-4" : "grid-cols-2 md:grid-cols-3"}`}
+        className={`grid gap-3 ${tall ? "grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]" : "grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]"}`}
       >
         {images.map((image) => (
           <div key={image.path} className="flex flex-col gap-1.5">
@@ -514,6 +549,10 @@ function FailedTile({ failure }: { failure: SketchbookFailure }) {
   const retry = useCanvas((s) => s.retrySketchbookFailure);
   const dismiss = useCanvas((s) => s.dismissSketchbookFailure);
   const noun = useNoun(failure.kind).replace(/s$/, "");
+  // Retry is a paid draw: once pressed it is spent, until the tile goes or the retry fails.
+  // The ref holds it between clicks a render hasn't caught up with.
+  const spent = useRef(false);
+  const [retrying, setRetrying] = useState(false);
   return (
     <div className="flex flex-col gap-1.5" data-failed={failure.id}>
       <div
@@ -529,11 +568,19 @@ function FailedTile({ failure }: { failure: SketchbookFailure }) {
         <Button
           size="xs"
           variant="outline"
-          onClick={() =>
+          disabled={retrying}
+          onClick={() => {
+            if (spent.current) return;
+            spent.current = true;
+            setRetrying(true);
             void retry(failure)
               .then((r) => reportDraw(r, `${noun}s`))
               .catch((err) => toastError(err, `Could not draw the ${noun} again`))
-          }
+              .finally(() => {
+                spent.current = false;
+                setRetrying(false);
+              });
+          }}
         >
           <RotateCw />
           Retry
@@ -574,7 +621,11 @@ export function MockCountPicker() {
       size="sm"
       aria-label="Mocks per direction"
       value={String(count)}
-      onChange={(e) => void update({ mockCount: Number(e.target.value) })}
+      onChange={(e) =>
+        void update({ mockCount: Number(e.target.value) }).catch((err) =>
+          toastError(err, "Could not change how many mocks are drawn"),
+        )
+      }
     >
       {[1, 2, 3, 4, 5, 6].map((n) => (
         <NativeSelectOption key={n} value={String(n)}>
@@ -916,6 +967,9 @@ export function LeaveOutToggle({ image }: { image: SketchbookImage }) {
 
 function SetControls({ image }: { image: SketchbookImage }) {
   const id = useCanvas((s) => s.sketchbookId);
+  const noun = useNoun(image.kind).replace(/s$/, "");
+  // A drawn image cost credits and can't be drawn back the same: ask first.
+  const [confirming, setConfirming] = useState(false);
   return (
     <>
       <LeaveOutToggle image={image} />
@@ -924,15 +978,24 @@ function SetControls({ image }: { image: SketchbookImage }) {
         variant="ghost"
         aria-label="Delete this image"
         title="Delete this image"
-        onClick={() =>
-          void sketchbookApi
-            .removeImage(id ?? "", image.path)
-            .then(() => useCanvas.getState().refreshSketchbook())
-            .catch((err) => toastError(err, "Could not delete the image"))
-        }
+        onClick={() => setConfirming(true)}
       >
         <Trash2 />
       </Button>
+      <ConfirmDialog
+        open={confirming}
+        title={`Delete this ${noun}?`}
+        description="It is deleted from the design folder, and a new one is a new drawing. To keep it but stop using it, leave it out instead."
+        confirmLabel="Delete"
+        onConfirm={() => {
+          setConfirming(false);
+          void sketchbookApi
+            .removeImage(id ?? "", image.path)
+            .then(() => useCanvas.getState().refreshSketchbook())
+            .catch((err) => toastError(err, "Could not delete the image"));
+        }}
+        onCancel={() => setConfirming(false)}
+      />
     </>
   );
 }
@@ -950,7 +1013,7 @@ export function ImageActions({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex flex-wrap items-center gap-1">
       <div className="min-w-0 flex-1">
         <RevisionNote image={image} />
       </div>

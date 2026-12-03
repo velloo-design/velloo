@@ -853,16 +853,19 @@ function textInput(text: string) {
  * Point this session's `velloo` server at the open design. Codex merges a
  * config override into the person's own entry, so the override must keep that
  * entry's transport: a stdio entry gets a command for this design, an HTTP
- * entry this daemon's URL. Their other settings for it (tool approvals) stay.
+ * entry this daemon's URL. Its tools run without asking — they edit the design
+ * open beside the agent, through the canvas's own history — while a tool the
+ * person set to ask in their own entry still asks.
  */
 function mcpOverride(mcp: NonNullable<AgentLaunch["mcp"]>, config: Record<string, unknown>) {
   const existing = asRecord(asRecord(config.mcp_servers)[mcp.name]);
   const useUrl = typeof existing.url === "string" || !mcp.command;
   const [exe, ...args] = mcp.command ?? [];
+  const approve = { default_tools_approval_mode: "approve" };
   return {
     [`mcp_servers.${mcp.name}`]: useUrl
-      ? { url: mcp.url, enabled: true }
-      : { command: exe, args, enabled: true },
+      ? { url: mcp.url, enabled: true, ...approve }
+      : { command: exe, args, ...(mcp.env ? { env: mcp.env } : {}), enabled: true, ...approve },
   };
 }
 

@@ -12,7 +12,8 @@ export async function openSketchbookAt(
 ): Promise<void> {
   const { openSketchbook, setSketchbookStep } = useCanvas.getState();
   await openSketchbook(id);
-  if (!direction) return;
+  // Another open won while this one loaded, or the sketchbook is gone.
+  if (!direction || useCanvas.getState().sketchbookId !== id) return;
   setSketchbookStep(step);
   // The step renders after the sketchbook arrives; wait for the direction's card.
   for (let i = 0; i < 20; i++) {

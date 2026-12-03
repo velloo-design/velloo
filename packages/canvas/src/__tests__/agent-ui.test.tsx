@@ -56,6 +56,42 @@ describe("reading what an agent writes", () => {
   });
 });
 
+describe("tables an agent writes", () => {
+  test("a GFM table is a table, its cells read inline, and prose around it stays prose", () => {
+    const text = [
+      "Directions:",
+      "| Direction | Paper / ink | Type |",
+      "|---|:---:|---|",
+      "| **Quiet Ledger** | `#F2F0EB` / `#2B2926` | Newsreader |",
+      "| Studio Paper | a \\| b | Fraunces |",
+      "",
+      "Pick one.",
+    ].join("\n");
+    const blocks = parseAgentText(text);
+    expect(blocks.map((b) => b.kind)).toEqual(["p", "table", "p"]);
+    expect(blocks[1]).toEqual({
+      kind: "table",
+      head: ["Direction", "Paper / ink", "Type"],
+      rows: [
+        ["**Quiet Ledger**", "`#F2F0EB` / `#2B2926`", "Newsreader"],
+        ["Studio Paper", "a | b", "Fraunces"],
+      ],
+    });
+    const html = renderToStaticMarkup(<AgentText text={text} />);
+    expect(html).toContain("<table");
+    expect(html).toContain("<strong>Quiet Ledger</strong>");
+    expect(html).not.toContain("|---|");
+  });
+
+  test("a pipe-wrapped line above a plain --- is not a table", () => {
+    expect(parseAgentText("|status: ok|\n---").map((b) => b.kind)).not.toContain("table");
+  });
+
+  test("a line of pipes with no rule under it is just a line", () => {
+    expect(parseAgentText("| not | a table |").map((b) => b.kind)).toEqual(["p"]);
+  });
+});
+
 describe("summarising a run of work", () => {
   test("counts commands, files and design edits apart from design reads", () => {
     const items: AgentItem[] = [

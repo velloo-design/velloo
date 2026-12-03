@@ -109,7 +109,7 @@ beforeEach(() => {
     sketchbookStep: "directions",
     sketchbookModels: MODELS,
     sketchbookKinds: [],
-    sketchbookBusy: [],
+    sketchbookBusy: {},
     wsConnected: true,
     updateSketchbook: async (body: UpdateSketchbookBody) => {
       updates.push(body);
