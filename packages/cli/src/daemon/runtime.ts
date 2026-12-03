@@ -123,7 +123,10 @@ export function assertFolderFormatCurrent(root: string): void {
 export async function readLock(root: string): Promise<DaemonRecord | null> {
   try {
     const parsed = DaemonRecordSchema.safeParse(JSON.parse(await readFile(lockPath(root), "utf8")));
-    return parsed.success ? parsed.data : null;
+    // A folder copied or moved with its cache keeps another folder's record:
+    // reading it attached the copy to that folder's daemon, so its edits landed
+    // there, and stopping the copy's daemon stopped the other one.
+    return parsed.success && parsed.data.root === root ? parsed.data : null;
   } catch {
     return null;
   }
