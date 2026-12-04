@@ -3,8 +3,10 @@ import {
   BrowserMissingError,
   CHROMIUM_DEPS_INSTALL_ARGV,
   CHROMIUM_DEPS_INSTALL_CMD,
+  CHROMIUM_FULL_INSTALL_ARGV,
   CHROMIUM_INSTALL_ARGV,
   CHROMIUM_INSTALL_CMD,
+  chromeInstalled,
 } from "@velloo/renderer";
 import pc from "picocolors";
 import { fail } from "./fail.ts";
@@ -32,8 +34,10 @@ interface ChromiumInstallResult {
  * for the host-validation warning. Callers must treat `missingSystemLibs` as
  * not-installed for readiness purposes.
  */
-async function runChromiumInstall(): Promise<ChromiumInstallResult> {
-  const proc = Bun.spawn([...CHROMIUM_INSTALL_ARGV], {
+async function runChromiumInstall(
+  argv: readonly string[] = CHROMIUM_INSTALL_ARGV,
+): Promise<ChromiumInstallResult> {
+  const proc = Bun.spawn([...argv], {
     stdout: "pipe",
     stderr: "pipe",
     stdin: "inherit",
@@ -58,6 +62,59 @@ async function runChromiumInstall(): Promise<ChromiumInstallResult> {
     captured,
   );
   return { ok: code === 0 && !missingSystemLibs, missingSystemLibs };
+}
+
+/**
+ * What to install for this machine. Without Google Chrome the full Chromium
+ * build is the only browser that can open the window a capture session needs,
+ * so it comes along; with Chrome, the headless shell is enough. On Linux the
+ * shared libraries Chromium links against come too — a fresh box rarely has
+ * them, and without them the download succeeds but nothing launches.
+ */
+export interface BrowserInstallPlan {
+  full: boolean;
+  withDeps: boolean;
+}
+
+export function browserInstallPlan(
+  platform: NodeJS.Platform = process.platform,
+  chrome: boolean = chromeInstalled(platform),
+): BrowserInstallPlan {
+  return { full: !chrome, withDeps: platform === "linux" };
+}
+
+export function browserInstallCommand(plan: BrowserInstallPlan): string {
+  return [CHROMIUM_INSTALL_CMD, plan.full && "--full", plan.withDeps && "--with-deps"]
+    .filter(Boolean)
+    .join(" ");
+}
+
+async function runInherited(argv: readonly string[]): Promise<number> {
+  return Bun.spawn([...argv], { stdin: "inherit", stdout: "inherit", stderr: "inherit" }).exited;
+}
+
+/**
+ * Carry out a plan: the system libraries first, so the browser download's own
+ * host check passes, then the browser. Returns true only when screenshots are
+ * actually usable — a failed library install is reported, and the download
+ * still runs, since the libraries may already be there.
+ */
+export async function installBrowser(plan: BrowserInstallPlan): Promise<boolean> {
+  if (plan.withDeps) {
+    const code = await runInherited(CHROMIUM_DEPS_INSTALL_ARGV);
+    if (code !== 0)
+      console.log(
+        `  ${pc.yellow("⚠")} The system libraries didn't install (status ${code}). Run it with sudo: ${pc.cyan(`sudo ${CHROMIUM_DEPS_INSTALL_CMD}`)}`,
+      );
+  }
+  const result = await runChromiumInstall(
+    plan.full ? CHROMIUM_FULL_INSTALL_ARGV : CHROMIUM_INSTALL_ARGV,
+  );
+  if (result.missingSystemLibs)
+    console.log(
+      `  ${pc.yellow("⚠")} Browser downloaded, but your system is missing libraries it needs to run: ${pc.cyan(`sudo ${CHROMIUM_DEPS_INSTALL_CMD}`)}`,
+    );
+  return result.ok;
 }
 
 /**

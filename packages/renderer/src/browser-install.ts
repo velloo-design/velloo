@@ -1,5 +1,5 @@
 import { existsSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import pkg from "../package.json" with { type: "json" };
 
 /**
@@ -110,4 +110,31 @@ export async function chromiumExecutable(): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * Where Playwright's `channel: "chrome"` looks for Google Chrome — the same
+ * paths, so a hit here is a Chrome the headed capture session can borrow
+ * instead of needing the full Chromium download.
+ */
+export function chromeCandidates(
+  platform: NodeJS.Platform,
+  env: Record<string, string | undefined>,
+): string[] {
+  if (platform === "darwin")
+    return ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"];
+  if (platform === "linux") return ["/opt/google/chrome/chrome"];
+  if (platform === "win32")
+    return [env.LOCALAPPDATA, env.PROGRAMFILES, env["PROGRAMFILES(X86)"]]
+      .filter((root): root is string => Boolean(root))
+      .map((root) => win32.join(root, "Google", "Chrome", "Application", "chrome.exe"));
+  return [];
+}
+
+export function chromeInstalled(
+  platform: NodeJS.Platform = process.platform,
+  env: Record<string, string | undefined> = process.env,
+  exists: (path: string) => boolean = existsSync,
+): boolean {
+  return chromeCandidates(platform, env).some(exists);
 }

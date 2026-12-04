@@ -1,19 +1,6 @@
-import {
-  CHROMIUM_DEPS_INSTALL_ARGV,
-  CHROMIUM_FULL_INSTALL_ARGV,
-  CHROMIUM_INSTALL_ARGV,
-} from "@velloo/renderer";
 import { defineCommand } from "citty";
+import { installBrowser } from "../browser-setup.ts";
 import { fail } from "../fail.ts";
-
-async function run(argv: readonly string[]): Promise<void> {
-  const code = await Bun.spawn([...argv], {
-    stdin: "inherit",
-    stdout: "inherit",
-    stderr: "inherit",
-  }).exited;
-  if (code !== 0) fail("browser install", `browser setup exited with status ${code}`);
-}
 
 const install = defineCommand({
   meta: { name: "install", description: "Install the browser used for screenshots" },
@@ -30,8 +17,9 @@ const install = defineCommand({
     },
   },
   async run({ args }) {
-    if (args["with-deps"] && process.platform === "linux") await run(CHROMIUM_DEPS_INSTALL_ARGV);
-    await run(args.full ? CHROMIUM_FULL_INSTALL_ARGV : CHROMIUM_INSTALL_ARGV);
+    const plan = { full: args.full, withDeps: args["with-deps"] && process.platform === "linux" };
+    if (!(await installBrowser(plan)))
+      fail("browser install", "the browser isn't usable yet — see the output above.");
   },
 });
 
