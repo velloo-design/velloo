@@ -146,7 +146,7 @@ export async function appStylesheetFor(
 export async function unloadedStylesheetsFor(
   repo: RepoComponents | undefined,
   tree: Node,
-): Promise<UnloadedStylesheet[]> {
+): Promise<(UnloadedStylesheet & { previewWritten: boolean })[]> {
   if (!repo) return [];
   const apps = new Set<string | undefined>();
   appsOf(tree, apps);
@@ -156,7 +156,12 @@ export async function unloadedStylesheetsFor(
     const summary = catalog.apps.find((entry) => (entry.app ?? undefined) === app);
     if (!summary) return [];
     try {
-      return unloadedAppStylesheets(summary, repo.preview(app));
+      const preview = repo.preview(app);
+      const previewWritten = preview.kind !== "none";
+      return unloadedAppStylesheets(summary, preview).map((sheet) => ({
+        ...sheet,
+        previewWritten,
+      }));
     } catch {
       return [];
     }
