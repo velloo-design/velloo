@@ -645,7 +645,13 @@ const ARGUMENT_REWRITES: Record<
     return { ...rest, snippetId: snippetId ?? id, patch: given };
   },
   // `props: { c: "night.2" }` — one prop and its value, as the node holds it.
-  find_nodes: (args) => {
+  // `query: "Get the Season Pass"` — a search box's word for the text filter (Sonnet, sketchbook evals).
+  find_nodes: (given) => {
+    const { query, ...unqueried } = given;
+    const args =
+      typeof query === "string" && unqueried.text === undefined
+        ? { ...unqueried, text: query }
+        : given;
     const { props, ...rest } = args;
     if (rest.prop !== undefined || typeof props !== "object" || props === null) return args;
     const entries = Object.entries(props as Record<string, unknown>);

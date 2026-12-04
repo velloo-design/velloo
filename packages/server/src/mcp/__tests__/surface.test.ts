@@ -441,6 +441,18 @@ describe("normalizeArguments", () => {
     expect(normalizeArguments("update_snippet", both)).toBe(both);
   });
 
+  test("find_nodes { query } is the text filter", () => {
+    expect(normalizeArguments("find_nodes", { screenId: "home", query: "Get the pass" })).toEqual({
+      screenId: "home",
+      text: "Get the pass",
+    });
+    expect(normalizeArguments("find_nodes", { screenId: "home", query: "a", text: "b" })).toEqual({
+      screenId: "home",
+      query: "a",
+      text: "b",
+    });
+  });
+
   test("find_nodes { props } with one prop is that prop and its value", () => {
     expect(normalizeArguments("find_nodes", { screenId: "home", props: { c: "night.2" } })).toEqual(
       { screenId: "home", prop: "c", propValue: "night.2" },
