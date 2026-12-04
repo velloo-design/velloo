@@ -7,7 +7,7 @@ import { captureScreenshot, probeCanvasMount } from "@velloo/renderer";
 import { type ComponentNode, isComponentNode, repoKey, type Screen } from "@velloo/schema";
 import { z } from "zod";
 import { themeByName } from "../../design-folder.ts";
-import type { CanvasBundler } from "../../live/canvas-bundler.ts";
+import { type CanvasBundler, UNREPORTED_BUNDLE } from "../../live/canvas-bundler.ts";
 import type { LiveBundler } from "../../live/component-bundler.ts";
 import type { MutationContext } from "../../mutations/index.ts";
 import { buildingBlocks, type RepoCatalogEntry } from "../../repo/catalog.ts";
@@ -342,7 +342,7 @@ export function registerRepoTools(
             viewport,
             snapshotCss: await jit.build(classNamesIn(plan.screen.tree)),
             liveUrl: makeLiveUrl(ctx, bundler),
-            canvasBundle: makeCanvasBundle(ctx, canvasBundler),
+            canvasBundle: unreported(makeCanvasBundle(ctx, canvasBundler)),
             assetOrigin,
           });
           const capture = await captureScreenshot({
@@ -352,7 +352,6 @@ export function registerRepoTools(
             deviceScaleFactor: scale,
             fullPage: true,
           });
-          recordMount(canvasBundler, capture.canvas);
           if (!capture.canvas?.mounted) {
             unmounted.push(
               capture.canvas?.reason ??
@@ -364,6 +363,22 @@ export function registerRepoTools(
             plan,
             capture.dom?.nodes ?? [],
             capture.canvas?.diagnostics ?? [],
+          );
+          // A component mounted without props it needs threw on what it was given,
+          // not on what it is: recorded, that stood as its status, and
+          // component_status called the app's own ReviewCard "unavailable".
+          const unjudged = new Set(judged.inconclusive.map((finding) => finding.id));
+          const untested = new Set(
+            plan.cells
+              .filter((cell) => unjudged.has(cell.target.id))
+              .map((cell) => cell.target.key),
+          );
+          recordMount(
+            canvasBundler,
+            capture.canvas && {
+              ...capture.canvas,
+              diagnostics: capture.canvas.diagnostics.filter((item) => !untested.has(item.id)),
+            },
           );
           verdict.checked += judged.checked;
           verdict.ok.push(...judged.ok);
@@ -588,6 +603,16 @@ function appWrappersMissing(
       : []),
     "Adapt suggestedPreviewEntry and call set_preview_entry { source } before composing.",
   ].join(" ");
+}
+
+/** The same bundle, marked so the frame's own report of it isn't recorded: the sweep records what it judged. */
+function unreported(
+  bundle: ReturnType<typeof makeCanvasBundle>,
+): ReturnType<typeof makeCanvasBundle> {
+  return async (...args) => {
+    const made = await bundle(...args);
+    return made && { ...made, url: `${made.url}&${UNREPORTED_BUNDLE}=1` };
+  };
 }
 
 async function runProbe(

@@ -470,3 +470,49 @@ export function Button({ variant = "default", className, ...props }: ButtonProps
     expect(one.report).toMatchObject({ checked: 1, ok: ["Button"], problems: [] });
   }, 120_000);
 });
+
+describe.skipIf(!RUN)("a component the sweep can't give the props it needs", () => {
+  let site: Site;
+
+  beforeAll(async () => {
+    site = await open({
+      prepare: async (appRoot) => {
+        await writeFile(
+          join(appRoot, "src/components/review.tsx"),
+          [
+            "export function Review({ review }: { review: { title: string } }) {",
+            "  return <article>{review.title}</article>;",
+            "}",
+            "",
+          ].join("\n"),
+        );
+        const entry = join(appRoot, "src/App.jsx");
+        await writeFile(
+          entry,
+          (await readFile(entry, "utf8"))
+            .replace(
+              "<EnvBadge />",
+              "<EnvBadge />\n      {reviews().map((r) => <Review key={r.title} review={r} />)}",
+            )
+            .replace(
+              "import { Broken }",
+              'import { Review } from "./components/review";\nconst reviews = () => [{ title: "Great" }];\nimport { Broken }',
+            ),
+        );
+      },
+    });
+  }, 60_000);
+  afterAll(() => close(site));
+
+  test("is inconclusive, and component_status doesn't then call it broken", async () => {
+    await useEntry(site, previewEntry(site));
+    const { report } = await check(site, { image: false });
+    expect(report.inconclusive?.some((entry) => entry.id === "Review")).toBe(true);
+    const status = await site.client.callTool({
+      name: "component_status",
+      arguments: { ids: ["Review"] },
+    });
+    const text = (status.content as Content).find((part) => part.type === "text")?.text ?? "";
+    expect(text).not.toContain("render-threw");
+  }, 120_000);
+});

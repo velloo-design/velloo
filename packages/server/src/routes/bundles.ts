@@ -82,7 +82,7 @@ export function createCanvasRouter(bundler: CanvasBundler, defaultLibraryId: () 
   r.post("/runtime-diagnostics", async (c) => {
     try {
       const body = JSON.parse(await c.req.text()) as { bundle?: unknown; diagnostics?: unknown };
-      if (typeof body.bundle === "string") bundler.recordRuntime(body.bundle, body.diagnostics);
+      if (typeof body.bundle === "string") bundler.recordReported(body.bundle, body.diagnostics);
     } catch {
       // A malformed report is dropped; it only ever refines what the build said.
     }

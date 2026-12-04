@@ -87,6 +87,9 @@ export interface CanvasBundlerOptions {
  * screen nothing: every component that does have a source still renders for
  * real beside it. Only a screen where nothing at all would mount stays on SSR.
  */
+/** A bundle URL query flag: the frame's own runtime report is not recorded (see recordReported). */
+export const UNREPORTED_BUNDLE = "unreported";
+
 export class CanvasBundler {
   private entries = new Map<string, Entry>();
   private runtime = new Map<string, CanvasComponentDiagnostic[]>();
@@ -159,6 +162,17 @@ export class CanvasBundler {
    * bundle URL it mounted. Only well-formed entries are kept: the page is the
    * user's own code on localhost, but still not trusted to shape our state.
    */
+  /**
+   * Record what a mounted frame found. A frame whose bundle URL carries
+   * {@link UNREPORTED_BUNDLE} asked not to be taken at its word from its own
+   * report — the sweep mounts components without props they need, and judges
+   * and records what it found itself.
+   */
+  recordReported(bundleUrl: string, items: unknown): void {
+    if (new URL(bundleUrl, "http://velloo.local").searchParams.has(UNREPORTED_BUNDLE)) return;
+    this.recordRuntime(bundleUrl, items);
+  }
+
   recordRuntime(bundleUrl: string, items: unknown): void {
     const params = new URL(bundleUrl, "http://velloo.local").searchParams;
     const refs = params.get("refs");
