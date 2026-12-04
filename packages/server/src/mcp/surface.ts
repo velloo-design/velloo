@@ -646,12 +646,19 @@ const ARGUMENT_REWRITES: Record<
   },
   // `props: { c: "night.2" }` — one prop and its value, as the node holds it.
   // `query: "Get the Season Pass"` — a search box's word for the text filter (Sonnet, sketchbook evals).
+  // `query: { props: { color: "text.secondary" } }` — the filters, wrapped (Sonnet, MUI handoff).
   find_nodes: (given) => {
     const { query, ...unqueried } = given;
+    const wrapped =
+      typeof query === "object" && query !== null && !Array.isArray(query)
+        ? (query as Record<string, unknown>)
+        : undefined;
     const args =
       typeof query === "string" && unqueried.text === undefined
         ? { ...unqueried, text: query }
-        : given;
+        : wrapped && Object.keys(wrapped).every((key) => unqueried[key] === undefined)
+          ? { ...unqueried, ...wrapped }
+          : given;
     const { props, ...rest } = args;
     if (rest.prop !== undefined || typeof props !== "object" || props === null) return args;
     const entries = Object.entries(props as Record<string, unknown>);

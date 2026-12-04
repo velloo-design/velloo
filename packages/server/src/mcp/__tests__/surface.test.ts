@@ -451,6 +451,12 @@ describe("normalizeArguments", () => {
       query: "a",
       text: "b",
     });
+    expect(
+      normalizeArguments("find_nodes", {
+        screenId: "home",
+        query: { props: { color: "text.secondary" } },
+      }),
+    ).toEqual({ screenId: "home", prop: "color", propValue: "text.secondary" });
   });
 
   test("find_nodes { props } with one prop is that prop and its value", () => {
