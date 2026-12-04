@@ -87,6 +87,11 @@ export function nextStep(
   const active = activeDirections(sketchbook);
   const asked =
     "Draw or revise images only when the person asks (generate_sketchbook); every one costs their credits.";
+  // Past the directions step a change to one is still its own proposal: an eval
+  // run asked to change a direction's tokens here made it a theme Look instead,
+  // which is the person's step, and left the proposal as it was.
+  const revise =
+    "When they ask to change a direction or its tokens, revise it in the sketchbook (update_sketchbook { directions: [{ id, proposal: { tokens, fonts } }] }), not a theme: a Look is made from it only on the person's say.";
   switch (sketchbook.stage) {
     case "brief":
     case "directions": {
@@ -112,9 +117,9 @@ export function nextStep(
       return `Every direction has its proposal: ${pick} Revise a direction or its proposal when they ask (update_sketchbook { directions: [{ id, … }] }).`;
     }
     case "inspiration":
-      return `The person draws inspiration on the canvas${at}, then mocks or the screens. ${asked}`;
+      return `The person draws inspiration on the canvas${at}, then mocks or the screens. ${asked} ${revise}`;
     case "mocks":
-      return `The person picks the directions to design screens from on the canvas${at}, and how many screens each. ${asked}`;
+      return `The person picks the directions to design screens from on the canvas${at}, and how many screens each. ${asked} ${revise}`;
     case "screens": {
       const stale = sketchbook.outputs.filter((o) => outputStatus(sketchbook, o).stale);
       if (stale.length === 0) return screensStep(sketchbook);
