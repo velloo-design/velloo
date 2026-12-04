@@ -116,7 +116,9 @@ function describe(
       // "at most 1450 characters" alone sent a model from 1795 to 1469: say how far over.
       const said = issue.message ? `${at ? `\`${at}\`: ` : ""}${issue.message}` : "";
       const value = valueAt(args, issue.path);
-      const max = Number(issue.maximum);
+      // Counted against the limit the message states, which a field with headroom keeps below its maximum.
+      const stated = /at most (\d[\d,]*)/.exec(issue.message ?? "")?.[1]?.replace(/,/g, "");
+      const max = Number(stated ?? issue.maximum);
       if (issue.origin !== "string" || typeof value !== "string" || !Number.isFinite(max)) {
         return said;
       }

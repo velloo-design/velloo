@@ -1,4 +1,4 @@
-import { SKETCHBOOK_LIMITS } from "@velloo/protocol";
+import { SKETCHBOOK_ACCEPTED, SKETCHBOOK_LIMITS } from "@velloo/protocol";
 import type { SketchbookBrief } from "@velloo/schema";
 import { ImageIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -107,7 +107,7 @@ function Label({ children }: { children: ReactNode }) {
 /** "1,520 of 1,450" once a field is over what an image prompt can carry. */
 function Over({ field, value }: { field: keyof typeof SKETCHBOOK_LIMITS; value: string }) {
   const limit = SKETCHBOOK_LIMITS[field];
-  if (value.length <= limit) return null;
+  if (value.length <= SKETCHBOOK_ACCEPTED[field]) return null;
   return (
     <p className="text-xs text-destructive">
       {value.length.toLocaleString()} of {limit.toLocaleString()} characters: shorten it before

@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { describeSketchbookFailures, REVISION_NUDGES, SKETCHBOOK_LIMITS } from "@velloo/protocol";
+import {
+  BriefBodySchema,
+  describeSketchbookFailures,
+  REVISION_NUDGES,
+  SKETCHBOOK_ACCEPTED as SKETCHBOOK_LIMITS,
+} from "@velloo/protocol";
 import { imagesOf, type SketchbookDirection } from "@velloo/schema";
 import { PNG as Png } from "pngjs";
 import { expandPrompt } from "../../agent/context.ts";
@@ -438,6 +443,24 @@ test("a custom image draws the person's words in the direction's look", async ()
   });
   expect(asked.ok).toBe(true);
   expect(String(requests[1]?.prompt)).toStartWith("A trail map.");
+});
+
+test("a brief a little over the stated limit is taken, and its image prompts clip it back", async () => {
+  const over = BriefBodySchema.safeParse({
+    origin: "existing",
+    product: "Relay",
+    page: "Landing",
+    content: "line\n".repeat(296),
+  });
+  expect(over.success).toBe(true);
+  expect(
+    BriefBodySchema.safeParse({
+      origin: "existing",
+      product: "R",
+      page: "L",
+      content: "x".repeat(1500),
+    }).success,
+  ).toBe(false);
 });
 
 test("the longest brief and direction the limits allow still fit one image prompt", async () => {

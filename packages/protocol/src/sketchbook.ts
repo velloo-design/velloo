@@ -49,11 +49,30 @@ export const SKETCHBOOK_LIMITS = {
   ask: 300,
 } as const;
 
+/**
+ * What a write is held to: the stated limit and a little over. Models count
+ * characters badly — Terra cut a brief to 1,480 and then 1,482 against 1,450 —
+ * so the limit they're told stays round and a near miss still lands. An image
+ * prompt clips each field back to its stated limit, which is what the prompt
+ * budget is counted in.
+ */
+const HEADROOM: Partial<Record<keyof typeof SKETCHBOOK_LIMITS, number>> = {
+  content: 49,
+  layout: 10,
+  page: 5,
+};
+export const SKETCHBOOK_ACCEPTED = Object.fromEntries(
+  Object.entries(SKETCHBOOK_LIMITS).map(([field, limit]) => [
+    field,
+    limit + (HEADROOM[field as keyof typeof SKETCHBOOK_LIMITS] ?? 0),
+  ]),
+) as { [K in keyof typeof SKETCHBOOK_LIMITS]: number };
+
 const limited = (field: keyof typeof SKETCHBOOK_LIMITS, what: string) =>
   z
     .string()
     .max(
-      SKETCHBOOK_LIMITS[field],
+      SKETCHBOOK_ACCEPTED[field],
       `${what} is at most ${SKETCHBOOK_LIMITS[field]} characters: every image prompt carries it`,
     );
 
