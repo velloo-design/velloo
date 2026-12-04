@@ -251,7 +251,9 @@ export interface BriefOptions {
 
 /** The app's own components; setup checks them already, so only a set-up design is told how. */
 function appComponentsParagraph(setup: boolean): string {
-  const check = setup ? "" : " Check them once: `preview_status`, then `check_components`.";
+  const check = setup
+    ? ""
+    : " Before designing, run `preview_status` once (it names any provider they need), then `check_components`.";
   return `**Build with the app's own components first** (Repo shelves in \`list_components\`), never the whole page or \`App\` as one node.${check}`;
 }
 
@@ -317,7 +319,7 @@ export function buildInstructions(options: BriefOptions = {}): string {
   if (options.appComponents) add(appComponentsParagraph(setup));
   if (options.hasApp && !setup) {
     add(
-      "**Matching an existing app:** start it yourself (Velloo never runs it) and iterate with `compare_to_url`, fixing `topMismatches` in order; if it can't run, say what's missing rather than design from memory.",
+      "**Matching an existing app:** start it yourself and iterate with `compare_to_url`, fixing `topMismatches` in order; if it can't run, say what's missing rather than design from memory.",
     );
   }
   if (options.feedbackEnabled) add(FEEDBACK_INSTRUCTION);
