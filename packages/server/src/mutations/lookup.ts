@@ -96,13 +96,28 @@ export function resolve(
           : undefined;
     return err(idNotFound(screenId, id, hint));
   }
+  const stale = `Numeric paths go stale after siblings are added, removed, or moved. Re-locate the node with find_nodes (it returns current paths + ids), or give it a stable @id via set_node_id and address it as "@id".`;
   return err(
     invalidPath(
       `No node at path ${JSON.stringify(locator)}`,
       locator as number[],
-      `Numeric paths go stale after siblings are added, removed, or moved. Re-locate the node with find_nodes (it returns current paths + ids), or give it a stable @id via set_node_id and address it as "@id".`,
+      `${rootCountedHint(root, locator) ?? ""}${stale}`,
     ),
   );
+}
+
+/**
+ * `[0, 0, 2]` for the node printed as `0.2`: the root counted as index 0. Sonnet
+ * did it twice in a row in the MUI handoff evals, from compose's own warnings.
+ */
+function rootCountedHint(root: Node, locator: Locator): string | null {
+  if (!Array.isArray(locator) || locator[0] !== 0 || locator.length < 2) return null;
+  const below = locator.slice(1);
+  const node = pathAt(root, below);
+  if (!node) return null;
+  const ref =
+    typeof node === "object" && node !== null && "$ref" in node ? ` (${String(node.$ref)})` : "";
+  return `Paths start below the root, which is []: ${JSON.stringify(below)} is a node${ref}. `;
 }
 
 /**
