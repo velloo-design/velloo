@@ -4,7 +4,9 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   DirectionPatchSchema,
   GenerateSketchbookBodySchema,
+  overTarget,
   ReferencePatchSchema,
+  type UpdateSketchbookBody,
   UpdateSketchbookBodySchema,
 } from "@velloo/protocol";
 import { findSketchbookImage, type SketchbookFile, type SketchbookProposal } from "@velloo/schema";
@@ -36,6 +38,23 @@ import { errorResult, jsonResult, type McpContent, type McpResult, toMcp } from 
  * A proposal's colour pairs under AA, as the agent fixes them: scored on the
  * design's theme with the proposal applied, the way score_theme_contrast scores.
  */
+/**
+ * The brief's copy, page and a direction's layout past their target: kept, and
+ * cropped from the end only for a model that takes shorter prompts.
+ */
+function longFields(body: UpdateSketchbookBody): string[] {
+  const over = [
+    ...(body.brief ? overTarget(body.brief) : []).map((o) => ({ ...o, of: "brief" })),
+    ...(body.directions ?? []).flatMap((d) =>
+      overTarget({ layout: d.layout }).map((o) => ({ ...o, of: `direction ${d.id}` })),
+    ),
+  ];
+  return over.map(
+    (o) =>
+      `${o.of} ${o.field} is ${o.length} characters, over the ${o.limit} every image model takes whole: kept, and its end cropped for a model that takes shorter prompts. Shorten it to keep control of what is cut.`,
+  );
+}
+
 function underAA(ctx: MutationContext, proposal: SketchbookProposal) {
   const scored = proposalContrast(themeByName(ctx.folder), proposal);
   if (!scored.ok) return { problem: describeProposalError(scored.error) };
@@ -194,6 +213,7 @@ export function registerSketchbookTools(
           dropped: d.dropped,
           ...(d.proposal && proposed.has(d.id) ? { underAA: underAA(ctx, d.proposal) } : {}),
         })),
+        ...(longFields(body).length > 0 ? { warnings: longFields(body) } : {}),
         ...(state ? { next: nextStep(state, canvasUrl, failingAA(ctx, state.sketchbook)) } : {}),
       });
     },

@@ -1,4 +1,3 @@
-import { SKETCHBOOK_LIMITS } from "@velloo/protocol";
 import type { SketchbookBrief, SketchbookDirection } from "@velloo/schema";
 
 /**
@@ -62,26 +61,46 @@ const look = (d: SketchbookDirection, opts: Pick<KindOptions, "fromBoard" | "art
     : `in this look: ${d.title}, ${sentence(d.description)}`;
 
 /**
- * A field as the prompt budget counts it: a write may run a little past the
- * stated limit (SKETCHBOOK_ACCEPTED), and the prompt takes it back to it, at
- * the last line break that fits when there is one.
+ * `text` cut to at most `length` characters, at the last line break that keeps
+ * most of it — copy reads top to bottom, so what goes is the end of the page.
  */
-function fit(text: string, field: "content" | "layout" | "page"): string {
+function cropText(text: string, length: number): string {
   const trimmed = text.trim();
-  const limit = SKETCHBOOK_LIMITS[field];
-  if (trimmed.length <= limit) return trimmed;
-  const cut = trimmed.slice(0, limit);
+  if (trimmed.length <= length) return trimmed;
+  const cut = trimmed.slice(0, Math.max(0, length));
   const line = cut.lastIndexOf("\n");
-  return (line > limit * 0.8 ? cut.slice(0, line) : cut).trimEnd();
+  return (line > length * 0.8 ? cut.slice(0, line) : cut).trimEnd();
+}
+
+/**
+ * The prompt `build` makes, with the brief's copy cropped from the end until it
+ * fits `limit` — a model that takes shorter prompts still draws, from the top of
+ * the page. Null when even no copy at all would not fit.
+ */
+export function promptWithin(
+  brief: SketchbookBrief,
+  limit: number,
+  build: (brief: SketchbookBrief) => string,
+): { prompt: string; cropped: number } | null {
+  let content = brief.content.trim();
+  for (let tries = 0; tries < 6; tries++) {
+    const prompt = build({ ...brief, content });
+    if (prompt.length <= limit) {
+      return { prompt, cropped: brief.content.trim().length - content.length };
+    }
+    if (content === "") return null;
+    content = cropText(content, content.length - (prompt.length - limit) - 1);
+  }
+  return null;
 }
 
 const copy = (
   brief: SketchbookBrief,
   verb = "Use exactly this copy, spelled correctly, top to bottom",
-) => (brief.content.trim() ? `${verb}:\n${fit(brief.content, "content")}` : "");
+) => (brief.content.trim() ? `${verb}:\n${brief.content.trim()}` : "");
 
 /** The page drawn; a Look's brief names none, so its main page stands in. */
-const pageOf = (brief: SketchbookBrief) => fit(brief.page, "page") || "its main page";
+const pageOf = (brief: SketchbookBrief) => brief.page.trim() || "its main page";
 
 const notes = (brief: SketchbookBrief) => (brief.notes ? sentence(brief.notes) : "");
 
@@ -106,7 +125,7 @@ function pagePrompt(
     ? `Using ${attachedArt(opts.art ?? [])} as the art direction, design ${subject.replace(/^a /, "")} Show it ${frame}`
     : `${subject.charAt(0).toUpperCase()}${subject.slice(1)} Show it ${frame} Art direction: ${d.title}, ${sentence(d.description)}`;
   const layout = d.layout
-    ? `Layout: ${sentence(fit(d.layout, "layout"))}${opts.mobile ? " Adapted to one narrow column." : ""}`
+    ? `Layout: ${sentence(d.layout)}${opts.mobile ? " Adapted to one narrow column." : ""}`
     : "";
   return join([opening, layout, copy(brief), MOCK_FINISH, notes(brief)]);
 }
@@ -300,7 +319,7 @@ const REVISED: Record<string, { what: string; frame: string; page?: true }> = {
 /** Redraw an image of any kind with one change, the rest kept. */
 export function revisePrompt(brief: SketchbookBrief, instruction: string, kind = "mock"): string {
   const r = REVISED[kind] ?? { what: "image", frame: FLAT_AS_IS };
-  const of = r.page && brief.page.trim() ? ` of ${fit(brief.page, "page")}` : "";
+  const of = r.page && brief.page.trim() ? ` of ${brief.page.trim()}` : "";
   return join([
     `Revise the attached ${r.what}${of} for ${sentence(brief.product)}`,
     `Change: ${sentence(instruction)}`,
@@ -314,8 +333,10 @@ export function revisePrompt(brief: SketchbookBrief, instruction: string, kind =
 }
 
 /**
- * The longest prompt a sketchbook image is sent with: the shortest any starter
- * model takes (Velloo Study and Velloo Proof), so a brief within the limits
- * fits every model. References are dropped from the end past it.
+ * The prompt length a model is assumed to take when the cloud doesn't say: the
+ * shortest any starter model takes (Velloo Study and Velloo Proof), so a brief
+ * within SKETCHBOOK_LIMITS fits every model uncropped. A model the cloud says
+ * takes more gets more; past a model's limit references go first, then the end
+ * of the copy.
  */
 export const MAX_IMAGE_PROMPT = 3000;

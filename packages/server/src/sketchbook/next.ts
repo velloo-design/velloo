@@ -38,7 +38,7 @@ function briefWords(sketchbook: SketchbookFile): string {
     return `This sketchbook explores a Look, with no page: ${read}; then write the brief (update_sketchbook { brief: { origin, product, notes } }, no page or copy) and ${propose}`;
   }
   // Both eval models overran these on their first brief; every image prompt carries them.
-  const write = `then write the brief (update_sketchbook { brief }; \`page\` is a short name of at most ${SKETCHBOOK_LIMITS.page} characters, \`content\` the page's copy in at most ${SKETCHBOOK_LIMITS.content}: keep every heading, button and label, shorten long paragraphs) and ${propose}`;
+  const write = `then write the brief (update_sketchbook { brief }; \`page\` is a short name of at most ${SKETCHBOOK_LIMITS.page} characters, \`content\` the page's copy in about ${SKETCHBOOK_LIMITS.content}, past which a model that takes shorter prompts gets its end cropped: keep every heading, button and label, shorten long paragraphs) and ${propose}`;
   if (sketchbook.origin === "new") {
     return `The person is starting something new: ask what it is, who it's for and what the first page must say, a few questions at a time; ${write}`;
   }

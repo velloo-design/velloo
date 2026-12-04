@@ -1,4 +1,4 @@
-import { SKETCHBOOK_ACCEPTED, SKETCHBOOK_LIMITS } from "@velloo/protocol";
+import { SKETCHBOOK_LIMITS, sketchbookMax } from "@velloo/protocol";
 import type { SketchbookBrief } from "@velloo/schema";
 import { Pencil } from "lucide-react";
 import { useState } from "react";
@@ -47,7 +47,7 @@ function BriefEditor({
     );
   };
   const over = (["product", "page", "content", "notes"] as const).some(
-    (k) => draft[k].length > SKETCHBOOK_ACCEPTED[k],
+    (k) => draft[k].length > sketchbookMax(k),
   );
   return (
     <Dialog open={open} onOpenChange={(o) => (o ? null : onClose())}>

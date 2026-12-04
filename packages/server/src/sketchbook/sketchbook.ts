@@ -51,6 +51,7 @@ import {
   MAX_IMAGE_PROMPT,
   PROMPTED_KINDS,
   type PromptReference,
+  promptWithin,
   revisePrompt,
 } from "./prompts.ts";
 import { makeReference, referenceId } from "./references.ts";
@@ -1145,14 +1146,15 @@ export async function generateSketchbook(
       ),
     );
   }
-  const limit = Math.min(MAX_IMAGE_PROMPT, offered.maxPromptChars ?? MAX_IMAGE_PROMPT);
+  const limit = offered.maxPromptChars ?? MAX_IMAGE_PROMPT;
   const jobs: Job[] = [];
   for (const d of wanted) {
     if (revise) {
       for (let i = 0; i < times; i++) {
+        const fitted = promptWithin(brief, limit, (b) => revisePrompt(b, revise.instruction, kind));
         jobs.push({
           direction: d,
-          prompt: revisePrompt(brief, revise.instruction, kind),
+          prompt: fitted?.prompt ?? revisePrompt(brief, revise.instruction, kind),
           references: [revise.image],
           revise,
         });
@@ -1167,7 +1169,12 @@ export async function generateSketchbook(
       { focus: body.focus, ask },
       limit,
     );
-    const prompt = kindPrompt(kind, brief, d, sent.options) as string;
+    const fitted = promptWithin(
+      brief,
+      limit,
+      (b) => kindPrompt(kind, b, d, sent.options) as string,
+    );
+    const prompt = fitted?.prompt ?? (kindPrompt(kind, brief, d, sent.options) as string);
     for (let i = 0; i < times; i++) {
       jobs.push({
         direction: d,
@@ -1181,7 +1188,7 @@ export async function generateSketchbook(
   if (tooLong) {
     return err(
       badRequest(
-        `The prompt for "${tooLong.direction.title}" would be ${tooLong.prompt.length} characters, and image models take ${limit}. Shorten the brief's copy (${brief.content.length} characters now) or the direction's words.`,
+        `The prompt for "${tooLong.direction.title}" would be ${tooLong.prompt.length} characters even with the brief's copy cropped away, and this model takes ${limit}. Shorten the direction's words or the brief's product line, or pick a model that takes longer prompts.`,
       ),
     );
   }

@@ -50,31 +50,46 @@ export const SKETCHBOOK_LIMITS = {
 } as const;
 
 /**
- * What a write is held to: the stated limit and a little over. Models count
- * characters badly — Terra cut a brief to 1,480 and then 1,482 against 1,450 —
- * so the limit they're told stays round and a near miss still lands. An image
- * prompt clips each field back to its stated limit, which is what the prompt
- * budget is counted in.
+ * The fields whose limit is a target, not a wall: the brief's copy, its page
+ * name and a direction's layout. Many image models take far longer prompts, so
+ * a write past the limit is kept (with a warning), and a draw crops the copy
+ * only as far as the chosen model needs. The cap is only a storage bound.
  */
-const HEADROOM: Partial<Record<keyof typeof SKETCHBOOK_LIMITS, number>> = {
-  content: 49,
-  layout: 10,
-  page: 5,
-};
-export const SKETCHBOOK_ACCEPTED = Object.fromEntries(
-  Object.entries(SKETCHBOOK_LIMITS).map(([field, limit]) => [
-    field,
-    limit + (HEADROOM[field as keyof typeof SKETCHBOOK_LIMITS] ?? 0),
-  ]),
-) as { [K in keyof typeof SKETCHBOOK_LIMITS]: number };
+const SOFT_SKETCHBOOK_FIELDS = ["content", "page", "layout"] as const;
+type SoftField = (typeof SOFT_SKETCHBOOK_FIELDS)[number];
+const SOFT_CAP = 4;
+const isSoft = (field: keyof typeof SKETCHBOOK_LIMITS): field is SoftField =>
+  (SOFT_SKETCHBOOK_FIELDS as readonly string[]).includes(field);
+
+/** The most a field may hold: its limit, or for a soft field the storage cap above it. */
+export const sketchbookMax = (field: keyof typeof SKETCHBOOK_LIMITS): number =>
+  isSoft(field) ? SKETCHBOOK_LIMITS[field] * SOFT_CAP : SKETCHBOOK_LIMITS[field];
+
+/** Fields of a brief or direction past their target length, as a warning names them. */
+export function overTarget(
+  values: Partial<Record<SoftField, string | undefined>>,
+): { field: SoftField; length: number; limit: number }[] {
+  return SOFT_SKETCHBOOK_FIELDS.flatMap((field) => {
+    const length = values[field]?.length ?? 0;
+    const limit = SKETCHBOOK_LIMITS[field];
+    return length > limit ? [{ field, length, limit }] : [];
+  });
+}
 
 const limited = (field: keyof typeof SKETCHBOOK_LIMITS, what: string) =>
-  z
-    .string()
-    .max(
-      SKETCHBOOK_ACCEPTED[field],
-      `${what} is at most ${SKETCHBOOK_LIMITS[field]} characters: every image prompt carries it`,
-    );
+  isSoft(field)
+    ? z
+        .string()
+        .max(
+          sketchbookMax(field),
+          `${what} is at most ${sketchbookMax(field)} characters (aim for ${SKETCHBOOK_LIMITS[field]}: past that it is cropped for models that take shorter prompts)`,
+        )
+    : z
+        .string()
+        .max(
+          SKETCHBOOK_LIMITS[field],
+          `${what} is at most ${SKETCHBOOK_LIMITS[field]} characters: every image prompt carries it`,
+        );
 
 /**
  * The brief as it is written: the file's brief, held to the lengths a prompt

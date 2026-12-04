@@ -5,7 +5,7 @@ import {
   BriefBodySchema,
   describeSketchbookFailures,
   REVISION_NUDGES,
-  SKETCHBOOK_ACCEPTED as SKETCHBOOK_LIMITS,
+  SKETCHBOOK_LIMITS,
 } from "@velloo/protocol";
 import { imagesOf, type SketchbookDirection } from "@velloo/schema";
 import { PNG as Png } from "pngjs";
@@ -14,7 +14,13 @@ import { type TestContext, testContext } from "../../testing/design-folder.ts";
 import { lookFromSketchbook } from "../../theme/looks.ts";
 import { buildSketchbook } from "../build.ts";
 import { screensStep } from "../next.ts";
-import { kindPrompt, MAX_IMAGE_PROMPT, PROMPTED_KINDS, revisePrompt } from "../prompts.ts";
+import {
+  kindPrompt,
+  MAX_IMAGE_PROMPT,
+  PROMPTED_KINDS,
+  promptWithin,
+  revisePrompt,
+} from "../prompts.ts";
 import { referenceCapture } from "../references.ts";
 import {
   createSketchbook,
@@ -445,20 +451,38 @@ test("a custom image draws the person's words in the direction's look", async ()
   expect(String(requests[1]?.prompt)).toStartWith("A trail map.");
 });
 
-test("a brief a little over the stated limit is taken, and its image prompts clip it back", async () => {
-  const over = BriefBodySchema.safeParse({
-    origin: "existing",
+test("a brief past its target is kept, and a draw crops the copy only as far as the model needs", () => {
+  const long = "line\n".repeat(600).trim();
+  expect(
+    BriefBodySchema.safeParse({
+      origin: "existing",
+      product: "Relay",
+      page: "Landing",
+      content: long,
+    }).success,
+  ).toBe(true);
+  const brief = {
+    origin: "existing" as const,
     product: "Relay",
     page: "Landing",
-    content: "line\n".repeat(296),
-  });
-  expect(over.success).toBe(true);
+    content: long,
+    notes: "",
+  };
+  const build = (b: { content: string }) => `Draw the page.\n${b.content}`;
+  // A model that takes it whole gets it whole.
+  expect(promptWithin(brief, 10_000, build)?.cropped).toBe(0);
+  // One that takes less gets the top of the copy, cut at a line.
+  const fitted = promptWithin(brief, 1000, build);
+  expect(fitted?.prompt.length).toBeLessThanOrEqual(1000);
+  expect(fitted?.prompt.endsWith("line")).toBe(true);
+  expect(fitted?.cropped).toBeGreaterThan(0);
+  // Past even the storage cap, the write is refused.
   expect(
     BriefBodySchema.safeParse({
       origin: "existing",
       product: "R",
       page: "L",
-      content: "x".repeat(1500),
+      content: "x".repeat(6000),
     }).success,
   ).toBe(false);
 });
