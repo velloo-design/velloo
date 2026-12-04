@@ -556,68 +556,84 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
   // frame a render document or open its channel.
   const canvasOrigins = new Set<string>();
 
-  const server = Bun.serve({
-    port: opts.port ?? 7300,
-    hostname,
-    async fetch(incoming: Request, srv): Promise<Response | undefined> {
-      // Only the render port may say who frames a render document; here it
-      // frames nothing (see CANVAS_ORIGINS_HEADER).
-      const req = incoming.headers.has(CANVAS_ORIGINS_HEADER)
-        ? withCanvasOriginsHeader(incoming, [])
-        : incoming;
-      const url = new URL(req.url);
+  // A start that fails stops what it started. The watchers above run before any
+  // port is bound, and one left behind went on reading the design folder —
+  // after a daemon retrying a taken port, or a test, had moved on or removed it.
+  const abandonStart = (): void => {
+    closed = true;
+    commentSync?.stop();
+    watcher?.close();
+    sourceWatcher?.close();
+  };
 
-      if (url.pathname === "/api/render-origin") {
-        // Asking registers the asker as a canvas origin, so only the canvas's
-        // own page may. It marks its request with a header of its own: a page
-        // elsewhere can't add one to a plain cross-site GET, and adding one to
-        // a fetch makes it a CORS request whose preflight the daemon never
-        // answers. Unlike Fetch Metadata, every browser sends it (Safari before
-        // 16.4 has none). Where Fetch Metadata is sent, it must agree.
-        const site = req.headers.get("sec-fetch-site");
-        if (
-          !requestIsLocal({ host: url.host, origin: req.headers.get("origin") }) ||
-          req.headers.get(CANVAS_REQUEST_HEADER) !== "1" ||
-          (site !== null && site !== "same-origin")
-        ) {
-          return new Response("forbidden", { status: 403 });
+  let server: ReturnType<typeof Bun.serve>;
+  try {
+    server = Bun.serve({
+      port: opts.port ?? 7300,
+      hostname,
+      async fetch(incoming: Request, srv): Promise<Response | undefined> {
+        // Only the render port may say who frames a render document; here it
+        // frames nothing (see CANVAS_ORIGINS_HEADER).
+        const req = incoming.headers.has(CANVAS_ORIGINS_HEADER)
+          ? withCanvasOriginsHeader(incoming, [])
+          : incoming;
+        const url = new URL(req.url);
+
+        if (url.pathname === "/api/render-origin") {
+          // Asking registers the asker as a canvas origin, so only the canvas's
+          // own page may. It marks its request with a header of its own: a page
+          // elsewhere can't add one to a plain cross-site GET, and adding one to
+          // a fetch makes it a CORS request whose preflight the daemon never
+          // answers. Unlike Fetch Metadata, every browser sends it (Safari before
+          // 16.4 has none). Where Fetch Metadata is sent, it must agree.
+          const site = req.headers.get("sec-fetch-site");
+          if (
+            !requestIsLocal({ host: url.host, origin: req.headers.get("origin") }) ||
+            req.headers.get(CANVAS_REQUEST_HEADER) !== "1" ||
+            (site !== null && site !== "same-origin")
+          ) {
+            return new Response("forbidden", { status: 403 });
+          }
+          canvasOrigins.add(`http://${url.host}`);
+          return Response.json({ origin: renderOrigin });
         }
-        canvasOrigins.add(`http://${url.host}`);
-        return Response.json({ origin: renderOrigin });
-      }
 
-      if (url.pathname === "/ws") {
-        // Same loopback guard as the API: a cross-origin page must not be able
-        // to open the broadcast channel and observe design-change events.
-        if (!requestIsLocal({ host: url.host, origin: req.headers.get("origin") })) {
-          return new Response("forbidden", { status: 403 });
+        if (url.pathname === "/ws") {
+          // Same loopback guard as the API: a cross-origin page must not be able
+          // to open the broadcast channel and observe design-change events.
+          if (!requestIsLocal({ host: url.host, origin: req.headers.get("origin") })) {
+            return new Response("forbidden", { status: 403 });
+          }
+          if (srv.upgrade(req, { data: {} })) return undefined;
+          return new Response("expected websocket upgrade", { status: 400 });
         }
-        if (srv.upgrade(req, { data: {} })) return undefined;
-        return new Response("expected websocket upgrade", { status: 400 });
-      }
 
-      if (url.pathname.startsWith("/api/")) {
-        return app.fetch(req);
-      }
+        if (url.pathname.startsWith("/api/")) {
+          return app.fetch(req);
+        }
 
-      // Static reads only need the rebinding guard: headless screenshot pages
-      // fetch fonts and images from here with an opaque `Origin: null`.
-      if (!hostIsLoopback(url.host)) return new Response("forbidden", { status: 403 });
-      return serveNonApi(req, folder.root, opts.canvasDist, hostAsset);
-    },
-    websocket: {
-      open(ws: ServerWebSocket<unknown>) {
-        broadcaster.register(ws);
-        commentSync?.watcherJoined();
+        // Static reads only need the rebinding guard: headless screenshot pages
+        // fetch fonts and images from here with an opaque `Origin: null`.
+        if (!hostIsLoopback(url.host)) return new Response("forbidden", { status: 403 });
+        return serveNonApi(req, folder.root, opts.canvasDist, hostAsset);
       },
-      close(ws: ServerWebSocket<unknown>) {
-        broadcaster.unregister(ws);
+      websocket: {
+        open(ws: ServerWebSocket<unknown>) {
+          broadcaster.register(ws);
+          commentSync?.watcherJoined();
+        },
+        close(ws: ServerWebSocket<unknown>) {
+          broadcaster.unregister(ws);
+        },
+        message() {
+          // Client-to-server WS messages are ignored; the channel is one-way.
+        },
       },
-      message() {
-        // Client-to-server WS messages are ignored; the channel is one-way.
-      },
-    },
-  });
+    });
+  } catch (err) {
+    abandonStart();
+    throw err;
+  }
 
   // Frames load their documents from here, so design code never shares an
   // origin with the canvas (see render-origin.ts). Bound after the canvas,
@@ -637,6 +653,7 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
         }),
     });
   } catch (err) {
+    abandonStart();
     server.stop(true);
     throw err;
   }
@@ -679,7 +696,7 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
     }
   } catch (err) {
     // Same as a failed bind: nothing of this attempt may outlive it.
-    commentSync?.stop();
+    abandonStart();
     server.stop(true);
     renderServer.stop(true);
     throw err;
