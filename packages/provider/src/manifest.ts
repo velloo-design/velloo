@@ -102,6 +102,13 @@ export interface ComponentDescriptor {
    * in addition to the props listed for browsing and inspector controls. */
   allowUnknownProps?: boolean | undefined;
   /**
+   * Prop names the component takes beyond `props`, which aren't listed for
+   * browsing or the inspector — MUI's system props (`alignItems` on Stack) and
+   * the DOM attributes a component forwards (`href` on Link). Compose doesn't
+   * warn on them.
+   */
+  accepts?: readonly string[] | undefined;
+  /**
    * Renders one HTML element and nothing of its own — no default classes,
    * styles or chrome — so how it looks is exactly the props it is given.
    * Another library's component of the same name that is also a bare element

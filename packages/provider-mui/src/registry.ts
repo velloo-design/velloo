@@ -48,7 +48,7 @@ import {
   Snackbar,
 } from "./overlays.ts";
 
-const REUSED_HELPER_IDS = [
+export const REUSED_HELPER_IDS = [
   "Icon",
   "Image",
   "Placeholder",

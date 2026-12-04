@@ -38,9 +38,14 @@ MUI folder.
 
 ## Manifest
 
-`MUI_MANIFEST` (`manifest.ts`) is curated by hand — focused on the props an agent
-actually sets (variant/color/size, `sx`, children) — chosen over a noisy generated
-dump of MUI's vast `.d.ts` surface.
+Each component's props are read from @mui/material's own type declarations by
+`scripts/build-manifest.ts` into `src/manifest.generated.json` (`bun run manifest`
+after bumping @mui/material; a test fails until then). Listed are MUI's own design
+props — enums with their values and `@default`s, booleans, numbers, strings and
+element slots. The system props (`alignItems` on Stack) and the DOM attributes a
+component forwards (`href` on Link) go in each descriptor's `accepts`: compose takes
+them without a warning, and `list_components` doesn't list them. `manifest.ts` adds
+only what types can't say — canvas behaviour notes and examples.
 
 ## Notes
 

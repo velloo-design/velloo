@@ -11,6 +11,6 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["bun", "react"]
   },
-  "include": ["src/**/*"],
+  "include": ["src/**/*", "src/**/*.json"],
   "references": [{ "path": "../helpers" }, { "path": "../provider" }, { "path": "../schema" }]
 }

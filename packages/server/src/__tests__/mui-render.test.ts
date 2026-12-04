@@ -378,3 +378,21 @@ describe("MUI dark mode", () => {
     expect(dark).toBeDefined();
   });
 });
+
+describe("the MUI manifest, read from @mui/material's types", () => {
+  test("lists MUI's own props and accepts its system props and DOM attributes", async () => {
+    const manifest = await mui.loadManifest();
+    const stack = manifest.find((c) => c.id === "Stack");
+    expect(stack?.props.map((p) => p.name)).toEqual(
+      expect.arrayContaining(["direction", "spacing", "divider", "useFlexGap", "sx"]),
+    );
+    expect(stack?.accepts).toContain("alignItems");
+    const link = manifest.find((c) => c.id === "Link");
+    expect(link?.accepts).toContain("href");
+    const typography = manifest.find((c) => c.id === "Typography");
+    // An open union: "text.secondary" is a colour path MUI takes, not a closed enum's miss.
+    expect(typography?.props.find((p) => p.name === "color")?.control).toBe("string");
+    const dialog = manifest.find((c) => c.id === "Dialog");
+    expect(dialog?.props.some((p) => p.name === "open")).toBe(false);
+  });
+});
