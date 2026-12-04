@@ -5,6 +5,7 @@ import { chromiumExecutable } from "@velloo/renderer";
 import pc from "picocolors";
 import {
   type BrowserInstallPlan,
+  browserHost,
   browserInstallCommand,
   browserInstallPlan,
   installBrowser,
@@ -211,10 +212,10 @@ export function printExitInstructions(
 }
 
 /** The install question, saying what the plan downloads and why. */
-export function browserOfferMessage(plan: BrowserInstallPlan): string {
+export function browserOfferMessage(plan: BrowserInstallPlan, chrome: boolean): string {
   const what = plan.full
     ? "Chromium (~300MB, one-time). No Google Chrome found, so this build also opens the window `velloo capture` uses."
-    : "the headless browser (~110MB, one-time). Captures will use your Google Chrome.";
+    : `the headless browser (~110MB, one-time).${chrome ? " Captures will use your Google Chrome." : ""}`;
   const deps = plan.withDeps
     ? " Also installs the system libraries it needs with your package manager — may ask for sudo."
     : "";
@@ -223,10 +224,12 @@ export function browserOfferMessage(plan: BrowserInstallPlan): string {
 
 /**
  * Tell the user where the headless browser is (and isn't) needed, and — when
- * `offer` is set and someone is at the terminal — ask to install it now, so
- * the agent's first `screenshot` doesn't stall on a missing browser. It is
- * asked here rather than on the setup page because the install streams its
- * progress and may need a sudo password, both of which want a terminal.
+ * `offer` is set and someone is at the terminal — ask to install it now. It
+ * is asked here rather than on the setup page because the install streams its
+ * progress and may need a sudo password, both of which want a terminal. By
+ * then an agent picked on the page may already be working; a `screenshot` it
+ * takes before the install ends fails with a hint to retry, and the next call
+ * finds the browser without a restart.
  */
 export async function printScreenshotReadiness(opts: { offer?: boolean } = {}): Promise<void> {
   const installed = (await chromiumExecutable()) !== null;
@@ -242,10 +245,14 @@ export async function printScreenshotReadiness(opts: { offer?: boolean } = {}): 
     return;
   }
 
-  const plan = browserInstallPlan();
+  const host = browserHost();
+  const plan = browserInstallPlan(host);
   const command = browserInstallCommand(plan);
   if (opts.offer && process.stdin.isTTY) {
-    const proceed = await confirm({ message: browserOfferMessage(plan), initialValue: true });
+    const proceed = await confirm({
+      message: browserOfferMessage(plan, host.chrome),
+      initialValue: true,
+    });
     if (!isCancel(proceed) && proceed) {
       if (await installBrowser(plan)) {
         console.log(`    ${pc.green("✓")} ${pc.dim("Browser installed — screenshots are ready.")}`);

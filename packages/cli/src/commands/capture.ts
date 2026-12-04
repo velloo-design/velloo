@@ -329,7 +329,7 @@ const capture = defineCommand({
       if (isCancel(proceed) || !proceed) {
         fail("capture", "no browser available for a capture session.");
       }
-      if (!(await installChromiumInteractive())) {
+      if (!(await installChromiumInteractive(true))) {
         fail("capture", "the browser isn't usable yet — see the output above.");
       }
       session = await start();
