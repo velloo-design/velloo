@@ -20,6 +20,35 @@ const children: PropDescriptor = {
   optional: true,
   control: "string",
 };
+const num = (name: string): PropDescriptor => ({
+  name,
+  type: "number",
+  optional: true,
+  control: "number",
+});
+const bool = (name: string): PropDescriptor => ({
+  name,
+  type: "boolean",
+  optional: true,
+  control: "boolean",
+});
+/** A prop that takes an element (`startIcon={<Add />}`). */
+const node = (name: string): PropDescriptor => ({
+  name,
+  type: "ReactNode",
+  optional: true,
+  control: "string",
+});
+const FLEX_ALIGN = ["flex-start", "center", "flex-end", "stretch", "baseline"];
+const FLEX_JUSTIFY = [
+  "flex-start",
+  "center",
+  "flex-end",
+  "space-between",
+  "space-around",
+  "space-evenly",
+];
+
 const enumProp = (name: string, values: string[], defaultValue?: string): PropDescriptor => ({
   name,
   type: values.map((v) => `"${v}"`).join(" | "),
@@ -82,7 +111,15 @@ export const MUI_MANIFEST: Manifest = [
   ),
   ui(
     "Stack",
-    [children, enumProp("direction", ["row", "column"], "column")],
+    [
+      children,
+      enumProp("direction", ["row", "column"], "column"),
+      num("spacing"),
+      enumProp("alignItems", FLEX_ALIGN),
+      enumProp("justifyContent", FLEX_JUSTIFY),
+      bool("useFlexGap"),
+      node("divider"),
+    ],
     "Flex layout; set spacing via sx or the spacing prop.",
   ),
   ui(
@@ -90,8 +127,16 @@ export const MUI_MANIFEST: Manifest = [
     [children, enumProp("maxWidth", ["xs", "sm", "md", "lg", "xl"], "lg")],
     "Centers + max-widths content.",
   ),
-  ui("Paper", [children, enumProp("variant", ["elevation", "outlined"], "elevation")]),
-  ui("Card", [children, enumProp("variant", ["elevation", "outlined"], "elevation")]),
+  ui("Paper", [
+    children,
+    enumProp("variant", ["elevation", "outlined"], "elevation"),
+    num("elevation"),
+  ]),
+  ui("Card", [
+    children,
+    enumProp("variant", ["elevation", "outlined"], "elevation"),
+    num("elevation"),
+  ]),
   ui("CardContent", [children]),
   ui("CardHeader", [
     { name: "title", type: "ReactNode", optional: true, control: "string" },
@@ -105,6 +150,11 @@ export const MUI_MANIFEST: Manifest = [
       enumProp("variant", ["text", "outlined", "contained"], "text"),
       enumProp("color", ["primary", "secondary", "success", "error", "inherit"], "primary"),
       enumProp("size", ["small", "medium", "large"], "medium"),
+      node("startIcon"),
+      node("endIcon"),
+      bool("fullWidth"),
+      bool("disabled"),
+      { name: "href", type: "string", optional: true, control: "string" },
     ],
     "Action button.",
     { variant: "contained", color: "primary", children: "Submit" },
@@ -132,6 +182,9 @@ export const MUI_MANIFEST: Manifest = [
         "body1",
       ),
       enumProp("color", ["text.primary", "text.secondary", "primary", "error"]),
+      enumProp("align", ["left", "center", "right", "justify"]),
+      bool("gutterBottom"),
+      bool("noWrap"),
     ],
     "All text. Pick variant for the type scale; this is MUI's Heading + Text.",
     { variant: "h4", children: "Team analytics" },
@@ -140,14 +193,21 @@ export const MUI_MANIFEST: Manifest = [
     enumProp("variant", ["outlined", "filled", "standard"], "outlined"),
     { name: "label", type: "string", optional: true, control: "string" },
     { name: "placeholder", type: "string", optional: true, control: "string" },
+    enumProp("size", ["small", "medium"], "medium"),
+    bool("fullWidth"),
   ]),
   ui("Chip", [
     { name: "label", type: "ReactNode", optional: true, control: "string" },
     enumProp("variant", ["filled", "outlined"], "filled"),
     enumProp("color", ["default", "primary", "success", "warning", "error"], "default"),
     enumProp("size", ["small", "medium"], "medium"),
+    node("icon"),
+    node("avatar"),
   ]),
-  ui("Divider", []),
+  ui("Divider", [
+    enumProp("orientation", ["horizontal", "vertical"], "horizontal"),
+    bool("flexItem"),
+  ]),
   ui("Avatar", [children, { name: "src", type: "string", optional: true, control: "string" }]),
   ui("LinearProgress", [
     { name: "value", type: "number", optional: true, control: "number" },
@@ -157,9 +217,14 @@ export const MUI_MANIFEST: Manifest = [
     children,
     enumProp("position", ["fixed", "static", "sticky"], "fixed"),
     enumProp("color", ["primary", "default", "transparent", "inherit"], "primary"),
+    num("elevation"),
   ]),
   ui("Toolbar", [children]),
-  ui("IconButton", [children, enumProp("size", ["small", "medium", "large"], "medium")]),
+  ui("IconButton", [
+    children,
+    enumProp("size", ["small", "medium", "large"], "medium"),
+    enumProp("color", ["default", "inherit", "primary", "secondary", "error"], "default"),
+  ]),
   ui("Link", [children, { name: "href", type: "string", optional: true, control: "string" }]),
   ui("List", [children]),
   ui("ListItem", [children]),
