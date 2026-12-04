@@ -208,6 +208,7 @@ export {
   type SketchbookSubject,
   SketchbookSubjectSchema,
   screenDirections,
+  sketchbookDrawPlan,
   sketchbookName,
 } from "./sketchbook.ts";
 export { type Snippet, type SnippetParam, SnippetParamSchema, SnippetSchema } from "./snippet.ts";

@@ -317,6 +317,38 @@ export const activeDirections = (sketchbook: SketchbookFile): SketchbookDirectio
 export const mockDirections = (sketchbook: SketchbookFile): SketchbookDirection[] =>
   activeDirections(sketchbook).filter((d) => d.picked && d.toMocks);
 
+/** What a draw asks for, as far as which images it makes. */
+interface SketchbookDrawAsk {
+  kind: string;
+  directions?: string[] | undefined;
+  count?: number | undefined;
+  revise?: { image: string } | undefined;
+}
+
+/**
+ * The directions a draw covers and how many images each gets. The server
+ * draws by it and the canvas marks its loading tiles by it, so they agree on
+ * the count before the server reports one.
+ */
+export function sketchbookDrawPlan(
+  sketchbook: SketchbookFile,
+  ask: SketchbookDrawAsk,
+): { directions: SketchbookDirection[]; count: number } {
+  const revised = ask.revise ? findSketchbookImage(sketchbook, ask.revise.image) : undefined;
+  const directions = ask.revise
+    ? revised
+      ? [revised.direction]
+      : []
+    : ask.directions
+      ? sketchbook.directions.filter((d) => ask.directions?.includes(d.id))
+      : ask.kind === "mock"
+        ? mockDirections(sketchbook)
+        : activeDirections(sketchbook).filter((d) => d.picked);
+  const pages =
+    ask.kind === "mock" || (ask.revise !== undefined && PAGE_IMAGE_KINDS.includes(ask.kind));
+  return { directions, count: ask.count ?? (pages ? sketchbook.mockCount : 1) };
+}
+
 /** The directions on the screens step: kept for mocks, and kept again on the mocks step. */
 export const screenDirections = (sketchbook: SketchbookFile): SketchbookDirection[] =>
   mockDirections(sketchbook).filter((d) => d.toScreens);

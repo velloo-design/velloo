@@ -126,6 +126,7 @@ beforeEach(async () => {
           auth: req.headers.get("authorization"),
           body: await req.json(),
         });
+        if (typeof stub.body === "string") return new Response(stub.body, { status: stub.status });
         return Response.json(stub.body, { status: stub.status });
       }
       return new Response("not found", { status: 404 });
@@ -474,6 +475,30 @@ describe("failure statuses map to actionable messages", () => {
     reject(400, "bad_request", "prompt must be 1..2000 characters");
     const e = await generate();
     expect(describeGenerateFailure(e)).toContain("prompt must be 1..2000 characters");
+  });
+
+  for (const status of [500, 502, 503, 504]) {
+    test(`a bare ${status} on the generation leaves the charge unconfirmed`, async () => {
+      stub.status = status;
+      stub.body = "Bad Gateway";
+      const error = await generate();
+      const message = describeGenerateFailure(error);
+      expect(message).toContain("Check your credit balance before retrying");
+      expect(message).not.toContain("Nothing was charged");
+      expect(stub.requests).toHaveLength(1);
+    });
+  }
+
+  test("a gateway 502 on a read says nothing about credits", () => {
+    const message = describeGenerateFailure({
+      kind: "HttpFailure",
+      operation: "reading the image models",
+      status: 502,
+      detail: "unknown",
+    });
+    expect(message).not.toContain("credit");
+    expect(message).not.toContain("charged");
+    expect(message).toContain("reading the image models (502)");
   });
 
   test("an unpunctuated cloud message and the hint stay two sentences", async () => {

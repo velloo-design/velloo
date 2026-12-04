@@ -13,12 +13,11 @@ import type {
 } from "@velloo/protocol";
 import type { AgentContextCard } from "@velloo/protocol/agent";
 import {
-  activeDirections,
   designDirections,
-  mockDirections,
   type SketchbookPage,
   type SketchbookStage,
   type SketchbookSubject,
+  sketchbookDrawPlan,
 } from "@velloo/schema";
 import type { StateCreator } from "zustand";
 import { sketchbookCard } from "../agent-context.ts";
@@ -184,15 +183,6 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
     const id = get().sketchbookId;
     if (!id) throw new Error("No sketchbook is open.");
     return id;
-  };
-
-  /** The directions a draw with none named covers: as the server picks them. */
-  const defaultTargets = (kind: string): string[] => {
-    const file = get().sketchbook?.sketchbook;
-    if (!file) return [];
-    const ds =
-      kind === "mock" ? mockDirections(file) : activeDirections(file).filter((d) => d.picked);
-    return ds.map((d) => d.id);
   };
 
   /** Show the Agent tab, wider beside the sketchbook. */
@@ -412,14 +402,12 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
 
     async generateSketchbook(body) {
       const id = openId();
-      const targets = body.revise
-        ? [
-            get().sketchbook?.sketchbook.directions.find((d) =>
-              d.images.some((i) => i.path === body.revise?.image),
-            )?.id ?? "",
-          ]
-        : (body.directions ?? defaultTargets(body.kind));
-      const marks = targets.map((t) => `${body.kind}:${t}`);
+      const current = get().sketchbook?.sketchbook;
+      const plan = current && sketchbookDrawPlan(current, body);
+      // Not loaded yet: the named directions are all this canvas can know.
+      const ids = plan ? plan.directions.map((d) => d.id) : (body.directions ?? []);
+      const count = plan ? plan.count : (body.count ?? 1);
+      const marks = ids.flatMap((d) => Array.from({ length: count }, () => `${body.kind}:${d}`));
       return track(id, marks, () => sketchbook.generate(id, body));
     },
 
