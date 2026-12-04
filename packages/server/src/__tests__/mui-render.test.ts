@@ -318,6 +318,17 @@ describe("MUI typography projection", () => {
   });
 });
 
+test("text.secondary is the muted text colour, not the muted surface", () => {
+  const native = mui.themeToNative?.(
+    {
+      ...theme,
+      colors: { ...theme.colors, muted: { DEFAULT: "#f4f4f5", foreground: "#6b7280" } },
+    },
+    false,
+  ) as { palette: { text: { secondary: string } } };
+  expect(native.palette.text.secondary).toMatch(/107, ?114, ?128|#6b7280/i);
+});
+
 describe("MUI dark mode", () => {
   const themed: Theme = {
     ...theme,
