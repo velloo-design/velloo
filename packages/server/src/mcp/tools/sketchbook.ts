@@ -35,10 +35,6 @@ import { errorResult, jsonResult, type McpContent, type McpResult, toMcp } from 
  */
 
 /**
- * A proposal's colour pairs under AA, as the agent fixes them: scored on the
- * design's theme with the proposal applied, the way score_theme_contrast scores.
- */
-/**
  * The brief's copy, page and a direction's layout past their target: kept, and
  * cropped from the end only for a model that takes shorter prompts.
  */
@@ -55,6 +51,10 @@ function longFields(body: UpdateSketchbookBody): string[] {
   );
 }
 
+/**
+ * A proposal's colour pairs under AA, as the agent fixes them: scored on the
+ * design's theme with the proposal applied, the way score_theme_contrast scores.
+ */
 function underAA(ctx: MutationContext, proposal: SketchbookProposal) {
   const scored = proposalContrast(themeByName(ctx.folder), proposal);
   if (!scored.ok) return { problem: describeProposalError(scored.error) };

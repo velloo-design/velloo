@@ -424,6 +424,8 @@ export const SketchbookGenerateResultSchema = z.object({
   failed: z.array(z.object({ direction: z.string(), message: z.string() })),
   /** What the run cost and what's left, e.g. "cost 60 credits, balance 940 credits". */
   cost: z.string().optional(),
+  /** Directions whose brief copy lost its end to fit the model's prompt limit, and how many characters. */
+  cropped: z.array(z.object({ direction: z.string(), characters: z.number().int() })).optional(),
 });
 export type SketchbookGenerateResult = z.infer<typeof SketchbookGenerateResultSchema>;
 

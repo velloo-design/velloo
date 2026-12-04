@@ -345,7 +345,11 @@ function compileElement(element: Element, ctx: CompileContext): CompiledNode {
 
   const snippetMatches = ctx.snippets.get(element.tag) ?? [];
   const icon = appIcon(element, attrs, ctx);
-  if (icon) attrs.delete("name");
+  if (icon) {
+    attrs.delete("name");
+    // Velloo's Icon is 16px unless sized; lucide's own default is 24.
+    if (!attrs.has("size")) attrs.set("size", { name: "size", value: 16, offset: element.offset });
+  }
   const repoEntry =
     importedRepoTag(element, ctx) ??
     icon ??

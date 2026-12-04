@@ -6,8 +6,9 @@
  *
  * Listed props are MUI's own: values an agent sets (enums, booleans, numbers,
  * strings, elements). Everything else the component really takes — the system
- * props (`alignItems` on Stack) and the DOM attributes it forwards (`href` on
- * Link) — goes in `accepts`, so compose doesn't warn on it, without flooding
+ * props (`alignItems` on Stack), the DOM attributes it forwards (`href` on
+ * Link) and props no design sets by value (`component`, `slotProps`, callbacks)
+ * — goes in `accepts`, so compose doesn't warn on it, without flooding
  * `list_components`.
  */
 import { writeFileSync } from "node:fs";
@@ -105,7 +106,12 @@ function classify(type: Type): Omit<Prop, "name" | "optional" | "defaultValue"> 
       enumValues: literals,
     };
   }
-  if (number) return { type: plainString ? "number | string" : "number", control: "number" };
+  // `spacing={2}` and `spacing="2rem"` are both MUI's: a string control takes either.
+  if (number) {
+    return plainString
+      ? { type: "number | string", control: "string" }
+      : { type: "number", control: "number" };
+  }
   if (plainString) {
     const named =
       literals.length > 0
@@ -131,21 +137,31 @@ for (const id of MUI_COMPONENT_IDS) {
   const props: Prop[] = [];
   const system: string[] = [];
   const dom: string[] = [];
+  // Taken, but not a value a design sets (refs, callbacks, slot props): accepted unlisted.
+  const other: string[] = [];
   for (const symbol of type.getProperties()) {
     const name = symbol.getName();
-    if (SKIP.has(name)) continue;
+    if (SKIP.has(name)) {
+      if (name !== "sx") other.push(name);
+      continue;
+    }
     const file = where(symbol);
     if (file === "") {
       system.push(name);
       continue;
     }
     if (file.includes("/@types/react/")) {
-      if (!name.startsWith("on")) dom.push(name);
+      dom.push(name);
       continue;
     }
-    if (/Props$|Component$|Classes$/.test(name) && name !== "children") continue;
-    const shape = classify(symbol.getTypeAtLocation(probe));
-    if (!shape) continue;
+    const shape =
+      /Props$|Component$|Classes$/.test(name) && name !== "children"
+        ? null
+        : classify(symbol.getTypeAtLocation(probe));
+    if (!shape) {
+      other.push(name);
+      continue;
+    }
     const defaultValue = defaultOf(symbol);
     props.push({
       name,
@@ -157,7 +173,10 @@ for (const id of MUI_COMPONENT_IDS) {
   props.sort((a, b) =>
     a.name === "children" ? -1 : b.name === "children" ? 1 : a.name.localeCompare(b.name),
   );
-  components[id] = { props, accepts: [system, dom].filter((n) => n.length > 0).map(setKey) };
+  components[id] = {
+    props,
+    accepts: [system, dom, other].filter((n) => n.length > 0).map(setKey),
+  };
 }
 
 const out = {

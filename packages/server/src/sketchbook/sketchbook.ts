@@ -1034,6 +1034,8 @@ type Job = {
   board?: string;
   /** For a revision: the image it revises, and what was asked. */
   revise?: { image: string; instruction: string };
+  /** Characters cut from the end of the brief's copy to fit the model. */
+  cropped?: number;
 };
 
 const quoted = (list: readonly string[]) => list.map((k) => `"${k}"`).join(", ");
@@ -1157,6 +1159,7 @@ export async function generateSketchbook(
           prompt: fitted?.prompt ?? revisePrompt(brief, revise.instruction, kind),
           references: [revise.image],
           revise,
+          ...(fitted?.cropped ? { cropped: fitted.cropped } : {}),
         });
       }
       continue;
@@ -1181,6 +1184,7 @@ export async function generateSketchbook(
         prompt,
         references: sent.paths,
         ...(sent.board ? { board: sent.board.path } : {}),
+        ...(fitted?.cropped ? { cropped: fitted.cropped } : {}),
       });
     }
   }
@@ -1357,9 +1361,19 @@ export async function generateSketchbook(
     for (const p of progress.values()) p.left(0);
   }
   if (made.length > 0) emitActivity(ctx, "generate_sketchbook", {});
+  const cropped = [
+    ...new Map(
+      jobs.flatMap((job) =>
+        job.cropped
+          ? [[job.direction.id, { direction: job.direction.id, characters: job.cropped }]]
+          : [],
+      ) as [string, { direction: string; characters: number }][],
+    ).values(),
+  ];
   return ok({
     made,
     failed,
+    ...(cropped.length > 0 ? { cropped } : {}),
     ...(made.length > 0
       ? {
           cost: `cost ${formatCredits(charged)}${balance === undefined ? "" : `, balance ${formatCredits(balance)}`}`,

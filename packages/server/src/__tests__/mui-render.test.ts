@@ -396,3 +396,11 @@ describe("the MUI manifest, read from @mui/material's types", () => {
     expect(dialog?.props.some((p) => p.name === "open")).toBe(false);
   });
 });
+
+test("MUI props a design doesn't set by value are accepted, and number-or-string ones take a string", async () => {
+  const manifest = await mui.loadManifest();
+  expect(manifest.find((c) => c.id === "Typography")?.accepts).toContain("component");
+  expect(manifest.find((c) => c.id === "Button")?.accepts).toContain("onClick");
+  const spacing = manifest.find((c) => c.id === "Stack")?.props.find((p) => p.name === "spacing");
+  expect(spacing?.control).toBe("string");
+});

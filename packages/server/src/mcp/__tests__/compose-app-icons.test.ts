@@ -67,6 +67,13 @@ describe("Velloo's <Icon> in a design for an app with an icon pack", () => {
     });
   });
 
+  test("keeps Velloo's 16px when no size is given, where the pack's own default is larger", async () => {
+    expect(await compile(`<Icon name="Star" />`)).toMatchObject({
+      $ref: "Star",
+      props: { size: 16 },
+    });
+  });
+
   test("finds an icon the app doesn't render yet, written kebab-case", async () => {
     const node = await compile(
       `<Icon name="sliders-horizontal" />`,
