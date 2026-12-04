@@ -281,6 +281,8 @@ export function similarityNote(input: {
    * render as nothing, which no padding or line-height fix accounts for.
    */
   unloadedStylesheets?: string[];
+  /** Whether the design has a preview entry of its own, which writing the suggested one would replace. */
+  previewWritten?: boolean;
 }): string | null {
   const { similarity, heightDelta } = input;
   const heightDiffers = heightDelta !== 0;
@@ -297,9 +299,12 @@ export function similarityNote(input: {
   const unloaded = input.unloadedStylesheets ?? [];
   if (unloaded.length > 0) {
     return (
-      `similarity ${similarity} is measured without the app's own stylesheet: the preview entry doesn't load ${unloaded.join(", ")}, ` +
+      `similarity ${similarity} is not this screen's score yet: it is measured without the app's own stylesheet. The preview entry doesn't load ${unloaded.join(", ")}, ` +
       `so the classes and custom properties it defines render as nothing on the canvas. ` +
-      `Load it first (preview_status suggests an entry, set_preview_entry writes it) and compare again before adjusting any value.`
+      (input.previewWritten
+        ? `Import it at the top of the preview entry (set_preview_entry { source }, keeping what the entry already does), then compare again`
+        : `Call set_preview_entry with no source (it writes the suggested entry, which imports it), then compare again`) +
+      ` — before reporting this number, stopping on it or adjusting any value.`
     );
   }
   const shadowed = input.shadowed ?? [];
@@ -737,9 +742,9 @@ export function registerCompareToUrlTool(
           ...shadowedDiagnostics(shadowed),
         ];
         const serverFallback = diagnostics.some((entry) => entry.code === "render/server-fallback");
-        const unloadedStylesheets = (
-          await unloadedStylesheetsFor(ctx.repo, screen.tree).catch(() => [])
-        ).map((sheet) => `${sheet.specifier} (${sheet.at})`);
+        const unloaded = await unloadedStylesheetsFor(ctx.repo, screen.tree).catch(() => []);
+        const unloadedStylesheets = unloaded.map((sheet) => `${sheet.specifier} (${sheet.at})`);
+        const previewWritten = unloaded.some((sheet) => sheet.previewWritten);
         const note = similarityNote({
           similarity,
           contentSimilarity,
@@ -755,6 +760,7 @@ export function registerCompareToUrlTool(
             : {}),
           serverFallback,
           unloadedStylesheets,
+          previewWritten,
           standIns: mountStandIns(velloo.canvas).map((entry) => entry.name ?? entry.id),
           shadowed,
         });

@@ -12,8 +12,21 @@ describe("similarityNote", () => {
       unloadedStylesheets: ["./globals.css (app/layout.tsx:3)"],
     });
     expect(note).toContain("doesn't load ./globals.css (app/layout.tsx:3)");
-    expect(note).toContain("set_preview_entry");
+    expect(note).toContain("set_preview_entry with no source");
+    expect(note).toContain("not this screen's score yet");
     expect(note).not.toContain("alignment");
+  });
+
+  test("never sends an agent to replace a preview entry the design already has", () => {
+    const note = similarityNote({
+      similarity: 0.92,
+      contentSimilarity: 0.92,
+      heightDelta: 0,
+      unloadedStylesheets: ["./globals.css (app/layout.tsx:3)"],
+      previewWritten: true,
+    });
+    expect(note).toContain("Import it at the top of the preview entry");
+    expect(note).not.toContain("no source");
   });
 
   test("says nothing when the score speaks for itself", () => {

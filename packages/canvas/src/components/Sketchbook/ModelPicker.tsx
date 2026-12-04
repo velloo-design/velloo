@@ -90,10 +90,10 @@ export function ModelPicker({ intent }: { intent: string }) {
   const current = useModel(intent);
   const label = useKindLabel(intent);
   const chars = useCanvas((s) => s.sketchbook?.promptChars[intent] ?? 0);
-  // A model that takes fewer characters than the page's copy needs is shown,
-  // and why it can't be picked said, rather than refused mid-draw.
+  // A model that takes fewer characters than the page's copy is still the
+  // person's to pick: the draw crops the end of the copy to fit it.
   const short = (m: ImageModel) => Boolean(m.maxPromptChars && chars > m.maxPromptChars);
-  const suffix = (m: ImageModel) => (short(m) ? " · the copy is too long for it" : "");
+  const suffix = (m: ImageModel) => (short(m) ? " · crops the end of the copy" : "");
 
   if (!models && !signedOut) {
     return (
@@ -140,13 +140,13 @@ export function ModelPicker({ intent }: { intent: string }) {
       <SelectContent>
         <SelectGroup>
           <SelectLabel>Velloo</SelectLabel>
-          {starter.map((m) => item(m, short(m)))}
+          {starter.map((m) => item(m, false))}
         </SelectGroup>
         <SelectGroup>
           <SelectLabel>
             {models.unlocked ? "Pro models" : "Pro models: subscribe or add credits to unlock"}
           </SelectLabel>
-          {pro.map((m) => item(m, m.locked || short(m)))}
+          {pro.map((m) => item(m, m.locked))}
         </SelectGroup>
       </SelectContent>
     </Select>

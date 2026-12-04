@@ -38,7 +38,7 @@ function briefWords(sketchbook: SketchbookFile): string {
     return `This sketchbook explores a Look, with no page: ${read}; then write the brief (update_sketchbook { brief: { origin, product, notes } }, no page or copy) and ${propose}`;
   }
   // Both eval models overran these on their first brief; every image prompt carries them.
-  const write = `then write the brief (update_sketchbook { brief }; \`page\` is a short name of at most ${SKETCHBOOK_LIMITS.page} characters, \`content\` the page's copy in at most ${SKETCHBOOK_LIMITS.content}: keep every heading, button and label, shorten long paragraphs) and ${propose}`;
+  const write = `then write the brief (update_sketchbook { brief }; \`page\` is a short name of at most ${SKETCHBOOK_LIMITS.page} characters, \`content\` the page's copy in about ${SKETCHBOOK_LIMITS.content}, past which a model that takes shorter prompts gets its end cropped: keep every heading, button and label, shorten long paragraphs) and ${propose}`;
   if (sketchbook.origin === "new") {
     return `The person is starting something new: ask what it is, who it's for and what the first page must say, a few questions at a time; ${write}`;
   }
@@ -87,6 +87,11 @@ export function nextStep(
   const active = activeDirections(sketchbook);
   const asked =
     "Draw or revise images only when the person asks (generate_sketchbook); every one costs their credits.";
+  // Past the directions step a change to one is still its own proposal: an eval
+  // run asked to change a direction's tokens here made it a theme Look instead,
+  // which is the person's step, and left the proposal as it was.
+  const revise =
+    "When they ask to change a direction or its tokens, revise it in the sketchbook (update_sketchbook { directions: [{ id, proposal: { tokens, fonts } }] }), not a theme: a Look is made from it only on the person's say.";
   switch (sketchbook.stage) {
     case "brief":
     case "directions": {
@@ -112,9 +117,9 @@ export function nextStep(
       return `Every direction has its proposal: ${pick} Revise a direction or its proposal when they ask (update_sketchbook { directions: [{ id, … }] }).`;
     }
     case "inspiration":
-      return `The person draws inspiration on the canvas${at}, then mocks or the screens. ${asked}`;
+      return `The person draws inspiration on the canvas${at}, then mocks or the screens. ${asked} ${revise}`;
     case "mocks":
-      return `The person picks the directions to design screens from on the canvas${at}, and how many screens each. ${asked}`;
+      return `The person picks the directions to design screens from on the canvas${at}, and how many screens each. ${asked} ${revise}`;
     case "screens": {
       const stale = sketchbook.outputs.filter((o) => outputStatus(sketchbook, o).stale);
       if (stale.length === 0) return screensStep(sketchbook);

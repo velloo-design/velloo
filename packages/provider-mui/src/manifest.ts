@@ -1,11 +1,11 @@
 import type { ComponentDescriptor, Manifest, PropDescriptor } from "@velloo/provider";
+import generated from "./manifest.generated.json" with { type: "json" };
 
 /**
- * Hand-authored MUI manifest for the shipped registry — curated to the props an
- * agent actually sets (variant/color/size, the `sx` style channel, children),
- * which reads far better than a generated dump of MUI's vast type surface. A
- * ts-morph `.d.ts` generator remains an option for breadth, but the curated
- * manifest is the chosen default; this stays the source of truth.
+ * The MUI manifest: each component's props are read from @mui/material's own
+ * type declarations (`scripts/build-manifest.ts` → `manifest.generated.json`),
+ * so they are exactly what MUI takes. Written here by hand is only what types
+ * can't say: how a component behaves on the canvas, and an example.
  */
 
 const sx: PropDescriptor = {
@@ -20,28 +20,70 @@ const children: PropDescriptor = {
   optional: true,
   control: "string",
 };
-const enumProp = (name: string, values: string[], defaultValue?: string): PropDescriptor => ({
-  name,
-  type: values.map((v) => `"${v}"`).join(" | "),
-  optional: true,
-  control: "enum",
-  enumValues: values,
-  defaultValue,
-});
 
-function ui(
-  id: string,
-  props: PropDescriptor[],
-  notes?: string,
-  example?: Record<string, unknown>,
-): ComponentDescriptor {
+type Generated = {
+  components: Record<string, { props: PropDescriptor[]; accepts: string[] }>;
+  sets: Record<string, string[]>;
+};
+const GENERATED = generated as unknown as Generated;
+
+/** Overlays render open and inline on the canvas, so whether one is open isn't a design's to set. */
+const OVERLAYS = new Set(["Dialog", "Menu", "Popover", "Drawer", "Snackbar"]);
+
+const NOTES: Record<string, { notes: string; example?: Record<string, unknown> }> = {
+  Box: {
+    notes:
+      'Generic layout primitive; style via sx. `as` renders another HTML tag ("span", "section") and emits as MUI\'s `component`.',
+  },
+  Stack: { notes: "Flex layout; set spacing via sx or the spacing prop." },
+  Container: { notes: "Centers + max-widths content." },
+  Button: {
+    notes: "Action button.",
+    example: { variant: "contained", color: "primary", children: "Submit" },
+  },
+  Typography: {
+    notes: "All text. Pick variant for the type scale; this is MUI's Heading + Text.",
+    example: { variant: "h4", children: "Team analytics" },
+  },
+  Dialog: {
+    notes:
+      "Modal dialog surface — renders open + inline in design mode. Fill it with DialogTitle / DialogContent / DialogActions.",
+    example: { maxWidth: "sm" },
+  },
+  DialogTitle: { notes: "The dialog's heading row." },
+  DialogContent: { notes: "The dialog's body." },
+  DialogContentText: { notes: "Secondary text inside DialogContent." },
+  DialogActions: { notes: "The dialog's button row (right-aligned)." },
+  Menu: { notes: "A menu surface holding MenuItems — renders open + inline in design mode." },
+  Popover: { notes: "A popover surface — renders open + inline in design mode." },
+  Drawer: { notes: "A side panel — renders inline as a fixed-width column in design mode." },
+  Snackbar: {
+    notes: "A toast — renders inline as a dark pill in design mode. Use `message` or children.",
+    example: { message: "Saved" },
+  },
+};
+
+/**
+ * Compose writes `<span>` as `as="span"` on every library's element; MUI types
+ * and documents the override as `component`, so it emits as that.
+ */
+const EXTRA: Record<string, PropDescriptor[]> = {
+  Box: [{ name: "as", type: "string", optional: true, control: "string", nativeName: "component" }],
+};
+
+function ui(id: string): ComponentDescriptor {
+  const entry = GENERATED.components[id];
+  if (!entry) throw new Error(`manifest.generated.json has no ${id}: run \`bun run manifest\``);
+  const props = entry.props.filter((p) => !(OVERLAYS.has(id) && p.name === "open"));
+  const note = NOTES[id];
   return {
     id,
     category: "ui",
     source: "mui",
-    props: [...props, sx],
-    designModeNotes: notes,
-    example,
+    props: [...props, ...(EXTRA[id] ?? []), sx],
+    accepts: entry.accepts.flatMap((key) => GENERATED.sets[key] ?? []),
+    designModeNotes: note?.notes,
+    example: note?.example,
   };
 }
 
@@ -70,155 +112,7 @@ function helper(
 }
 
 export const MUI_MANIFEST: Manifest = [
-  ui(
-    "Box",
-    [
-      children,
-      // Compose writes `<span>` as `as="span"` on every library's element; MUI
-      // types and documents the override as `component`, so it emits as that.
-      { name: "as", type: "string", optional: true, control: "string", nativeName: "component" },
-    ],
-    'Generic layout primitive; style via sx. `as` renders another HTML tag ("span", "section") and emits as MUI\'s `component`.',
-  ),
-  ui(
-    "Stack",
-    [children, enumProp("direction", ["row", "column"], "column")],
-    "Flex layout; set spacing via sx or the spacing prop.",
-  ),
-  ui(
-    "Container",
-    [children, enumProp("maxWidth", ["xs", "sm", "md", "lg", "xl"], "lg")],
-    "Centers + max-widths content.",
-  ),
-  ui("Paper", [children, enumProp("variant", ["elevation", "outlined"], "elevation")]),
-  ui("Card", [children, enumProp("variant", ["elevation", "outlined"], "elevation")]),
-  ui("CardContent", [children]),
-  ui("CardHeader", [
-    { name: "title", type: "ReactNode", optional: true, control: "string" },
-    { name: "subheader", type: "ReactNode", optional: true, control: "string" },
-  ]),
-  ui("CardActions", [children]),
-  ui(
-    "Button",
-    [
-      children,
-      enumProp("variant", ["text", "outlined", "contained"], "text"),
-      enumProp("color", ["primary", "secondary", "success", "error", "inherit"], "primary"),
-      enumProp("size", ["small", "medium", "large"], "medium"),
-    ],
-    "Action button.",
-    { variant: "contained", color: "primary", children: "Submit" },
-  ),
-  ui(
-    "Typography",
-    [
-      children,
-      enumProp(
-        "variant",
-        [
-          "h1",
-          "h2",
-          "h3",
-          "h4",
-          "h5",
-          "h6",
-          "subtitle1",
-          "subtitle2",
-          "body1",
-          "body2",
-          "caption",
-          "overline",
-        ],
-        "body1",
-      ),
-      enumProp("color", ["text.primary", "text.secondary", "primary", "error"]),
-    ],
-    "All text. Pick variant for the type scale; this is MUI's Heading + Text.",
-    { variant: "h4", children: "Team analytics" },
-  ),
-  ui("TextField", [
-    enumProp("variant", ["outlined", "filled", "standard"], "outlined"),
-    { name: "label", type: "string", optional: true, control: "string" },
-    { name: "placeholder", type: "string", optional: true, control: "string" },
-  ]),
-  ui("Chip", [
-    { name: "label", type: "ReactNode", optional: true, control: "string" },
-    enumProp("variant", ["filled", "outlined"], "filled"),
-    enumProp("color", ["default", "primary", "success", "warning", "error"], "default"),
-    enumProp("size", ["small", "medium"], "medium"),
-  ]),
-  ui("Divider", []),
-  ui("Avatar", [children, { name: "src", type: "string", optional: true, control: "string" }]),
-  ui("LinearProgress", [
-    { name: "value", type: "number", optional: true, control: "number" },
-    enumProp("variant", ["determinate", "indeterminate"], "indeterminate"),
-  ]),
-  ui("AppBar", [
-    children,
-    enumProp("position", ["fixed", "static", "sticky"], "fixed"),
-    enumProp("color", ["primary", "default", "transparent", "inherit"], "primary"),
-  ]),
-  ui("Toolbar", [children]),
-  ui("IconButton", [children, enumProp("size", ["small", "medium", "large"], "medium")]),
-  ui("Link", [children, { name: "href", type: "string", optional: true, control: "string" }]),
-  ui("List", [children]),
-  ui("ListItem", [children]),
-  ui("ListItemText", [
-    { name: "primary", type: "ReactNode", optional: true, control: "string" },
-    { name: "secondary", type: "ReactNode", optional: true, control: "string" },
-  ]),
-  ui("Table", [children]),
-  ui("TableHead", [children]),
-  ui("TableBody", [children]),
-  ui("TableRow", [children]),
-  ui("TableCell", [children, enumProp("align", ["left", "center", "right"], "left")]),
-  ui("Tabs", [
-    children,
-    { name: "value", type: "number | string", optional: true, control: "string" },
-  ]),
-  ui("Tab", [{ name: "label", type: "ReactNode", optional: true, control: "string" }]),
-  ui("Badge", [
-    children,
-    { name: "badgeContent", type: "ReactNode", optional: true, control: "string" },
-  ]),
-  ui("Checkbox", [{ name: "checked", type: "boolean", optional: true, control: "boolean" }]),
-  ui("Switch", [{ name: "checked", type: "boolean", optional: true, control: "boolean" }]),
-  ui("Select", [children, enumProp("variant", ["outlined", "filled", "standard"], "outlined")]),
-  ui("MenuItem", [
-    children,
-    { name: "value", type: "string | number", optional: true, control: "string" },
-  ]),
-  ui("Tooltip", [
-    children,
-    { name: "title", type: "ReactNode", optional: true, control: "string" },
-  ]),
-  ui("Alert", [children, enumProp("severity", ["success", "info", "warning", "error"], "success")]),
-
-  // Overlay surface — canvas-safe: rendered OPEN + inline in design mode (no
-  // portal/backdrop), so build the content directly inside them.
-  ui(
-    "Dialog",
-    [children, enumProp("maxWidth", ["xs", "sm", "md", "lg", "xl"], "sm")],
-    "Modal dialog surface — renders open + inline in design mode. Fill it with DialogTitle / DialogContent / DialogActions.",
-    { maxWidth: "sm" },
-  ),
-  ui("DialogTitle", [children], "The dialog's heading row."),
-  ui("DialogContent", [children], "The dialog's body."),
-  ui("DialogContentText", [children], "Secondary text inside DialogContent."),
-  ui("DialogActions", [children], "The dialog's button row (right-aligned)."),
-  ui(
-    "Menu",
-    [children],
-    "A menu surface holding MenuItems — renders open + inline in design mode.",
-  ),
-  ui("Popover", [children], "A popover surface — renders open + inline in design mode."),
-  ui("Drawer", [children], "A side panel — renders inline as a fixed-width column in design mode."),
-  ui(
-    "Snackbar",
-    [children, { name: "message", type: "ReactNode", optional: true, control: "string" }],
-    "A toast — renders inline as a dark pill in design mode. Use `message` or children.",
-    { message: "Saved" },
-  ),
+  ...Object.keys(GENERATED.components).map(ui),
 
   // Framework-neutral velloo helpers (MUI bundles no icon set; @mui/icons-material
   // isn't shipped). source:"velloo" — sized/styled via props (NOT sx/Tailwind: a

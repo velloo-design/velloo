@@ -109,7 +109,7 @@ async function propsVellooDoesNotTake(
   const descriptor = (await manifestFor(provider)).find((c) => c.id === ref);
   const known = descriptor?.props ?? ctx.folder.config.extensions?.[ref]?.props;
   if (!known || known.length === 0 || descriptor?.allowUnknownProps) return [];
-  const declared = new Set(known.map((p) => p.name));
+  const declared = new Set([...known.map((p) => p.name), ...(descriptor?.accepts ?? [])]);
   return Object.entries(props)
     .filter(([key, value]) => !declared.has(key) && !isExempt(key, value))
     .map(([key]) => key);
@@ -167,7 +167,8 @@ export async function propWarnings(
 
     const prop = known.find((p) => p.name === key);
     if (!prop) {
-      if (!descriptor?.allowUnknownProps && !rendersElement) unknown.push(key);
+      const accepted = descriptor?.accepts?.includes(key) ?? false;
+      if (!descriptor?.allowUnknownProps && !rendersElement && !accepted) unknown.push(key);
       continue;
     }
     if (takesElement(prop) && looksLikeMarkup(value)) {

@@ -55,6 +55,15 @@ const MISPLACED: Record<string, Record<string, string>> = {
   },
 };
 
+function valueAt(args: unknown, path: readonly PropertyKey[]): unknown {
+  let at = args;
+  for (const key of path) {
+    if (typeof at !== "object" || at === null) return undefined;
+    at = (at as Record<PropertyKey, unknown>)[key];
+  }
+  return at;
+}
+
 function describe(
   issue: z.core.$ZodIssue,
   acceptedKeys: readonly string[],
@@ -103,6 +112,18 @@ function describe(
     }
     case "invalid_type":
       return `\`${at || "the arguments"}\` expects ${issue.expected}, got ${received(issue)}.`;
+    case "too_big": {
+      // "at most 1450 characters" alone sent a model from 1795 to 1469: say how far over.
+      const said = issue.message ? `${at ? `\`${at}\`: ` : ""}${issue.message}` : "";
+      const value = valueAt(args, issue.path);
+      // Counted against the limit the message states, which a field with headroom keeps below its maximum.
+      const stated = /at most (\d[\d,]*)/.exec(issue.message ?? "")?.[1]?.replace(/,/g, "");
+      const max = Number(stated ?? issue.maximum);
+      if (issue.origin !== "string" || typeof value !== "string" || !Number.isFinite(max)) {
+        return said;
+      }
+      return `${said} — this one is ${value.length}, ${value.length - max} over.`;
+    }
     default:
       return issue.message ? `${at ? `\`${at}\`: ` : ""}${issue.message}` : "";
   }

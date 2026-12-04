@@ -1,16 +1,21 @@
 import { expect, test } from "bun:test";
-import { UpdateSketchbookBodySchema } from "../sketchbook.ts";
+import { overTarget, UpdateSketchbookBodySchema } from "../sketchbook.ts";
 
-test("a brief longer than an image prompt can carry is refused, saying how to shorten it", () => {
-  const r = UpdateSketchbookBodySchema.safeParse({
+test("a brief's copy past its target is kept; only past the storage cap is it refused", () => {
+  const brief = (n: number) => ({
     brief: {
       origin: "existing",
       product: "Trailhead",
       page: "the landing page",
-      content: "x".repeat(2801),
+      content: "x".repeat(n),
     },
   });
+  expect(UpdateSketchbookBodySchema.safeParse(brief(2801)).success).toBe(true);
+  expect(overTarget({ content: "x".repeat(2801) })).toEqual([
+    { field: "content", length: 2801, limit: 1450 },
+  ]);
+  const r = UpdateSketchbookBodySchema.safeParse(brief(6000));
   expect(r.success).toBe(false);
-  expect(r.error?.issues[0]?.message).toContain("at most 1450 characters");
+  expect(r.error?.issues[0]?.message).toContain("aim for 1450");
   expect(r.error?.issues[0]?.message).toContain("keep every heading, button and label");
 });

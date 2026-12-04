@@ -32,3 +32,19 @@ describe("an @id nothing has", () => {
     expect(r.error.hint).toBeUndefined();
   });
 });
+
+describe("a numeric path that counts the root as index 0", () => {
+  test("names the path that does exist below the root", () => {
+    const r = resolve(tree, [0, 1, 0], "signup");
+    if (r.ok || r.error.kind !== "InvalidPath") throw new Error("expected InvalidPath");
+    expect(r.error.hint).toContain(
+      "Paths start below the root, which is []: [1,0] is a node (Input)",
+    );
+  });
+
+  test("a path that is simply wrong says only that paths go stale", () => {
+    const r = resolve(tree, [5, 2], "signup");
+    if (r.ok || r.error.kind !== "InvalidPath") throw new Error("expected InvalidPath");
+    expect(r.error.hint).not.toContain("below the root");
+  });
+});

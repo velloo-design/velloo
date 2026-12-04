@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { describeSketchbookFailures, REVISION_NUDGES, SKETCHBOOK_LIMITS } from "@velloo/protocol";
+import {
+  BriefBodySchema,
+  describeSketchbookFailures,
+  REVISION_NUDGES,
+  SKETCHBOOK_LIMITS,
+} from "@velloo/protocol";
 import { imagesOf, type SketchbookDirection } from "@velloo/schema";
 import { PNG as Png } from "pngjs";
 import { expandPrompt } from "../../agent/context.ts";
@@ -9,7 +14,13 @@ import { type TestContext, testContext } from "../../testing/design-folder.ts";
 import { lookFromSketchbook } from "../../theme/looks.ts";
 import { buildSketchbook } from "../build.ts";
 import { screensStep } from "../next.ts";
-import { kindPrompt, MAX_IMAGE_PROMPT, PROMPTED_KINDS, revisePrompt } from "../prompts.ts";
+import {
+  kindPrompt,
+  MAX_IMAGE_PROMPT,
+  PROMPTED_KINDS,
+  promptWithin,
+  revisePrompt,
+} from "../prompts.ts";
 import { referenceCapture } from "../references.ts";
 import {
   createSketchbook,
@@ -438,6 +449,42 @@ test("a custom image draws the person's words in the direction's look", async ()
   });
   expect(asked.ok).toBe(true);
   expect(String(requests[1]?.prompt)).toStartWith("A trail map.");
+});
+
+test("a brief past its target is kept, and a draw crops the copy only as far as the model needs", () => {
+  const long = "line\n".repeat(600).trim();
+  expect(
+    BriefBodySchema.safeParse({
+      origin: "existing",
+      product: "Relay",
+      page: "Landing",
+      content: long,
+    }).success,
+  ).toBe(true);
+  const brief = {
+    origin: "existing" as const,
+    product: "Relay",
+    page: "Landing",
+    content: long,
+    notes: "",
+  };
+  const build = (b: { content: string }) => `Draw the page.\n${b.content}`;
+  // A model that takes it whole gets it whole.
+  expect(promptWithin(brief, 10_000, build)?.cropped).toBe(0);
+  // One that takes less gets the top of the copy, cut at a line.
+  const fitted = promptWithin(brief, 1000, build);
+  expect(fitted?.prompt.length).toBeLessThanOrEqual(1000);
+  expect(fitted?.prompt.endsWith("line")).toBe(true);
+  expect(fitted?.cropped).toBeGreaterThan(0);
+  // Past even the storage cap, the write is refused.
+  expect(
+    BriefBodySchema.safeParse({
+      origin: "existing",
+      product: "R",
+      page: "L",
+      content: "x".repeat(6000),
+    }).success,
+  ).toBe(false);
 });
 
 test("the longest brief and direction the limits allow still fit one image prompt", async () => {

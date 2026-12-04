@@ -318,6 +318,17 @@ describe("MUI typography projection", () => {
   });
 });
 
+test("text.secondary is the muted text colour, not the muted surface", () => {
+  const native = mui.themeToNative?.(
+    {
+      ...theme,
+      colors: { ...theme.colors, muted: { DEFAULT: "#f4f4f5", foreground: "#6b7280" } },
+    },
+    false,
+  ) as { palette: { text: { secondary: string } } };
+  expect(native.palette.text.secondary).toMatch(/107, ?114, ?128|#6b7280/i);
+});
+
 describe("MUI dark mode", () => {
   const themed: Theme = {
     ...theme,
@@ -366,4 +377,30 @@ describe("MUI dark mode", () => {
     expect(light).toBeDefined();
     expect(dark).toBeDefined();
   });
+});
+
+describe("the MUI manifest, read from @mui/material's types", () => {
+  test("lists MUI's own props and accepts its system props and DOM attributes", async () => {
+    const manifest = await mui.loadManifest();
+    const stack = manifest.find((c) => c.id === "Stack");
+    expect(stack?.props.map((p) => p.name)).toEqual(
+      expect.arrayContaining(["direction", "spacing", "divider", "useFlexGap", "sx"]),
+    );
+    expect(stack?.accepts).toContain("alignItems");
+    const link = manifest.find((c) => c.id === "Link");
+    expect(link?.accepts).toContain("href");
+    const typography = manifest.find((c) => c.id === "Typography");
+    // An open union: "text.secondary" is a colour path MUI takes, not a closed enum's miss.
+    expect(typography?.props.find((p) => p.name === "color")?.control).toBe("string");
+    const dialog = manifest.find((c) => c.id === "Dialog");
+    expect(dialog?.props.some((p) => p.name === "open")).toBe(false);
+  });
+});
+
+test("MUI props a design doesn't set by value are accepted, and number-or-string ones take a string", async () => {
+  const manifest = await mui.loadManifest();
+  expect(manifest.find((c) => c.id === "Typography")?.accepts).toContain("component");
+  expect(manifest.find((c) => c.id === "Button")?.accepts).toContain("onClick");
+  const spacing = manifest.find((c) => c.id === "Stack")?.props.find((p) => p.name === "spacing");
+  expect(spacing?.control).toBe("string");
 });

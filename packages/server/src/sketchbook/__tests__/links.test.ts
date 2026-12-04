@@ -301,6 +301,22 @@ test("at directions, a partial proposal or one under AA is finished before the a
   expect(state(full)).toContain("Every direction has its proposal");
 });
 
+test("past the directions step, changing a direction still means its proposal, not a theme", () => {
+  for (const stage of ["inspiration", "mocks"] as const) {
+    const next = nextStep({
+      id: "sb1",
+      sketchbook: file({ stage }),
+      pending: [],
+      failures: [],
+      promptChars: { moodboard: 0, mock: 0 },
+    });
+    expect(next).toContain(
+      "update_sketchbook { directions: [{ id, proposal: { tokens, fonts } }] }",
+    );
+    expect(next).toContain("not a theme");
+  }
+});
+
 test("a direction with no images is laid out from its words, with no image to open", () => {
   const alone = file({
     directions: [{ ...BOOK.directions[0], images: [] }] as unknown as SketchbookFile["directions"],

@@ -203,6 +203,8 @@ const OVERRIDES_FILE = "repo-components.json";
 
 export class RepoComponents {
   private cached: Promise<RepoCatalog> | null = null;
+  /** Each app's global stylesheets, from the last catalog built: what a design with no entry loads. */
+  private globalStyles = new Map<string | undefined, RepoAppSummary["globalStyles"]>();
   private readFiles = new Set<string>();
   private packageIndexes = new Map<string, { stamp: string; index: DeclarationIndex }>();
   private exportNames = new Map<string, Set<string>>();
@@ -293,6 +295,7 @@ export class RepoComponents {
       hostApp,
       app,
       recipes: this.recipes(app),
+      globalStyles: this.globalStyles.get(app),
     });
   }
 
@@ -417,7 +420,9 @@ export class RepoComponents {
         hostApp,
         app,
         recipes,
+        globalStyles: discovery.globalStyles,
       });
+      this.globalStyles.set(app, discovery.globalStyles);
       apps.push({
         ...(app ? { app } : {}),
         hostRoot,

@@ -78,6 +78,16 @@ describe("summarizeIssues", () => {
     expect(problem).toContain("(+8 more");
   });
 
+  test("a string over its limit says by how much", () => {
+    const schema = z.strictObject({
+      brief: z.object({ content: z.string().max(10, "The copy is at most 10 characters") }),
+    });
+    const value = { brief: { content: "x".repeat(13) } };
+    expect(summarizeIssues(issuesOf(schema, value), ["brief"], "update_sketchbook", value)).toBe(
+      "`brief.content`: The copy is at most 10 characters — this one is 13, 3 over.",
+    );
+  });
+
   test("is absent when there is nothing to say", () => {
     expect(summarizeIssues([], ["ids"])).toBeUndefined();
   });

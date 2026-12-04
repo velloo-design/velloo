@@ -49,13 +49,47 @@ export const SKETCHBOOK_LIMITS = {
   ask: 300,
 } as const;
 
+/**
+ * The fields whose limit is a target, not a wall: the brief's copy, its page
+ * name and a direction's layout. Many image models take far longer prompts, so
+ * a write past the limit is kept (with a warning), and a draw crops the copy
+ * only as far as the chosen model needs. The cap is only a storage bound.
+ */
+const SOFT_SKETCHBOOK_FIELDS = ["content", "page", "layout"] as const;
+type SoftField = (typeof SOFT_SKETCHBOOK_FIELDS)[number];
+const SOFT_CAP = 4;
+const isSoft = (field: keyof typeof SKETCHBOOK_LIMITS): field is SoftField =>
+  (SOFT_SKETCHBOOK_FIELDS as readonly string[]).includes(field);
+
+/** The most a field may hold: its limit, or for a soft field the storage cap above it. */
+export const sketchbookMax = (field: keyof typeof SKETCHBOOK_LIMITS): number =>
+  isSoft(field) ? SKETCHBOOK_LIMITS[field] * SOFT_CAP : SKETCHBOOK_LIMITS[field];
+
+/** Fields of a brief or direction past their target length, as a warning names them. */
+export function overTarget(
+  values: Partial<Record<SoftField, string | undefined>>,
+): { field: SoftField; length: number; limit: number }[] {
+  return SOFT_SKETCHBOOK_FIELDS.flatMap((field) => {
+    const length = values[field]?.length ?? 0;
+    const limit = SKETCHBOOK_LIMITS[field];
+    return length > limit ? [{ field, length, limit }] : [];
+  });
+}
+
 const limited = (field: keyof typeof SKETCHBOOK_LIMITS, what: string) =>
-  z
-    .string()
-    .max(
-      SKETCHBOOK_LIMITS[field],
-      `${what} is at most ${SKETCHBOOK_LIMITS[field]} characters: every image prompt carries it`,
-    );
+  isSoft(field)
+    ? z
+        .string()
+        .max(
+          sketchbookMax(field),
+          `${what} is at most ${sketchbookMax(field)} characters (aim for ${SKETCHBOOK_LIMITS[field]}: past that it is cropped for models that take shorter prompts)`,
+        )
+    : z
+        .string()
+        .max(
+          SKETCHBOOK_LIMITS[field],
+          `${what} is at most ${SKETCHBOOK_LIMITS[field]} characters: every image prompt carries it`,
+        );
 
 /**
  * The brief as it is written: the file's brief, held to the lengths a prompt
@@ -390,6 +424,8 @@ export const SketchbookGenerateResultSchema = z.object({
   failed: z.array(z.object({ direction: z.string(), message: z.string() })),
   /** What the run cost and what's left, e.g. "cost 60 credits, balance 940 credits". */
   cost: z.string().optional(),
+  /** Directions whose brief copy lost its end to fit the model's prompt limit, and how many characters. */
+  cropped: z.array(z.object({ direction: z.string(), characters: z.number().int() })).optional(),
 });
 export type SketchbookGenerateResult = z.infer<typeof SketchbookGenerateResultSchema>;
 

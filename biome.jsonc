@@ -20,7 +20,10 @@
       // file `bun run vendor` overwrites would only churn.
       "!**/shadcn-tailwind.css",
       "!**/canvas/src/styles.css",
-      "!**/*.svg"
+      "!**/*.svg",
+      // Written by packages/provider-mui/scripts/build-manifest.ts; reformatting
+      // it would only churn on the next `bun run manifest`.
+      "!**/manifest.generated.json"
     ]
   },
   "formatter": {

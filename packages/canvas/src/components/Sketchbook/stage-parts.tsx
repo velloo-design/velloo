@@ -708,17 +708,15 @@ export function DrawMocksButton() {
   const fits = useTakesPrompt("mock", model);
   if (!sketchbook) return null;
   const n = mockDirections(sketchbook).length * sketchbook.mockCount;
-  if (!fits && model) {
-    return (
-      <Button size="sm" disabled title="Shorten the brief's copy, or pick another model.">
-        The copy is too long for {model.label}
-      </Button>
-    );
-  }
   return (
     <Button
       size="sm"
       disabled={n === 0 || !model || drawing}
+      title={
+        !fits && model
+          ? `The brief's copy is longer than ${model.label} takes: the end of it is cropped for these mocks.`
+          : undefined
+      }
       onClick={() => {
         draw({ kind: "mock" }, "mocks");
         // On to the mocks at once, so the step (and its tiles drawing) is there to go back to.

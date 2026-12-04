@@ -69,6 +69,9 @@ export interface CanvasBundlerOptions {
   maxEntries?: number | undefined;
 }
 
+/** A bundle URL query flag: the frame's own runtime report is not recorded (see recordReported). */
+export const UNREPORTED_BUNDLE = "unreported";
+
 /**
  * Cache of framework-native browser bundles, keyed by library and the exact
  * component refs used by a screen. A source edit invalidates only the bundles
@@ -151,6 +154,17 @@ export class CanvasBundler {
 
   diagnostics(libraryId: string, componentIds: readonly string[]): CanvasComponentDiagnostic[] {
     return this.entries.get(this.cacheKey(libraryId, componentIds))?.cached?.diagnostics ?? [];
+  }
+
+  /**
+   * Record what a mounted frame found. A frame whose bundle URL carries
+   * {@link UNREPORTED_BUNDLE} asked not to be taken at its word from its own
+   * report — the sweep mounts components without props they need, and judges
+   * and records what it found itself.
+   */
+  recordReported(bundleUrl: string, items: unknown): void {
+    if (new URL(bundleUrl, "http://velloo.local").searchParams.has(UNREPORTED_BUNDLE)) return;
+    this.recordRuntime(bundleUrl, items);
   }
 
   /**

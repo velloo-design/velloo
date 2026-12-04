@@ -11,14 +11,14 @@ import type {
   Snippet,
   SnippetInstance,
 } from "@velloo/schema";
-import { parseRepoKey, repoKey, styleObjectFromCss } from "@velloo/schema";
+import { parseRepoKey, pascalizeIconName, repoKey, styleObjectFromCss } from "@velloo/schema";
 import { resolveInHost } from "../host-resolve.ts";
 import { hostAppRootFrom } from "../live/bundle-core.ts";
 import type { MutationContext } from "../mutations/context.ts";
 import { nearestRefs } from "../mutations/errors.ts";
 import { providerForScreen, registryForScreen } from "../mutations/lookup.ts";
 import { isExecutableReactAttribute } from "../mutations/snippet-params.ts";
-import type { RepoCatalog } from "../repo/catalog.ts";
+import { iconSources, type RepoCatalog } from "../repo/catalog.ts";
 import {
   ElementValue,
   type ModuleLoader,
@@ -161,6 +161,11 @@ interface CompileContext {
   repo: Map<string, RepoTag>;
   /** The same components by what the app imports them as (`repoKey`). */
   repoByImport: Map<string, RepoTag>;
+  /**
+   * Velloo `<Icon name>` names the app's own icon pack also exports, as that
+   * pack's icon: the app's import emits, and the canvas draws its glyph.
+   */
+  icons: Map<string, RepoTag>;
   /** The screen styles with Tailwind classes, so a string `style` is a class list. */
   tailwind: boolean;
   /** What a lowercase HTML tag compiles to (the adapter's `elementComponent`). */
@@ -180,6 +185,39 @@ type CompiledNode = { ok: true; node: Node } | { ok: false; issues: JsxIssue[] }
 function importedRepoTag(element: Element, ctx: CompileContext): RepoTag | undefined {
   if (element.from === undefined || element.tag === null) return undefined;
   return ctx.repoByImport.get(importKey(element.tag, element.from));
+}
+
+/**
+ * The app's own icon for a Velloo `<Icon name="Star">`, when its icon pack
+ * exports one by that name. Agents writing JSX by hand reach for Velloo's
+ * `Icon` where a page read from the app keeps `<Star />` from lucide-react, and
+ * the emitted code then imports Velloo's icon instead of the app's.
+ */
+function appIcon(
+  element: Element,
+  attrs: Map<string, { value: unknown }>,
+  ctx: CompileContext,
+): RepoTag | undefined {
+  if (element.tag !== "Icon" || element.from !== undefined) return undefined;
+  const name = attrs.get("name")?.value;
+  return typeof name === "string" ? ctx.icons.get(pascalizeIconName(name)) : undefined;
+}
+
+/** The literal names every `<Icon name="…">` in a tree asks for, PascalCased. */
+function iconNamesIn(root: Element): Set<string> {
+  const names = new Set<string>();
+  const visit = (element: Element): void => {
+    if (element.tag === "Icon" && element.from === undefined) {
+      const name = element.attributes.find((attr) => attr.name === "name")?.value;
+      if (typeof name === "string") names.add(pascalizeIconName(name));
+    }
+    for (const attr of element.attributes) {
+      if (attr.value instanceof ElementValue) visit(attr.value.element);
+    }
+    for (const child of element.children) if ("attributes" in child) visit(child);
+  };
+  visit(root);
+  return names;
 }
 
 /** What an imported name is keyed by in `repoByImport`: the module, the export and any member path. */
@@ -306,8 +344,15 @@ function compileElement(element: Element, ctx: CompileContext): CompiledNode {
   attrs.delete("vellooId");
 
   const snippetMatches = ctx.snippets.get(element.tag) ?? [];
+  const icon = appIcon(element, attrs, ctx);
+  if (icon) {
+    attrs.delete("name");
+    // Velloo's Icon is 16px unless sized; lucide's own default is 24.
+    if (!attrs.has("size")) attrs.set("size", { name: "size", value: 16, offset: element.offset });
+  }
   const repoEntry =
     importedRepoTag(element, ctx) ??
+    icon ??
     (ctx.components.has(element.tag) ? undefined : ctx.repo.get(element.tag));
   const isComponent = ctx.components.has(element.tag) || repoEntry !== undefined;
   if (isComponent && snippetMatches.length > 0) {
@@ -829,6 +874,31 @@ async function prepareCompile(
         repo.set(tag, { name: entry.name, identity: entry.identity, styleProps: entry.styleProps });
     }
   }
+  // `<Icon name="Star">` where the app takes its icons from a pack that has a Star.
+  const icons = new Map<string, RepoTag>();
+  const asked = iconNamesIn(root);
+  if (ctx.repo && repoCatalog && asked.size > 0) {
+    const packs = new Set(
+      iconSources(repoCatalog).flatMap((pack) => (pack.source === "app" ? [] : [pack.source])),
+    );
+    for (const name of packs.size > 0 ? asked : []) {
+      const listed = repoCatalog.entries.find(
+        (entry) =>
+          entry.kind === "icon" &&
+          entry.identity.exportName === name &&
+          entry.identity.member === undefined &&
+          packs.has(entry.packageName ?? ""),
+      );
+      const entry = listed ?? (await ctx.repo.resolveName(name).catch(() => null));
+      if (entry && packs.has(entry.packageName ?? "")) {
+        icons.set(name, {
+          name: entry.name,
+          identity: entry.identity,
+          styleProps: entry.styleProps,
+        });
+      }
+    }
+  }
   if (catalogFailure !== null) {
     const unresolved = [...tagsIn(root)].filter(
       (tag) => !components.has(tag) && !snippets.has(tag) && !repo.has(tag),
@@ -859,6 +929,7 @@ async function prepareCompile(
       snippets,
       repo,
       repoByImport,
+      icons,
       tailwind:
         styleChannelOf(provider, ctx.folder.config.styling?.framework).kind ===
         "tailwind-classname",

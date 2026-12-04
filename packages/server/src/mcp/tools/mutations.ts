@@ -146,7 +146,7 @@ export function registerMutationTools(
     "update_props",
     {
       description:
-        "Patch nodes on a screen in one atomic write, one `patches` entry per node. `propPatch` shallow-merges props (null removes a key); `style` restyles through the screen's native channel — a Tailwind className string, an `sx` object or a `style` object (objects merge shallowly; `style: null` clears). For a node inside a snippet: velloo://guide/snippets.",
+        "Patch nodes on a screen in one atomic write, one `patches` entry per node. `propPatch` shallow-merges props (null removes a key); `style` restyles through the screen's native channel — a Tailwind className string (an object: inline `style`), an `sx` or `style` object (objects merge shallowly; `style: null` clears). For a node inside a snippet: velloo://guide/snippets.",
       inputSchema: updatePropsShape,
     },
     async (args) =>

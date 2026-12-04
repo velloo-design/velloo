@@ -38,8 +38,8 @@ describe("update_props warnings", () => {
       props: { style: { maxWidth: 1104 } },
     });
     expect(result.warnings).toEqual([expect.stringContaining("dropping `width`, `margin`")]);
-    // A Tailwind screen's `style` channel is className, so it can't be the fix.
-    expect(result.warnings?.[0]).toContain("include every key you want to keep");
+    // A CSS object sent as a Tailwind screen's `style` lands on the inline prop, merging.
+    expect(result.warnings?.[0]).toContain("which merges key by key");
   });
 
   test("points at the merging `style` channel where it writes that prop", async () => {

@@ -104,14 +104,14 @@ function Label({ children }: { children: ReactNode }) {
   );
 }
 
-/** "1,520 of 1,450" once a field is over what an image prompt can carry. */
+/** "1,520 of 1,450" once a field is past what every image model takes whole. */
 function Over({ field, value }: { field: keyof typeof SKETCHBOOK_LIMITS; value: string }) {
   const limit = SKETCHBOOK_LIMITS[field];
   if (value.length <= limit) return null;
   return (
-    <p className="text-xs text-destructive">
-      {value.length.toLocaleString()} of {limit.toLocaleString()} characters: shorten it before
-      drawing, or the image models can't take it.
+    <p className="text-xs text-muted-foreground">
+      {value.length.toLocaleString()} of {limit.toLocaleString()} characters: a model that takes
+      shorter prompts draws from it with its end cropped.
     </p>
   );
 }

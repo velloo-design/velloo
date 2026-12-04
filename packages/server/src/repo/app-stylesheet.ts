@@ -112,6 +112,8 @@ export async function appStylesheetFor(
   tree: Node,
 ): Promise<string> {
   if (!repo) return "";
+  // A design with no entry loads the stylesheets the catalog found.
+  await repo.catalog().catch(() => null);
   const apps = new Set<string | undefined>();
   appsOf(tree, apps);
   if (apps.size === 0) apps.add(undefined);
@@ -146,7 +148,7 @@ export async function appStylesheetFor(
 export async function unloadedStylesheetsFor(
   repo: RepoComponents | undefined,
   tree: Node,
-): Promise<UnloadedStylesheet[]> {
+): Promise<(UnloadedStylesheet & { previewWritten: boolean })[]> {
   if (!repo) return [];
   const apps = new Set<string | undefined>();
   appsOf(tree, apps);
@@ -156,7 +158,12 @@ export async function unloadedStylesheetsFor(
     const summary = catalog.apps.find((entry) => (entry.app ?? undefined) === app);
     if (!summary) return [];
     try {
-      return unloadedAppStylesheets(summary, repo.preview(app));
+      const preview = repo.preview(app);
+      const previewWritten = preview.kind === "file" || preview.kind === "recipe";
+      return unloadedAppStylesheets(summary, preview).map((sheet) => ({
+        ...sheet,
+        previewWritten,
+      }));
     } catch {
       return [];
     }

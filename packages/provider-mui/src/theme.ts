@@ -69,7 +69,8 @@ export function muiThemeOptions(theme: VellooTheme, dark = false): ThemeOptions 
       secondary: { main: base(c.secondary, "#64748b"), contrastText: fg(c.secondary, "#ffffff") },
       error: { main: base(c.destructive, "#dc2626"), contrastText: fg(c.destructive, "#ffffff") },
       background: { default: muiColor(c.background), paper: base(c.card, c.background) },
-      text: { primary: muiColor(c.foreground), secondary: base(c.muted, c.foreground) },
+      // muted.foreground, as import-mui-theme reads it in: muted.DEFAULT is a surface (near white).
+      text: { primary: muiColor(c.foreground), secondary: fg(c.muted, c.foreground) },
       divider: c.border ? muiColor(c.border) : "rgba(0,0,0,0.12)",
     },
     shape: { borderRadius: radiusPx(theme) },
