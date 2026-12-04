@@ -1,7 +1,15 @@
 import { homedir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
-import { CHROMIUM_INSTALL_CMD, chromiumExecutable } from "@velloo/renderer";
+import { confirm, isCancel } from "@clack/prompts";
+import { chromiumExecutable } from "@velloo/renderer";
 import pc from "picocolors";
+import {
+  type BrowserInstallPlan,
+  browserHost,
+  browserInstallCommand,
+  browserInstallPlan,
+  installBrowser,
+} from "../../browser-setup.ts";
 import type { Scaffold } from "../../scaffold/scaffold.ts";
 import { presetById } from "../../scaffold/theme-presets.ts";
 import type { WizardAnswers } from "../../wizard/answers.ts";
@@ -203,12 +211,27 @@ export function printExitInstructions(
   console.log("");
 }
 
+/** The install question, saying what the plan downloads and why. */
+export function browserOfferMessage(plan: BrowserInstallPlan, chrome: boolean): string {
+  const what = plan.full
+    ? "Chromium (~300MB, one-time). No Google Chrome found, so this build also opens the window `velloo capture` uses."
+    : `the headless browser (~110MB, one-time).${chrome ? " Captures will use your Google Chrome." : ""}`;
+  const deps = plan.withDeps
+    ? " Also installs the system libraries it needs with your package manager — may ask for sudo."
+    : "";
+  return `Install the screenshot browser now?\n${pc.dim(`Downloads ${what}${deps}`)}`;
+}
+
 /**
- * Tell the user where the headless browser is (and isn't) needed, and how to
- * install it up front so the agent's first `screenshot` doesn't stall on a
- * download.
+ * Tell the user where the headless browser is (and isn't) needed, and — when
+ * `offer` is set and someone is at the terminal — ask to install it now. It
+ * is asked here rather than on the setup page because the install streams its
+ * progress and may need a sudo password, both of which want a terminal. By
+ * then an agent picked on the page may already be working; a `screenshot` it
+ * takes before the install ends fails with a hint to retry, and the next call
+ * finds the browser without a restart.
  */
-export async function printScreenshotReadiness(): Promise<void> {
+export async function printScreenshotReadiness(opts: { offer?: boolean } = {}): Promise<void> {
   const installed = (await chromiumExecutable()) !== null;
   console.log(pc.bold("  Screenshots"));
   console.log(
@@ -222,6 +245,25 @@ export async function printScreenshotReadiness(): Promise<void> {
     return;
   }
 
-  console.log(pc.dim(`    Add it anytime with:  ${pc.cyan(CHROMIUM_INSTALL_CMD)}`));
+  const host = browserHost();
+  const plan = browserInstallPlan(host);
+  const command = browserInstallCommand(plan);
+  if (opts.offer && process.stdin.isTTY) {
+    const proceed = await confirm({
+      message: browserOfferMessage(plan, host.chrome),
+      initialValue: true,
+    });
+    if (!isCancel(proceed) && proceed) {
+      if (await installBrowser(plan)) {
+        console.log(`    ${pc.green("✓")} ${pc.dim("Browser installed — screenshots are ready.")}`);
+        console.log("");
+        return;
+      }
+      console.log(pc.dim(`    The browser isn't usable yet. Try again with:  ${pc.cyan(command)}`));
+      console.log("");
+      return;
+    }
+  }
+  console.log(pc.dim(`    Add it anytime with:  ${pc.cyan(command)}`));
   console.log("");
 }

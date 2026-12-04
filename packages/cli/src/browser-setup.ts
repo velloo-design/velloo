@@ -1,10 +1,13 @@
+import { existsSync } from "node:fs";
 import { confirm, isCancel } from "@clack/prompts";
 import {
   BrowserMissingError,
   CHROMIUM_DEPS_INSTALL_ARGV,
   CHROMIUM_DEPS_INSTALL_CMD,
+  CHROMIUM_FULL_INSTALL_ARGV,
   CHROMIUM_INSTALL_ARGV,
   CHROMIUM_INSTALL_CMD,
+  chromeInstalled,
 } from "@velloo/renderer";
 import pc from "picocolors";
 import { fail } from "./fail.ts";
@@ -16,7 +19,7 @@ const BROWSER_PROMPT_DETAIL = pc.dim(
 
 const BROWSER_PROMPT_SIZE = "(~110MB, one-time)";
 
-interface ChromiumInstallResult {
+export interface ChromiumInstallResult {
   ok: boolean;
   /**
    * Linux: the download finished but playwright's host validation reported
@@ -32,8 +35,8 @@ interface ChromiumInstallResult {
  * for the host-validation warning. Callers must treat `missingSystemLibs` as
  * not-installed for readiness purposes.
  */
-async function runChromiumInstall(): Promise<ChromiumInstallResult> {
-  const proc = Bun.spawn([...CHROMIUM_INSTALL_ARGV], {
+async function runChromiumInstall(argv: readonly string[]): Promise<ChromiumInstallResult> {
+  const proc = Bun.spawn([...argv], {
     stdout: "pipe",
     stderr: "pipe",
     stdin: "inherit",
@@ -61,13 +64,100 @@ async function runChromiumInstall(): Promise<ChromiumInstallResult> {
 }
 
 /**
- * Interactive install: download the browser, and when the Linux host lacks
- * the shared libraries Chromium needs, offer to install them via playwright's
- * `install-deps` (distro package manager; needs root/sudo). Returns true only
- * when screenshots are actually usable.
+ * What to install for this machine. Without Google Chrome the full Chromium
+ * build is the only browser that can open the window a capture session needs,
+ * so it comes along — unless there is no display to open one on, as on a
+ * server or in a container. On an apt-based Linux the shared libraries
+ * Chromium links against come too: a fresh box rarely has them, and without
+ * them the download succeeds but nothing launches. Playwright installs them
+ * with apt only, so on any other distro asking would only fail.
  */
-export async function installChromiumInteractive(): Promise<boolean> {
-  const result = await runChromiumInstall();
+export interface BrowserInstallPlan {
+  full: boolean;
+  withDeps: boolean;
+}
+
+export interface BrowserHost {
+  platform: NodeJS.Platform;
+  chrome: boolean;
+  display: boolean;
+  apt: boolean;
+}
+
+export function browserHost(env: Record<string, string | undefined> = process.env): BrowserHost {
+  const platform = process.platform;
+  return {
+    platform,
+    chrome: chromeInstalled(platform),
+    display: platform !== "linux" || Boolean(env.DISPLAY || env.WAYLAND_DISPLAY),
+    apt: platform === "linux" && existsSync("/usr/bin/apt-get"),
+  };
+}
+
+export function browserInstallPlan(host: BrowserHost = browserHost()): BrowserInstallPlan {
+  return { full: !host.chrome && host.display, withDeps: host.platform === "linux" && host.apt };
+}
+
+export function browserInstallCommand(plan: BrowserInstallPlan): string {
+  return [CHROMIUM_INSTALL_CMD, plan.full && "--full", plan.withDeps && "--with-deps"]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/**
+ * Not `sudo velloo …`: Playwright's `install-deps` asks for sudo itself, and
+ * the whole CLI under sudo would put the browser in root's cache instead.
+ */
+const DEPS_RETRY = `Rerun ${pc.cyan(CHROMIUM_DEPS_INSTALL_CMD)} — it asks for your sudo password.`;
+
+export interface InstallRunners {
+  /** Runs a command on this terminal, returning its exit code. */
+  inherited(argv: readonly string[]): Promise<number>;
+  browser(argv: readonly string[]): Promise<ChromiumInstallResult>;
+}
+
+const spawnRunners: InstallRunners = {
+  inherited: (argv) =>
+    Bun.spawn([...argv], { stdin: "inherit", stdout: "inherit", stderr: "inherit" }).exited,
+  browser: runChromiumInstall,
+};
+
+/**
+ * Carry out a plan: the system libraries first, so the browser download's own
+ * host check passes, then the browser. Returns true only when screenshots are
+ * actually usable — a failed library install is reported, and the download
+ * still runs, since the libraries may already be there.
+ */
+export async function installBrowser(
+  plan: BrowserInstallPlan,
+  run: InstallRunners = spawnRunners,
+): Promise<boolean> {
+  if (plan.withDeps) {
+    const code = await run.inherited(CHROMIUM_DEPS_INSTALL_ARGV);
+    if (code !== 0)
+      console.log(
+        `  ${pc.yellow("⚠")} The system libraries didn't install (status ${code}). ${DEPS_RETRY}`,
+      );
+  }
+  const result = await run.browser(plan.full ? CHROMIUM_FULL_INSTALL_ARGV : CHROMIUM_INSTALL_ARGV);
+  if (result.missingSystemLibs)
+    console.log(
+      `  ${pc.yellow("⚠")} Browser downloaded, but your system is missing libraries it needs to run. ${DEPS_RETRY}`,
+    );
+  return result.ok;
+}
+
+/**
+ * Interactive install: download the browser — the full build when `full`,
+ * for a capture window — and when the Linux host lacks the shared libraries
+ * Chromium needs, offer to install them via playwright's `install-deps`
+ * (distro package manager; asks for sudo). Returns true only when the browser
+ * is actually usable.
+ */
+export async function installChromiumInteractive(full = false): Promise<boolean> {
+  const result = await runChromiumInstall(
+    full ? CHROMIUM_FULL_INSTALL_ARGV : CHROMIUM_INSTALL_ARGV,
+  );
   if (result.ok) return true;
   if (!result.missingSystemLibs) return false;
 
@@ -76,24 +166,16 @@ export async function installChromiumInteractive(): Promise<boolean> {
     `  ${pc.yellow("⚠")} Browser downloaded, but your system is missing libraries it needs to run.`,
   );
   const proceed = await confirm({
-    message: `Install the missing system libraries now? ${pc.dim(`(${CHROMIUM_DEPS_INSTALL_CMD} — uses your distro's package manager, needs root/sudo)`)}`,
+    message: `Install the missing system libraries now? ${pc.dim(`(${CHROMIUM_DEPS_INSTALL_CMD} — uses your distro's package manager, asks for sudo)`)}`,
     initialValue: true,
   });
   if (isCancel(proceed) || !proceed) {
     console.log(pc.dim(`  Install them later with: ${pc.cyan(CHROMIUM_DEPS_INSTALL_CMD)}`));
     return false;
   }
-  const code = await Bun.spawn([...CHROMIUM_DEPS_INSTALL_ARGV], {
-    stdout: "inherit",
-    stderr: "inherit",
-    stdin: "inherit",
-  }).exited;
+  const code = await spawnRunners.inherited(CHROMIUM_DEPS_INSTALL_ARGV);
   if (code !== 0) {
-    console.log(
-      pc.dim(
-        `  That didn't finish — run it manually: ${pc.cyan(`sudo ${CHROMIUM_DEPS_INSTALL_CMD}`)}`,
-      ),
-    );
+    console.log(pc.dim(`  That didn't finish. ${DEPS_RETRY}`));
     return false;
   }
   return true;

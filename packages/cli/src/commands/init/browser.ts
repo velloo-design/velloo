@@ -129,7 +129,7 @@ export async function runBrowserInit(cliArgs: InitCliArgs): Promise<void> {
     if (outcome.provider)
       console.log(pc.dim("    Your agent is setting it up in the canvas's Agent tab."));
     console.log("");
-    await printScreenshotReadiness();
+    await printScreenshotReadiness({ offer: true });
   }
   console.log(
     pc.dim(
