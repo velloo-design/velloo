@@ -20,7 +20,6 @@ import {
   findSketchbookImage,
   inUse,
   latestOf,
-  mockDirections,
   PAGE_IMAGE_KINDS,
   referencesOf,
   SKETCHBOOK_STAGES,
@@ -30,6 +29,7 @@ import {
   type SketchbookImage,
   type SketchbookReference,
   type SketchbookStage,
+  sketchbookDrawPlan,
   sketchbookName,
   type Theme,
 } from "@velloo/schema";
@@ -1125,14 +1125,7 @@ export async function generateSketchbook(
       ),
     );
   }
-  const revised = revisedOf?.direction;
-  const wanted = revised
-    ? [revised]
-    : body.directions
-      ? sketchbook.directions.filter((d) => body.directions?.includes(d.id))
-      : kind === "mock"
-        ? mockDirections(sketchbook)
-        : activeDirections(sketchbook).filter((d) => d.picked);
+  const { directions: wanted, count: times } = sketchbookDrawPlan(sketchbook, body);
   const unknown = (body.directions ?? []).filter(
     (dir) => !sketchbook.directions.some((d) => d.id === dir),
   );
@@ -1154,8 +1147,6 @@ export async function generateSketchbook(
   }
   const limit = Math.min(MAX_IMAGE_PROMPT, offered.maxPromptChars ?? MAX_IMAGE_PROMPT);
   const jobs: Job[] = [];
-  const pages = kind === "mock" || (revise !== undefined && PAGE_IMAGE_KINDS.includes(kind));
-  const times = body.count ?? (pages ? sketchbook.mockCount : 1);
   for (const d of wanted) {
     if (revise) {
       for (let i = 0; i < times; i++) {

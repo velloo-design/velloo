@@ -70,7 +70,7 @@ export function SketchbookRail() {
   );
   const pending = state?.pending ?? [];
   const local = useCanvas(openBusy);
-  // What each image step is drawing: the server's counts, or one for a draw it hasn't reported yet.
+  // Use the canvas's count until the server reports that direction's draw.
   const drawingFor = (pages: boolean) => {
     const ofStep = (kind: string) => PAGE_IMAGE_KINDS.includes(kind) === pages;
     const reported = pending.filter((p) => ofStep(p.kind));

@@ -75,7 +75,7 @@ afterEach(() => {
 
 test("a direction whose mocks landed stops loading while another is still drawn", async () => {
   const run = useCanvas.getState().generateSketchbook({ kind: "mock" });
-  expect(openBusy(useCanvas.getState())).toEqual(["mock:a", "mock:b"]);
+  expect(openBusy(useCanvas.getState())).toEqual(["mock:a", "mock:a", "mock:b", "mock:b"]);
 
   // The server tracks both directions as the draw starts.
   pending = [
@@ -101,8 +101,38 @@ test("a direction whose mocks landed stops loading while another is still drawn"
   expect(openBusy(useCanvas.getState())).toEqual([]);
 });
 
+test("a one-mock draw only marks the kept direction before the server answers", async () => {
+  const state = useCanvas.getState().sketchbook;
+  if (!state) throw new Error("expected an open sketchbook");
+  useCanvas.setState({
+    sketchbook: {
+      ...state,
+      sketchbook: SketchbookFileSchema.parse({
+        ...sketchbook,
+        mockCount: 1,
+        directions: [
+          ...sketchbook.directions,
+          { id: "c", title: "C", description: "c", picked: false },
+        ].map((direction) => (direction.id === "b" ? { ...direction, toMocks: false } : direction)),
+      }),
+    },
+  });
+
+  const run = useCanvas.getState().generateSketchbook({ kind: "mock" });
+  try {
+    expect(openBusy(useCanvas.getState())).toEqual(["mock:a"]);
+  } finally {
+    finishDraw();
+    await run;
+  }
+});
+
 test("ending a draw the server already ended leaves other draws' markers alone", async () => {
-  const run = useCanvas.getState().generateSketchbook({ kind: "mock", directions: ["a"] });
+  const run = useCanvas.getState().generateSketchbook({
+    kind: "mock",
+    directions: ["a"],
+    count: 1,
+  });
   pending = [{ direction: "a", kind: "mock", count: 1 }];
   await useCanvas.getState().refreshSketchbook();
   useCanvas.setState({ sketchbookBusy: { sb1: ["moodboard:b"] } });
@@ -125,13 +155,15 @@ test("a draw with no directions named marks only the ones the server draws", asy
     sketchbook: { id: "sb1", sketchbook: withDropped, pending: [], failures: [], promptChars: {} },
   });
   const run = useCanvas.getState().generateSketchbook({ kind: "mock" });
-  expect(openBusy(useCanvas.getState())).toEqual(["mock:a", "mock:b"]);
+  expect(openBusy(useCanvas.getState())).toEqual(["mock:a", "mock:a", "mock:b", "mock:b"]);
   finishDraw();
   await run;
 });
 
 test("a draw left running on one sketchbook doesn't show on another", async () => {
-  const run = useCanvas.getState().generateSketchbook({ kind: "mock", directions: ["a"] });
+  const run = useCanvas
+    .getState()
+    .generateSketchbook({ kind: "mock", directions: ["a"], count: 1 });
   expect(openBusy(useCanvas.getState())).toEqual(["mock:a"]);
   useCanvas.setState({ sketchbookId: "sb2" });
   expect(openBusy(useCanvas.getState())).toEqual([]);

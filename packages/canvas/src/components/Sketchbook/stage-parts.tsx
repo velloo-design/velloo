@@ -129,7 +129,7 @@ export function useBusy(direction: string, kind: string): boolean {
 
 /**
  * How many of a direction's images of one kind are still to land: the
- * server's count, or one while this canvas waits for the server to report it.
+ * server's count, or this canvas's while it waits for the server to report it.
  */
 function useDrawingCount(direction: string, kind: string): number {
   const pending = useCanvas((s) =>
@@ -137,8 +137,10 @@ function useDrawingCount(direction: string, kind: string): number {
       .filter((p) => p.direction === direction && p.kind === kind)
       .reduce((n, p) => n + p.count, 0),
   );
-  const local = useCanvas((s) => openBusy(s).includes(`${kind}:${direction}`));
-  return pending > 0 ? pending : local ? 1 : 0;
+  const local = useCanvas(
+    (s) => openBusy(s).filter((mark) => mark === `${kind}:${direction}`).length,
+  );
+  return pending > 0 ? pending : local;
 }
 
 const NONE_PENDING: SketchbookPending[] = [];

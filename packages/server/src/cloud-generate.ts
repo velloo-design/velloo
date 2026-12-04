@@ -195,6 +195,12 @@ export function describeGenerateFailure(error: GenerateAssetError): string {
       : `${describeCloudError(error)}. The request reached velloo-cloud before the connection broke, so it may have been charged without an image coming back: tell the user before retrying.`;
   }
   if (error.kind !== "HttpFailure") return describeCloudError(error);
+  // velloo-cloud's own failures carry a message. A bare 5xx on the POST came
+  // from something in front of it (a proxy, a crashed worker) and may have come
+  // after the debit; on a read (the model list) nothing was ever charged.
+  if (error.operation === "generation" && error.detail === "unknown" && error.status >= 500) {
+    return `velloo-cloud returned HTTP ${error.status} without a generation result, so it may have been charged without an image coming back. Check your credit balance before retrying.`;
+  }
   const hint = HINTS[error.status];
   // The cloud's messages don't reliably end in punctuation, and run together
   // "…as a data URI Fix the arguments" reads as one mangled sentence.
@@ -207,7 +213,7 @@ export function describeGenerateFailure(error: GenerateAssetError): string {
   }
   const detail =
     error.detail === "unknown"
-      ? `velloo-cloud rejected the generation request (${error.status}).`
+      ? `velloo-cloud failed ${error.operation === "generation" ? "the generation request" : error.operation} (${error.status}).`
       : error.detail.trimEnd();
   const sentence = /[.!?]$/.test(detail) ? detail : `${detail}.`;
   return hint ? `${sentence} ${hint}` : sentence;
