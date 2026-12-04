@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { createProvider as createNoneProvider } from "@velloo/provider-none";
@@ -82,6 +82,19 @@ describe("preview_status and the app's global stylesheets", () => {
     const report = await status();
     expect(report.state).toBe("valid");
     expect(report.unloadedStylesheets).toBeUndefined();
+  });
+});
+
+describe("a design with no entry written", () => {
+  test("loads the app's global stylesheets on its own", async () => {
+    await rm(previewPath, { force: true });
+    const report = await status();
+    expect(report.preview).toMatchObject({ kind: "stylesheets" });
+    expect(report.state).toBe("valid");
+    expect(report.unloadedStylesheets).toBeUndefined();
+    const sheet = join(app.root, "src/styles.css");
+    const entry = t.ctx.repo?.preview(undefined);
+    expect(entry?.kind === "stylesheets" && entry.source).toContain(sheet.split("\\").join("/"));
   });
 });
 

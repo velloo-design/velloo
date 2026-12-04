@@ -556,8 +556,10 @@ export function previewNextStep(
     return recipe
       ? "A built-in recipe wraps the components, themed from Velloo's tokens. To use the app's own theme, router or data providers instead, adapt suggestedPreviewEntry and call set_preview_entry { source }."
       : wrappers.length > 0
-        ? appWrappersMissing(wrappers)
-        : "Components render without a wrapper. Add one with set_preview_entry { source } if they need a provider or global CSS.";
+        ? appWrappersMissing(wrappers, kind === "stylesheets")
+        : kind === "stylesheets"
+          ? "The app's global stylesheets load with no entry written, and components render without a wrapper. Write one with set_preview_entry { source } only if they need a provider."
+          : "Components render without a wrapper. Add one with set_preview_entry { source } if they need a provider or global CSS.";
   }
   if (state === "absent") {
     return "No preview entry yet: adapt suggestedPreviewEntry (the app's own providers and stylesheets) and call set_preview_entry { source }.";
@@ -573,11 +575,12 @@ export function previewNextStep(
  */
 function appWrappersMissing(
   wrappers: readonly { name: string; at: string; expressions: string[] }[],
+  stylesheetsLoad: boolean,
 ): string {
   const named = wrappers.map((w) => `${w.name} (${w.at})`).join(", ");
   const coded = wrappers.flatMap((w) => w.expressions.map((prop) => `\`${prop}\` on ${w.name}`));
   return [
-    `Components mount without a wrapper, but the app renders them inside ${named}: without ${wrappers.length > 1 ? "them" : "it"} they render without the app's theme and context, in the library's defaults.`,
+    `Components mount without a wrapper${stylesheetsLoad ? " (the app's global stylesheets load on their own)" : ""}, but the app renders them inside ${named}: without ${wrappers.length > 1 ? "them" : "it"} they render without the app's theme and context, in the library's defaults.`,
     ...(coded.length > 0
       ? [
           `The app builds ${coded.join(", ")} in code, which suggestedPreviewEntry can't copy: recreate ${coded.length > 1 ? "them" : "it"} in the entry from where the app makes ${coded.length > 1 ? "them" : "it"}.`,

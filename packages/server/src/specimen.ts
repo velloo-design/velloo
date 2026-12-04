@@ -643,7 +643,8 @@ function appComponentsFor(
   const blocks = buildingBlocks(catalog);
   const app = catalog.apps.find((summary) => summary.app === undefined);
   const wrapped = (app?.wrappers.length ?? 0) > 0;
-  if (wrapped && ctx.repo.preview(undefined).kind === "none") {
+  const entry = ctx.repo.preview(undefined).kind;
+  if (wrapped && (entry === "none" || entry === "stylesheets")) {
     return { appComponents: [], appComponentsPending: appSpecimenNodes(blocks).length > 0 };
   }
   const seen = new Map(

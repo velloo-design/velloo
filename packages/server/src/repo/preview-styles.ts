@@ -39,7 +39,7 @@ export function entryStylesheets(preview: PreviewEntry, hostRoot: string): strin
       return [];
     }
     fromDir = dirname(preview.path);
-  } else if (preview.kind === "recipe") {
+  } else if (preview.kind === "recipe" || preview.kind === "stylesheets") {
     source = preview.source;
     fromDir = hostRoot;
   } else {

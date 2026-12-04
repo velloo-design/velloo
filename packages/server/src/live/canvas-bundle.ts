@@ -702,6 +702,14 @@ function previewImports(repo: RepoBundleInput, entries: ResolvedRepo[]): Preview
         recipe: entry.recipe,
         label: entry.label,
       });
+    } else if (entry.kind === "stylesheets") {
+      const hash = Bun.hash(entry.source).toString(16);
+      out.push({
+        app,
+        path: join(tmpdir(), "velloo-canvas", "previews", `stylesheets-${hash}.mjs`),
+        source: entry.source,
+        label: entry.label,
+      });
     }
   }
   return out;

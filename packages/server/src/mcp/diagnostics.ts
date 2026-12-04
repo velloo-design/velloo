@@ -217,6 +217,7 @@ async function previewStylesheets(ctx: MutationContext): Promise<{
   const none = { loaded: "", unloaded: [] };
   if (!ctx.repo) return none;
   let preview: ReturnType<NonNullable<MutationContext["repo"]>["preview"]>;
+  const catalog = await ctx.repo.catalog().catch(() => null);
   try {
     preview = ctx.repo.preview(undefined);
   } catch {
@@ -231,10 +232,12 @@ async function previewStylesheets(ctx: MutationContext): Promise<{
       return "";
     }
   };
-  const catalog = await ctx.repo.catalog().catch(() => null);
   const app = catalog?.apps.find((summary) => summary.app === undefined);
   const hostRoot = app?.hostRoot ?? hostAppRootFrom(ctx.folder.root, ctx.folder.config.hostApp);
-  const loaded = preview.kind === "file" ? entryStylesheets(preview, hostRoot) : [];
+  const loaded =
+    preview.kind === "file" || preview.kind === "stylesheets"
+      ? entryStylesheets(preview, hostRoot)
+      : [];
   const unloaded = app
     ? unloadedAppStylesheets(app, preview).flatMap((sheet) =>
         sheet.path ? [{ ...sheet, css: read(sheet.path) }] : [],
