@@ -107,14 +107,16 @@ describe("update_props style channel — Tailwind (shadcn)", () => {
     expect(rootProps("dashboard")?.className).toBe("flex gap-4 p-6");
   });
 
-  test("an object payload is rejected on a Tailwind folder", async () => {
+  test("a CSS object on a Tailwind folder lands as the inline style prop, and says so", async () => {
+    const before = rootProps("dashboard")?.className;
     const r = await updateProps(ctx, {
       screenId: "dashboard",
-      patches: [{ path: [], style: { display: "flex" } }],
+      patches: [{ path: [], style: { letterSpacing: "-0.02em" } }],
     });
-    expect(r.ok).toBe(false);
-    if (!r.ok && r.error.kind === "BadRequest")
-      expect(r.error.message).toContain("className string");
+    expect(r.ok).toBe(true);
+    expect(rootProps("dashboard")?.style).toEqual({ letterSpacing: "-0.02em" });
+    expect(rootProps("dashboard")?.className).toBe(before);
+    if (r.ok) expect(r.value.warnings?.join(" ")).toContain("inline `style` prop");
   });
 
   test("an empty string clears className", async () => {
@@ -178,14 +180,14 @@ describe("update_props applies propPatch and style in one call", () => {
   });
 
   test("a style payload that doesn't fit the channel rejects the whole call", async () => {
-    const before = rootProps("dashboard")?.className;
+    const before = rootProps("panel")?.sx;
     const r = await updateProps(ctx, {
-      screenId: "dashboard",
-      patches: [{ path: [], propPatch: { id: "hero" }, style: { display: "flex" } }],
+      screenId: "panel",
+      patches: [{ path: [], propPatch: { id: "hero" }, style: "flex gap-4" }],
     });
     expect(r.ok).toBe(false);
     // The propPatch must not have been written either.
-    expect(rootProps("dashboard")?.id).toBeUndefined();
-    expect(rootProps("dashboard")?.className).toBe(before);
+    expect(rootProps("panel")?.id).toBeUndefined();
+    expect(rootProps("panel")?.sx).toEqual(before);
   });
 });

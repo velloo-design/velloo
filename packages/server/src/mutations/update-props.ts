@@ -1,5 +1,5 @@
 import type { UpdatePropsArgs } from "@velloo/protocol";
-import type { StyleChannel } from "@velloo/provider";
+import { STYLE_CHANNELS, type StyleChannel } from "@velloo/provider";
 import { $, DoAsync, err, ok, type Result } from "@velloo/result";
 import {
   type ComponentNode,
@@ -37,6 +37,20 @@ export interface UpdatePropsResult {
 }
 
 /**
+ * A CSS object sent to a Tailwind screen: what it asks for is plain — those
+ * declarations on that node — so it lands as the inline `style` prop rather
+ * than a refusal. Eval runs sent `{ letterSpacing, backgroundImage }` this way.
+ */
+function inlineOnTailwind(channel: StyleChannel, style: StylePayload): boolean {
+  return (
+    channel.kind === "tailwind-classname" &&
+    typeof style === "object" &&
+    style !== null &&
+    !Array.isArray(style)
+  );
+}
+
+/**
  * Patch props and/or native styling on one or more nodes in a single write.
  *
  * Entries apply in order against one cloned screen, so a call touching twenty
@@ -60,7 +74,7 @@ export async function updateProps(
     ): Result<StyleChannel, MutationError> =>
       node.$repo
         ? repoStyleChannel(catalog?.byKey.get(repoKey(node.$repo))?.styleProps, style, node.$ref)
-        : ok(screenChannel);
+        : ok(inlineOnTailwind(screenChannel, style) ? STYLE_CHANNELS.style : screenChannel);
     for (const { path, style } of args.patches) {
       if (style === undefined) continue;
       const located = resolveWithSnippetHint(ctx, screen.tree, path, args.screenId);
@@ -129,6 +143,15 @@ export async function updateProps(
         else merged[k] = v;
       }
       if (style !== undefined) applyStyleToProps(channel, merged, style);
+      if (
+        !node.$repo &&
+        inlineOnTailwind(screenChannel, style ?? null) &&
+        Object.keys(style as object).length > 0
+      ) {
+        warnings.push(
+          `${at} style object applied as the inline \`style\` prop: this screen styles with Tailwind classes, so prefer a className (and the theme's tokens) where one says it.`,
+        );
+      }
       if (Object.keys(merged).length === 0) delete node.props;
       else node.props = merged;
       paths.push(resolved);
