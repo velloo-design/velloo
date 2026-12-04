@@ -178,7 +178,14 @@ export function registerRepoTools(
       ...(probeResult ? { probe: probeResult } : {}),
       ...(suggestion ? { suggestedPreviewEntry: suggestion } : {}),
       ...(catalog.warnings.length > 0 ? { warnings: catalog.warnings } : {}),
-      next: nextStep(verdict, preview.kind, summary.recipes.length > 0, unloaded, unprocessed),
+      next: previewNextStep(
+        verdict,
+        preview.kind,
+        summary.recipes.length > 0,
+        unloaded,
+        unprocessed,
+        summary.wrappers,
+      ),
     });
   };
 
@@ -516,12 +523,13 @@ async function libraryTargets(ctx: MutationContext): Promise<SweepTarget[]> {
 
 type PreviewStatus = "absent" | "valid" | "incomplete" | "failing";
 
-function nextStep(
+export function previewNextStep(
   state: PreviewStatus,
   kind: string,
   recipe: boolean,
   unloaded: readonly UnloadedStylesheet[],
   unprocessed: readonly UnprocessedStylesheet[],
+  wrappers: readonly { name: string; at: string; expressions: string[] }[] = [],
 ): string {
   if (state === "incomplete") {
     const parts: string[] = [];
@@ -547,12 +555,36 @@ function nextStep(
   if (state === "valid") {
     return recipe
       ? "A built-in recipe wraps the components, themed from Velloo's tokens. To use the app's own theme, router or data providers instead, adapt suggestedPreviewEntry and call set_preview_entry { source }."
-      : "Components render without a wrapper. Add one with set_preview_entry { source } if they need a provider or global CSS.";
+      : wrappers.length > 0
+        ? appWrappersMissing(wrappers)
+        : "Components render without a wrapper. Add one with set_preview_entry { source } if they need a provider or global CSS.";
   }
   if (state === "absent") {
     return "No preview entry yet: adapt suggestedPreviewEntry (the app's own providers and stylesheets) and call set_preview_entry { source }.";
   }
   return "The probe failed — fix what `probe` names (usually a missing provider or stylesheet) in the preview entry via set_preview_entry { source }, then re-check.";
+}
+
+/**
+ * A mount without the app's own providers still succeeds, so "valid" alone
+ * read as done — and a theme built in code (MUI's `createTheme`) left every
+ * component in the library's defaults: one eval run recreated a page at 0.91
+ * where writing that theme into the entry gave 0.99.
+ */
+function appWrappersMissing(
+  wrappers: readonly { name: string; at: string; expressions: string[] }[],
+): string {
+  const named = wrappers.map((w) => `${w.name} (${w.at})`).join(", ");
+  const coded = wrappers.flatMap((w) => w.expressions.map((prop) => `\`${prop}\` on ${w.name}`));
+  return [
+    `Components mount without a wrapper, but the app renders them inside ${named}: without ${wrappers.length > 1 ? "them" : "it"} they render without the app's theme and context, in the library's defaults.`,
+    ...(coded.length > 0
+      ? [
+          `The app builds ${coded.join(", ")} in code, which suggestedPreviewEntry can't copy: recreate ${coded.length > 1 ? "them" : "it"} in the entry from where the app makes ${coded.length > 1 ? "them" : "it"}.`,
+        ]
+      : []),
+    "Adapt suggestedPreviewEntry and call set_preview_entry { source } before composing.",
+  ].join(" ");
 }
 
 async function runProbe(

@@ -9,7 +9,7 @@ import { fixtureApp } from "../../../repo/__tests__/fixture-app.ts";
 import { createRepoComponents } from "../../../repo/store.ts";
 import type { TailwindJit } from "../../../styles/tailwind-jit.ts";
 import { designConfig, type TestContext, testContext } from "../../../testing/design-folder.ts";
-import { registerRepoTools } from "../repo.ts";
+import { previewNextStep, registerRepoTools } from "../repo.ts";
 
 /**
  * A component can mount cleanly in an entry that never loads the app's global
@@ -82,5 +82,28 @@ describe("preview_status and the app's global stylesheets", () => {
     const report = await status();
     expect(report.state).toBe("valid");
     expect(report.unloadedStylesheets).toBeUndefined();
+  });
+});
+
+describe("preview_status with no entry while the app wraps its components", () => {
+  test("names the app's providers and the props it builds in code, instead of calling it done", () => {
+    const next = previewNextStep(
+      "valid",
+      "none",
+      false,
+      [],
+      [],
+      [{ name: "ThemeProvider", at: "src/main.jsx:26", expressions: ["theme"] }],
+    );
+    expect(next).toContain("ThemeProvider (src/main.jsx:26)");
+    expect(next).toContain("`theme` on ThemeProvider in code");
+    expect(next).toContain("set_preview_entry { source }");
+    expect(next).not.toContain("render without a wrapper");
+  });
+
+  test("an app with no providers still hears that none is needed", () => {
+    expect(previewNextStep("valid", "none", false, [], [], [])).toContain(
+      "Components render without a wrapper",
+    );
   });
 });
