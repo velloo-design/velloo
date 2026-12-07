@@ -20,6 +20,8 @@ import { IdField } from "./IdField.tsx";
 import { ImagePanel } from "./ImagePanel.tsx";
 import { PropField } from "./PropField.tsx";
 import { RepoInspectorBlock, RepoPropFields } from "./RepoInspectorBlock.tsx";
+import { nodeStart } from "./Sketchbook/redesign-node.ts";
+import { SketchbookMark } from "./Sketchbook/SketchbookMark.tsx";
 import { SnippetInspector } from "./SnippetInspector.tsx";
 import { SnippetSubstitutions } from "./SnippetSubstitutions.tsx";
 import { StyleObjectEditor } from "./style-editor/StyleObjectEditor.tsx";
@@ -28,6 +30,7 @@ import { declareFace } from "./typography/declare-face.ts";
 import { FontBrowser } from "./typography/FontBrowser.tsx";
 import { leadFamily } from "./typography/FontsSection.tsx";
 import { NodeTypographyReadout } from "./typography/NodeTypography.tsx";
+import { Button } from "./ui/button.tsx";
 import { Label } from "./ui/label.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select.tsx";
 
@@ -277,17 +280,36 @@ export function Inspector() {
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden">
-      <header className="px-4 py-3 border-b">
-        <div className="font-semibold text-sm truncate">
-          {node.$ref}
-          {rung ? (
-            <span className="ml-1.5 font-mono text-xs text-muted-foreground">{rung}</span>
-          ) : null}
-          <FidelityChip diagnostic={libraryFidelity} className="ml-1.5 align-middle" />
+      <header className="flex items-start gap-2 px-4 py-3 border-b">
+        <div className="min-w-0 flex-1">
+          <div className="font-semibold text-sm truncate">
+            {node.$ref}
+            {rung ? (
+              <span className="ml-1.5 font-mono text-xs text-muted-foreground">{rung}</span>
+            ) : null}
+            <FidelityChip diagnostic={libraryFidelity} className="ml-1.5 align-middle" />
+          </div>
+          <div className="text-xs text-muted-foreground mt-0.5">
+            {selection.screenId} · {selection.path === "" ? "(root)" : selection.path}
+          </div>
         </div>
-        <div className="text-xs text-muted-foreground mt-0.5">
-          {selection.screenId} · {selection.path === "" ? "(root)" : selection.path}
-        </div>
+        {selection.screenId.startsWith("snippet:") ? null : (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Redesign in a sketchbook"
+            title="Redesign in a sketchbook"
+            data-redesign-node
+            onClick={() =>
+              void useCanvas
+                .getState()
+                .startSketchbook(nodeStart(selection, node))
+                .catch((err) => toastError(err, "Could not start a sketchbook"))
+            }
+          >
+            <SketchbookMark />
+          </Button>
+        )}
       </header>
 
       <StatePreview key={selectionKey} />
