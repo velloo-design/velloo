@@ -86,13 +86,16 @@ export function isAllowedAssetExt(filename: string): boolean {
 /** Basename-only, no traversal, no leading dots. */
 export function sanitizeFilename(filename: string): string {
   const base = filename.split(/[/\\]/).pop() ?? "asset";
-  return (
+  const clean =
     base
       .replace(/\.\./g, "_")
       .replace(/[^a-zA-Z0-9._-]/g, "_")
       .replace(/^[._-]+/, "")
-      .replace(/_+/g, "_") || "asset"
-  );
+      .replace(/_+/g, "_") || "asset";
+  // A name with no Latin letters cleans down to its extension's letters
+  // ("фото.png" → "png"), which no longer reads as an image; keep the type.
+  const ext = /\.([a-zA-Z0-9]+)$/.exec(base)?.[1];
+  return ext && !clean.toLowerCase().endsWith(`.${ext.toLowerCase()}`) ? `asset.${ext}` : clean;
 }
 
 /**

@@ -39,7 +39,13 @@ const INTENTS: IntentPrice[] = [
     reference: "required",
     priceMicros: 15_000,
   }),
-  intent({ intent: "upscale", label: "Enlarge", reference: "required", priceMicros: 10_000 }),
+  intent({
+    intent: "upscale",
+    label: "Enlarge",
+    reference: "required",
+    priceMicros: 10_000,
+    maxPromptChars: 5,
+  }),
   intent({
     intent: "upscale-fine",
     label: "Enlarge · Fine",
@@ -160,6 +166,36 @@ domSuite("image pane: working from the image", () => {
     await view.unmount();
   });
 
+  test("a one-click run keeps the image's prompt within that intent's own limit", async () => {
+    const view = await show("/assets/hero.png");
+    await interact(() => action("upscale")?.click());
+    await settle(10);
+    expect(bodiesOf("/api/assets/generate")[0]?.prompt).toBe("a lig");
+    await view.unmount();
+  });
+
+  test("a cut-out with its source removed can't be re-rolled", async () => {
+    useCanvas.setState({
+      generatedAssets: {
+        "assets/hero.png": {
+          prompt: "a lighthouse",
+          intent: "cutout",
+          reference: ["assets/old.png"],
+          generatedAt: new Date().toISOString(),
+        },
+      },
+    } as never);
+    const view = await mount(<ImagePanel screenId="home" path="0" src="/assets/hero.png" />);
+    await settle(10);
+    const generate = () => $("[data-testid=image-panel-generate]") as HTMLButtonElement;
+    expect(generate().disabled).toBe(false);
+    await interact(() =>
+      ($("[data-testid=image-panel-reference] button") as HTMLButtonElement).click(),
+    );
+    expect(generate().disabled).toBe(true);
+    await view.unmount();
+  });
+
   test("an edit sends this image first, then a reference picked from the design", async () => {
     const view = await show("/assets/hero.png");
     await interact(() => action("edit")?.click());
@@ -209,6 +245,22 @@ domSuite("image pane: working from the image", () => {
     await interact(() => $("[data-testid=image-panel-generate]")?.click());
     await settle(10);
     expect(bodiesOf("/api/assets/generate")[0]?.reference).toEqual(["assets/dropped-1.png"]);
+    await view.unmount();
+  });
+
+  test("a file over the daemon's limit is refused before it's read or sent", async () => {
+    const view = await show("/assets/hero.png");
+    const input = $("[data-testid=image-panel-file]") as HTMLInputElement;
+    const big = new window.File([new Uint8Array(5 * 1024 * 1024 + 1)], "photo.jpg", {
+      type: "image/jpeg",
+    });
+    Object.defineProperty(input, "files", { value: [big], configurable: true });
+    await interact(() => {
+      input.dispatchEvent(new window.Event("change", { bubbles: true }));
+    });
+    await settle(10);
+    expect(bodiesOf("/api/assets/upload")).toEqual([]);
+    expect($$("[data-testid=image-panel-reference]")).toEqual([]);
     await view.unmount();
   });
 

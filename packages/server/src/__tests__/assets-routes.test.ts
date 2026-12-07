@@ -261,6 +261,12 @@ describe("the image pane's references", () => {
     expect(await readFile(join(tmp, "assets/hero-2.png"), "utf8")).toBe("dropped");
   });
 
+  test("a name with no Latin letters keeps its type", async () => {
+    const res = await upload("фото.png", Buffer.from("x").toString("base64"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ assetPath: "assets/asset.png" });
+  });
+
   test("a file that isn't an asset type is refused in the canvas's envelope", async () => {
     const res = await upload("notes.txt", Buffer.from("hi").toString("base64"));
     expect(res.status).toBe(400);

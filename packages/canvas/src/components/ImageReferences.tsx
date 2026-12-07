@@ -1,7 +1,7 @@
 import { assetPathFromSrc } from "@velloo/schema";
 import { ImagePlus, X } from "lucide-react";
 import { type DragEvent, useEffect, useRef, useState } from "react";
-import { type FolderAsset, fetchFolderAssets, uploadAssetFile } from "../api.ts";
+import { type FolderAsset, fetchFolderAssets, MAX_UPLOAD_BYTES, uploadAssetFile } from "../api.ts";
 import { toastError } from "../toast.ts";
 import { Button } from "./ui/button.tsx";
 
@@ -34,6 +34,9 @@ export function ImageReferences({ id, value, onChange, max, exclude = [], disabl
   const [assets, setAssets] = useState<FolderAsset[] | null>(null);
   const [over, setOver] = useState(false);
   const [uploading, setUploading] = useState(false);
+  // A drop isn't a button the busy state can disable; a second loop running
+  // beside the first would read the same list and race it for a name.
+  const uploadingNow = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
   // The latest list, for an upload that resolves after another was added.
   const latest = useRef(value);
@@ -46,7 +49,10 @@ export function ImageReferences({ id, value, onChange, max, exclude = [], disabl
     let live = true;
     fetchFolderAssets()
       .then((list) => live && setAssets(list))
-      .catch((err) => toastError(err, "Could not list the design's images"));
+      .catch((err) => {
+        toastError(err, "Could not list the design's images");
+        if (live) setAssets([]);
+      });
     return () => {
       live = false;
     };
@@ -55,11 +61,14 @@ export function ImageReferences({ id, value, onChange, max, exclude = [], disabl
   const add = (path: string) => {
     const now = latest.current;
     if (now.includes(path) || (max !== undefined && now.length >= max)) return;
-    onChange([...now, path]);
+    // Ahead of the re-render, so the next file of the same drop sees this one.
+    latest.current = [...now, path];
+    onChange(latest.current);
   };
 
   const upload = async (files: Iterable<File>) => {
-    if (disabled) return;
+    if (disabled || uploadingNow.current) return;
+    uploadingNow.current = true;
     setUploading(true);
     try {
       for (const file of files) {
@@ -74,6 +83,13 @@ export function ImageReferences({ id, value, onChange, max, exclude = [], disabl
           );
           continue;
         }
+        if (file.size > MAX_UPLOAD_BYTES) {
+          toastError(
+            new Error(`${file.name} is larger than ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB.`),
+            "Too large to add",
+          );
+          continue;
+        }
         const stored = await uploadAssetFile(file);
         add(stored.assetPath);
         // Whatever was listed before this upload is now one short.
@@ -82,6 +98,7 @@ export function ImageReferences({ id, value, onChange, max, exclude = [], disabl
     } catch (err) {
       toastError(err, "Could not add that image");
     } finally {
+      uploadingNow.current = false;
       setUploading(false);
     }
   };

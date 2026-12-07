@@ -14,6 +14,7 @@ export {
   type GenerateRequest,
   generateAsset,
   type IntentPrice,
+  MAX_UPLOAD_BYTES,
   uploadAssetFile,
 } from "./api/assets.ts";
 export {

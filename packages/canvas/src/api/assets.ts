@@ -81,6 +81,9 @@ export async function fetchFolderAssets(): Promise<FolderAsset[]> {
   return ((await res.json()) as { assets: FolderAsset[] }).assets;
 }
 
+/** The daemon's `MAX_UPLOAD_BYTES`: a bigger file would only be read, sent and refused. */
+export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+
 const readAsBase64 = (file: File): Promise<string> =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();

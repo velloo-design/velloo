@@ -17,6 +17,7 @@ import { pushToast, toastError } from "../toast.ts";
 import { Credits } from "./Credits.tsx";
 import { ImageReferences, takesAsReference } from "./ImageReferences.tsx";
 import { Button } from "./ui/button.tsx";
+import { Field, FieldLabel } from "./ui/field.tsx";
 import { Label } from "./ui/label.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select.tsx";
 import { Textarea } from "./ui/textarea.tsx";
@@ -236,7 +237,8 @@ export function ImagePanel({ screenId, path, src, nodeAspect }: Props) {
       setPrompt(rec.prompt);
       setIntent(rec.intent);
       setAspect(seedAspect(rec, nodeAspect));
-      setReferences(rec.reference ?? []);
+      // Unless the person has already added some of their own.
+      setReferences((r) => (r.length > 0 ? r : (rec.reference ?? [])));
     }
   }, [assetPath, generatedAssets, prompt, nodeAspect]);
 
@@ -254,14 +256,14 @@ export function ImagePanel({ screenId, path, src, nodeAspect }: Props) {
   // new or withdrawn intent reaches this pane without a velloo release. Those
   // that need a source image are actions on the image below rather than picks
   // here — except the one that made this image, so a re-roll can say what it is.
-  const offered = prices.filter(
-    (p) => p.reference !== "required" || (p.intent === record?.intent && references.length > 0),
-  );
+  const offered = prices.filter((p) => p.reference !== "required" || p.intent === record?.intent);
   const fromImage = prices.filter((p) => p.reference === "required");
   const editIntent = fromImage.find((p) => p.intent === EDIT_INTENT);
   const oneClick = fromImage.filter((p) => p.intent !== EDIT_INTENT);
   const current = prices.find((p) => p.intent === intent);
   const takesReferences = current?.reference !== "forbidden";
+  // Re-rolling a cut-out with its source removed would only be refused by the cloud.
+  const needsSource = current?.reference === "required" && references.length === 0;
   const intentLabel = labelOf(current, intent);
   const aspects = current?.aspects.length ? current.aspects : ASPECTS;
 
@@ -314,7 +316,7 @@ export function ImagePanel({ screenId, path, src, nodeAspect }: Props) {
 
   const run = () => {
     const trimmed = prompt.trim();
-    if (!trimmed) return;
+    if (!trimmed || needsSource) return;
     const refs = takesReferences ? references.slice(0, current?.maxReferences) : [];
     return generateOnto({
       prompt: trimmed,
@@ -326,14 +328,10 @@ export function ImagePanel({ screenId, path, src, nodeAspect }: Props) {
     });
   };
 
-  /**
-   * The image on the node is always the first reference of anything run from
-   * it. The version it replaced is left out of the extras: it's this image's
-   * own past, not something to take after.
-   */
+  /** The image on the node is always the first reference of anything run from it. */
   const fromThis = (p: IntentPrice, extra: string[] = []): string[] => {
     if (!assetPath) return [];
-    const others = extra.filter((r) => r !== assetPath && r !== record?.replaces);
+    const others = extra.filter((r) => r !== assetPath);
     return [assetPath, ...others].slice(0, p.maxReferences ?? 1 + others.length);
   };
 
@@ -357,7 +355,7 @@ export function ImagePanel({ screenId, path, src, nodeAspect }: Props) {
    */
   const runOneClick = (p: IntentPrice) =>
     generateOnto({
-      prompt: record?.prompt || p.summary || labelOf(p, p.intent),
+      prompt: (record?.prompt || p.summary || labelOf(p, p.intent)).slice(0, p.maxPromptChars),
       intent: p.intent,
       reference: fromThis(p),
     });
@@ -552,7 +550,7 @@ export function ImagePanel({ screenId, path, src, nodeAspect }: Props) {
             size="sm"
             className="text-xs"
             data-testid="image-panel-generate"
-            disabled={busy || prompt.trim().length === 0}
+            disabled={busy || prompt.trim().length === 0 || needsSource}
             onClick={() => void run()}
           >
             {running === intent ? "Generating…" : record ? "Regenerate" : "Generate"}
@@ -605,23 +603,25 @@ export function ImagePanel({ screenId, path, src, nodeAspect }: Props) {
 
           {editing && editIntent ? (
             <div className="flex flex-col gap-1.5" data-testid="image-panel-edit">
-              <Label
-                htmlFor="image-instruction"
-                className="text-xs font-medium text-muted-foreground"
-              >
-                instruction
-              </Label>
-              <Textarea
-                id="image-instruction"
-                data-testid="image-panel-instruction"
-                value={instruction}
-                onChange={(e) => setInstruction(e.target.value)}
-                rows={3}
-                maxLength={editIntent.maxPromptChars}
-                placeholder="Say what to change and what to keep: “make the sky dusk, keep the person as they are”."
-                className="min-h-0 text-xs"
-                onKeyDown={submitOnModEnter(() => void runEdit())}
-              />
+              <Field className="gap-1.5">
+                <FieldLabel
+                  htmlFor="image-instruction"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  instruction
+                </FieldLabel>
+                <Textarea
+                  id="image-instruction"
+                  data-testid="image-panel-instruction"
+                  value={instruction}
+                  onChange={(e) => setInstruction(e.target.value)}
+                  rows={3}
+                  maxLength={editIntent.maxPromptChars}
+                  placeholder="Say what to change and what to keep: “make the sky dusk, keep the person as they are”."
+                  className="min-h-0 text-xs"
+                  onKeyDown={submitOnModEnter(() => void runEdit())}
+                />
+              </Field>
               {/* The image itself is the first of the edit's references, so
                   the extras get one fewer than the intent takes. */}
               {editIntent.maxReferences === undefined || editIntent.maxReferences > 1 ? (
