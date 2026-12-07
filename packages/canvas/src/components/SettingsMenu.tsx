@@ -176,6 +176,7 @@ export function SettingsMenu() {
       <DropdownMenuTrigger asChild>
         <AccountTrigger
           account={loggedIn && account ? account : null}
+          compact="below-xl"
           expired={expired}
           badge={updateReady ? <UpdateDot /> : null}
         />

@@ -53,17 +53,26 @@ export function AccountTrigger({
   account: AccountIdentity | null;
   /** A credential the cloud rejected: the person stays, muted. */
   expired?: boolean | undefined;
-  /** Hide the label, for a phone's crowded header. */
-  compact?: boolean | undefined;
+  /**
+   * Hide the label, for a crowded header: always, or only on a window
+   * narrower than Tailwind's `xl` breakpoint.
+   */
+  compact?: boolean | "below-xl" | undefined;
   /** A mark over the trigger, such as an update dot. */
   badge?: React.ReactNode;
 }) {
+  const label =
+    compact === true ? "sr-only" : compact === "below-xl" ? "truncate max-xl:sr-only" : "truncate";
   if (account) {
     return (
       <Button
         variant="ghost"
         size="sm"
-        className={cn("relative max-w-[12rem] gap-2 pl-1 pr-2.5 text-xs", className)}
+        className={cn(
+          "relative max-w-[12rem] gap-2 pl-1 pr-2.5 text-xs",
+          compact === "below-xl" && "max-xl:px-1",
+          className,
+        )}
         title={`${account.email ?? firstName(account)} — account & settings`}
         {...props}
       >
@@ -80,7 +89,7 @@ export function AccountTrigger({
             {initials(account)}
           </AvatarFallback>
         </Avatar>
-        <span className={compact ? "sr-only" : "truncate"}>{firstName(account)}</span>
+        <span className={label}>{firstName(account)}</span>
         {badge}
       </Button>
     );
@@ -89,12 +98,16 @@ export function AccountTrigger({
     <Button
       variant="outline"
       size="sm"
-      className={cn("relative max-w-[12rem] text-xs", className)}
+      className={cn(
+        "relative max-w-[12rem] text-xs",
+        compact === "below-xl" && "max-xl:px-2",
+        className,
+      )}
       title="Settings & account"
       {...props}
     >
       <Settings />
-      <span className={compact ? "sr-only" : "truncate"}>Settings</span>
+      <span className={label}>Settings</span>
       {badge}
     </Button>
   );
