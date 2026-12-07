@@ -32,8 +32,15 @@ import {
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type AuthStatus, loginAttemptSucceeded } from "@/api/auth";
 import { ProviderLogo } from "@/components/Agent/provider-logo";
+import { type Choice, Choices } from "@/components/Choices";
 import { LogoLockup } from "@/components/Logo";
 import { PageChooser, type PageMode } from "@/components/PageChooser";
+import {
+  changesSaid,
+  ExploreOptions,
+  existingThing,
+  type StartThing,
+} from "@/components/start-options";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -55,7 +62,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { SketchbookMark } from "../components/Sketchbook/SketchbookMark.tsx";
 import { init } from "./api.ts";
-import { type Choice, Choices } from "./Choices.tsx";
 
 type Step = "place" | "start" | "connect" | "cloud" | "creating" | "capture" | "ready";
 
@@ -223,7 +229,7 @@ export function InitWizard() {
           : { screenName: form.screenName, ...(newPage ? { newPage: true } : {}) }
         : {}),
       ...(explorable(form) ? { sketchbook } : {}),
-      ...(sketchbook && existingThing(form)
+      ...(sketchbook && existing(form)
         ? {
             sketchbookScope: form.scope,
             ...(form.scope === "custom" ? { changes: form.changes } : {}),
@@ -704,12 +710,8 @@ function PlaceStep({
 }
 
 function goalReady(form: Form): boolean {
-  const changesSaid =
-    !viaSketchbook(form) ||
-    !existingThing(form) ||
-    form.scope !== "custom" ||
-    form.changes.trim().length > 0;
-  return changesSaid && goalFieldsReady(form);
+  const said = !viaSketchbook(form) || !existing(form) || changesSaid(form.scope, form.changes);
+  return said && goalFieldsReady(form);
 }
 
 function goalFieldsReady(form: Form): boolean {
@@ -864,7 +866,18 @@ function StartStep({
           </Field>
         ) : null}
 
-        {explorable(form) ? <ExploreOptions form={form} patch={patch} /> : null}
+        {thingOf(form) ? (
+          <ExploreOptions
+            thing={thingOf(form) ?? { kind: "new" }}
+            sketchbook={form.sketchbook}
+            onSketchbook={(sketchbook) => patch({ sketchbook })}
+            scope={form.scope}
+            onScope={(scope) => patch({ scope })}
+            changes={form.changes}
+            onChanges={(changes) => patch({ changes })}
+            changesId="init-changes"
+          />
+        ) : null}
       </FieldGroup>
       <Actions onBack={onBack}>
         <Button onClick={onNext} disabled={!goalReady(form)}>
@@ -875,112 +888,30 @@ function StartStep({
   );
 }
 
+/** What init's goal starts on, in the words the canvas's starts share. */
+function thingOf(form: Form): StartThing | null {
+  switch (form.goal) {
+    case "redesign-screen":
+      return { kind: "page", newPage: form.pageMode === "new" };
+    case "custom":
+      return { kind: "new" };
+    case "redesign-component":
+      return { kind: "component" };
+    case "capture-site":
+      return { kind: "capture" };
+    default:
+      return null;
+  }
+}
+
 /** The starts that can be explored in a sketchbook rather than recreated on a board. */
-const explorable = (form: Form) =>
-  form.goal === "redesign-screen" ||
-  form.goal === "custom" ||
-  form.goal === "redesign-component" ||
-  form.goal === "capture-site";
+const explorable = (form: Form) => thingOf(form) !== null;
 
 /** Something the app has, whose look the person can keep or leave. */
-const existingThing = (form: Form) =>
-  form.goal === "redesign-component" ||
-  form.goal === "capture-site" ||
-  (form.goal === "redesign-screen" && form.pageMode !== "new");
-
-/** The start a person can do on a board instead: recreate what exists, or design what doesn't. */
-function boardChoice(form: Form): Choice<"board"> {
-  const icon = <LayoutTemplate />;
-  if (!existingThing(form))
-    return {
-      value: "board",
-      label: "Design it on a board",
-      hint: "Your agent designs it straight away, with alternatives beside it",
-      icon,
-    };
-  return {
-    value: "board",
-    label: "Recreate it first",
-    hint:
-      form.goal === "redesign-component"
-        ? "Match the real one, then try variations beside it"
-        : "Match the real page, then try alternatives beside it",
-    icon,
-  };
-}
-
-/**
- * How to explore the start, a sketchbook first, and for something the app
- * has, what the directions may change. How many directions is picked later,
- * on the canvas, once the brief is written and read.
- */
-function ExploreOptions({ form, patch }: { form: Form; patch(next: Partial<Form>): void }) {
-  return (
-    <>
-      <FieldSet>
-        <FieldLegend variant="label">How to explore it</FieldLegend>
-        <Choices<"sketchbook" | "board">
-          label="How to explore it"
-          columns={2}
-          value={form.sketchbook ? "sketchbook" : "board"}
-          onChange={(how) => patch({ sketchbook: how === "sketchbook" })}
-          choices={[
-            {
-              value: "sketchbook",
-              label: "Design with a sketchbook",
-              hint: "Your agent writes a brief, then you pick from directions, mood boards and mocks",
-              icon: <SketchbookMark />,
-            },
-            boardChoice(form),
-          ]}
-        />
-      </FieldSet>
-      {form.sketchbook && existingThing(form) ? (
-        <FieldSet>
-          <FieldLegend variant="label">What can change</FieldLegend>
-          <Choices
-            label="What can change"
-            columns={2}
-            value={form.scope}
-            onChange={(scope) => patch({ scope })}
-            choices={[
-              {
-                value: "all",
-                label: "Everything",
-                hint: "Layout, palette and type — a fresh look",
-              },
-              {
-                value: "layout",
-                label: "Layout only",
-                hint: "Keep your palette and type; rethink composition and hierarchy",
-              },
-              {
-                value: "custom",
-                label: "Something specific",
-                hint: "Say what to change, and the rest stays",
-              },
-            ]}
-          />
-          {form.scope === "custom" ? (
-            <Field>
-              <FieldLabel htmlFor="init-changes" className="sr-only">
-                What to change
-              </FieldLabel>
-              <Textarea
-                id="init-changes"
-                rows={2}
-                autoFocus
-                placeholder="e.g. a bolder hero and a clearer pricing table; keep the colours"
-                value={form.changes}
-                onChange={(e) => patch({ changes: e.target.value })}
-              />
-            </Field>
-          ) : null}
-        </FieldSet>
-      ) : null}
-    </>
-  );
-}
+const existing = (form: Form) => {
+  const thing = thingOf(form);
+  return thing !== null && existingThing(thing);
+};
 
 function ConnectStep({
   state,
