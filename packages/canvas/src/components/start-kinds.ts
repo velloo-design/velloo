@@ -22,7 +22,7 @@ export const existingThing = (thing: StartThing): boolean =>
   (thing.kind === "page" && !thing.newPage);
 
 /** The starts that need the app: there is no page or component to redesign without one. */
-export const needsApp = (kind: StartKind): boolean => kind === "page" || kind === "component";
+const needsApp = (kind: StartKind): boolean => kind === "page" || kind === "component";
 
 /** The starts, as the canvas lists them. Init's own labels come from the setup server and read the same. */
 export const START_KINDS: { kind: StartKind; title: string; body: string; Icon: LucideIcon }[] = [

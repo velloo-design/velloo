@@ -7,7 +7,7 @@ import { Field, FieldLabel, FieldLegend, FieldSet } from "./ui/field.tsx";
 import { Textarea } from "./ui/textarea.tsx";
 
 /** The way to do the start on a board instead: recreate what exists, or design what doesn't. */
-export function boardChoice(thing: StartThing): Choice<"board"> {
+function boardChoice(thing: StartThing): Choice<"board"> {
   const icon = <LayoutTemplate />;
   if (!existingThing(thing))
     return {
