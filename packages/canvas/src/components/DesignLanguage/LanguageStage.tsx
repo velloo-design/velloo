@@ -17,7 +17,7 @@ import { useCanvas } from "../../store.ts";
 import { pushToast, toastError } from "../../toast.ts";
 import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import { Loading } from "../Loading.tsx";
-import { ExploreLookButton } from "../Looks/ExploreLookButton.tsx";
+import { SketchbookStartMenu } from "../Sketchbook/SketchbookStartMenu.tsx";
 import { themeLabel } from "../theme-label.ts";
 import { FontBrowser } from "../typography/FontBrowser.tsx";
 import { assignSpec, leadFamily } from "../typography/FontsSection.tsx";
@@ -340,6 +340,7 @@ export function LanguageStage() {
             <ArrowLeft />
             Back
           </Button>
+          <SketchbookStartMenu className="ml-auto" />
           {next ? (
             <Button size="sm" onClick={() => goTo(index + 1)}>
               Next: {next.label}
@@ -361,7 +362,7 @@ export function LanguageStage() {
               Copy a prompt to have your agent propose one
             </Button>
           ) : null}
-          <ExploreLookButton />
+          <SketchbookStartMenu />
         </footer>
       )}
 

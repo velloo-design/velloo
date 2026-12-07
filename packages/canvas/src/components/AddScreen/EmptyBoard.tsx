@@ -4,6 +4,7 @@ import { useCanvas } from "../../store.ts";
 import { toastError } from "../../toast.ts";
 import { EmptyState } from "../EmptyState.tsx";
 import { useHasApp } from "../Sketchbook/PagePicker.tsx";
+import { SketchbookStartMenu } from "../Sketchbook/SketchbookStartMenu.tsx";
 import { themeLabel } from "../theme-label.ts";
 import { Button } from "../ui/button.tsx";
 import { AddScreenDialog } from "./AddScreenDialog.tsx";
@@ -87,8 +88,8 @@ export function EmptyBoard({ board }: { board: { id: string; name: string } }) {
           look
             ? `It is on the “${named}” look. Your agent can design a first screen in it, from its tokens and images, or start one yourself.`
             : hasApp
-              ? "Start a screen blank, from one of your looks, or from a page of your app. Your agent can also design here whenever you ask."
-              : "Start a screen blank or from one of your looks. Your agent can also design here whenever you ask."
+              ? "Start a screen blank, from one of your looks or a page of your app, or explore directions in a sketchbook first. Your agent can also design here whenever you ask."
+              : "Start a screen blank or from one of your looks, or explore directions in a sketchbook first. Your agent can also design here whenever you ask."
         }
         action={
           <div className="flex flex-wrap justify-center gap-2" data-empty-board-starts>
@@ -118,6 +119,7 @@ export function EmptyBoard({ board }: { board: { id: string; name: string } }) {
                 Port from app
               </Button>
             ) : null}
+            <SketchbookStartMenu size="default" label="Design with a sketchbook" />
           </div>
         }
       />

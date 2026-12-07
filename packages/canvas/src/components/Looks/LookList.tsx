@@ -5,6 +5,7 @@ import { mutate } from "../../api.ts";
 import { useCanvas } from "../../store.ts";
 import { toastError } from "../../toast.ts";
 import { NewThemeDialog } from "../NewThemeDialog.tsx";
+import { SketchbookStartMenu } from "../Sketchbook/SketchbookStartMenu.tsx";
 import { themeLabel } from "../theme-label.ts";
 import { Button } from "../ui/button.tsx";
 import {
@@ -16,7 +17,6 @@ import {
   ItemMedia,
   ItemTitle,
 } from "../ui/item.tsx";
-import { ExploreLookButton } from "./ExploreLookButton.tsx";
 
 /** A Look's face: its first image, else its colours. */
 export function LookCover({ look }: { look: LookSummary }) {
@@ -124,7 +124,7 @@ export function LookList() {
           );
         })}
       </ItemGroup>
-      <ExploreLookButton className="self-start" />
+      <SketchbookStartMenu className="self-start" />
       {naming ? (
         <NewThemeDialog
           from={themeName}

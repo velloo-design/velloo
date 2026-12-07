@@ -72,12 +72,30 @@ const button = (label: string) =>
   $$("button").find((b) => text(b).trim() === label) as HTMLElement | undefined;
 
 domSuite("starting a board's first screen", () => {
-  test("with no app, the empty board offers blank and a look, not porting", async () => {
+  test("with no app, the empty board offers blank, a look and a sketchbook, not porting", async () => {
     await emptyBoard();
     expect($$("[data-empty-board-starts] button").map((b) => text(b).trim())).toEqual([
       "Blank",
       "From a theme look",
+      "Design with a sketchbook",
     ]);
+  });
+
+  test("the empty board's sketchbook menu lists the starts a design without an app can use", async () => {
+    await emptyBoard();
+    const trigger = $("[data-sketchbook-start-menu]");
+    await interact(() => {
+      trigger?.dispatchEvent(
+        new window.PointerEvent("pointerdown", { bubbles: true, button: 0, ctrlKey: false }),
+      );
+      trigger?.click();
+    });
+    await settle();
+    expect($$("[data-sketchbook-flow]").map((i) => i.getAttribute("data-sketchbook-flow"))).toEqual(
+      ["new", "capture", "look"],
+    );
+    await interact(() => $('[data-sketchbook-flow="capture"]')?.click());
+    expect(explored).toEqual(["capture"]);
   });
 
   test("with an app, porting a page asks the agent with the page on a card", async () => {
@@ -104,6 +122,8 @@ domSuite("starting a board's first screen", () => {
       select.value = "0";
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
+    // Recreating is the default; a sketchbook is a choice beside it.
+    expect(button("Continue in the sketchbook")).toBeUndefined();
     await interact(() => button("Port it")?.click());
     await settle(10);
     expect(asked).toEqual([
@@ -116,6 +136,29 @@ domSuite("starting a board's first screen", () => {
         },
       },
     ]);
+  });
+
+  test("porting can be a sketchbook instead, opening its start page on the page picked", async () => {
+    server.sketchbookPages = {
+      hasApp: true,
+      pages: [{ kind: "route", page: { label: "/pricing", route: "/pricing" } }],
+    };
+    await emptyBoard();
+    await interact(() => button("Port from app")?.click());
+    await settle(10);
+    const select = $("#sketchbook-page") as HTMLSelectElement;
+    await interact(() => {
+      select.value = "0";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    const card = $$("[data-add-screen] label")
+      .find((l) => text(l).includes("Design with a sketchbook"))
+      ?.querySelector("input");
+    await interact(() => card?.click());
+    await interact(() => button("Continue in the sketchbook")?.click());
+    await settle(10);
+    expect(explored).toEqual([{ kind: "page", page: { label: "/pricing", route: "/pricing" } }]);
+    expect(asked).toEqual([]);
   });
 
   test("a look puts the board on it and asks the agent to design in it", async () => {
@@ -179,6 +222,7 @@ domSuite("an empty board on a Look", () => {
       "Design a first screen in Poster",
       "Blank",
       "From a theme look",
+      "Design with a sketchbook",
     ]);
     const design = button("Design a first screen in Poster") as HTMLButtonElement;
     await interact(() => design.click());

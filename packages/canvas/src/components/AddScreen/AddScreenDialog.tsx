@@ -8,6 +8,7 @@ import { useViewportPresets } from "../../viewport-presets.ts";
 import { LookCover } from "../Looks/LookList.tsx";
 import { PagePicker, useHasApp } from "../Sketchbook/PagePicker.tsx";
 import { SketchbookMark } from "../Sketchbook/SketchbookMark.tsx";
+import { HowChoice } from "../start-options.tsx";
 import { themeLabel } from "../theme-label.ts";
 import { Button } from "../ui/button.tsx";
 import {
@@ -65,7 +66,7 @@ export function AddScreenDialog({ boardId, start = "blank", onClose }: Props) {
 
   return (
     <Dialog open={boardId !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md" data-add-screen>
+      <DialogContent className="sm:max-w-lg" data-add-screen>
         <DialogHeader>
           <DialogTitle>Add a screen</DialogTitle>
           <DialogDescription>
@@ -284,32 +285,56 @@ function FromLook({ boardId, onClose }: { boardId: string; onClose: () => void }
   );
 }
 
-/** Pick a page of the app (or name one): an agent ports it onto the board. */
+/**
+ * Pick a page of the app (or name one): an agent ports it onto the board, or
+ * it is redesigned in a sketchbook first, whose start page asks what may change.
+ */
 function FromApp({ boardId, onClose }: { boardId: string; onClose: () => void }) {
   const [page, setPage] = useState<SketchbookPage | null>(null);
+  const [sketchbook, setSketchbook] = useState(false);
+  const redesign = () => {
+    onClose();
+    void useCanvas
+      .getState()
+      .startSketchbook({ kind: "page", ...(page ? { page } : {}) })
+      .catch((err) => toastError(err, "Could not start a sketchbook"));
+  };
   return (
     <>
       <PagePicker
         onChange={setPage}
-        label="The page to port"
+        label={sketchbook ? "The page to redesign" : "The page to port"}
         only={PORTABLE}
-        hint="Your agent rebuilds it here from its code, with your components."
+        hint={
+          sketchbook
+            ? "Your agent reads it from the code, so every mock carries its real copy."
+            : "Your agent rebuilds it here from its code, with your components."
+        }
       />
+      <HowChoice thing={{ kind: "page" }} sketchbook={sketchbook} onSketchbook={setSketchbook} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onClose}>
           Cancel
         </Button>
-        <Button
-          type="button"
-          disabled={!page}
-          onClick={() => {
-            if (!page) return;
-            onClose();
-            void portPage(boardId, page).catch((err) => toastError(err, "Could not ask the agent"));
-          }}
-        >
-          Port it
-        </Button>
+        {sketchbook ? (
+          <Button type="button" onClick={redesign} data-redesign-in-sketchbook>
+            Continue in the sketchbook
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            disabled={!page}
+            onClick={() => {
+              if (!page) return;
+              onClose();
+              void portPage(boardId, page).catch((err) =>
+                toastError(err, "Could not ask the agent"),
+              );
+            }}
+          >
+            Port it
+          </Button>
+        )}
       </DialogFooter>
     </>
   );
