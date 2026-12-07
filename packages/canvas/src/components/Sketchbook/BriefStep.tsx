@@ -62,7 +62,7 @@ export function BriefStep() {
   return (
     <StepFrame
       title="The brief"
-      ask="What every direction is drawn for, word for word. Correct anything that's wrong — click a pencil to edit — then pick how many directions to see."
+      ask="The words every image is drawn from. Fix anything that's off, then ask for directions."
       footer={
         proposed ? (
           <>

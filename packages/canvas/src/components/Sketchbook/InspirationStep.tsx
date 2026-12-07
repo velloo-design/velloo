@@ -131,7 +131,7 @@ export function InspirationStep() {
   return (
     <StepFrame
       title="Inspiration"
-      ask={`What each kept direction looks like beyond its words: open any image at full size, nudge it, redraw it in words, or draw another kind. Keep the ones worth taking further (${kept} of ${picked.length} kept): mocks are drawn from these, and the screens are sent them too.`}
+      ask="Mood boards and more for each kept direction. Keep the ones worth turning into mocks."
       footer={
         <>
           <MockCountPicker />

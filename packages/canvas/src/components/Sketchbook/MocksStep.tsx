@@ -123,7 +123,7 @@ export function MocksStep() {
   return (
     <StepFrame
       title="Mocks"
-      ask={`Open any mock at full size, revise one in words, draw more of a direction you like, and leave out the ones that miss. Keep the directions worth designing screens from (${kept} of ${picked.length} kept): each mock left in goes to your agent with them.`}
+      ask="Full-page mocks of each direction. Keep the ones worth building."
       footer={
         <>
           {anyMocks ? null : (

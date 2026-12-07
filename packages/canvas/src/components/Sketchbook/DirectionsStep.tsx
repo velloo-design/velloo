@@ -1,4 +1,4 @@
-import { activeDirections, type SketchbookDirection } from "@velloo/schema";
+import type { SketchbookDirection } from "@velloo/schema";
 import { MessageSquare, Pencil, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { useCanvas } from "../../store.ts";
@@ -288,12 +288,10 @@ function ProposeMore() {
 export function DirectionsStep() {
   const sketchbook = useCanvas((s) => s.sketchbook?.sketchbook);
   if (!sketchbook) return null;
-  const active = activeDirections(sketchbook);
-  const kept = active.filter((d) => d.picked).length;
   return (
     <StepFrame
       title="Directions"
-      ask={`Each direction in words and in tokens on your own components. Keep the ones worth taking further (${kept} of ${sketchbook.directions.length} kept), edit them or ask for changes, then draw inspiration for the kept ones, or skip ahead.`}
+      ask="Each direction in words and in your components. Keep the ones worth exploring."
       footer={<InspirationPicker />}
     >
       {sketchbook.directions.length === 0 ? (
