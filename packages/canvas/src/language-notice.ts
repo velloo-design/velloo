@@ -38,11 +38,14 @@ function agentLabel(): string {
  * Say so when an agent changes the design language, and offer the stage where
  * the person reviews it. One toast however many changes follow, staying until
  * it is dismissed; none while the stage is already open, where the change
- * shows as it lands.
+ * shows as it lands, or while the sketchbook is.
  */
 export function announceLanguageChange(entry: ActivityEntry): void {
   if (entry.source !== "mcp" || !changesLanguage(entry)) return;
-  if (useCanvas.getState().view === "language") return;
+  // Nor in the sketchbook, where a setup's rules land mid-flow and Review
+  // would pull the person off the directions they are reading.
+  const { view } = useCanvas.getState();
+  if (view === "language" || view === "sketchbook") return;
   const rules = entry.verb === "set_design_language";
   pushToast({
     id: TOAST_ID,

@@ -181,6 +181,7 @@ export async function startInitServer(opts: InitServerOptions): Promise<InitServ
       apps: opts.apps,
       app: describeApp(appRoot, read),
       ...(opts.existing ? { existing: opts.existing } : {}),
+      ...(opts.secondFolder ? { secondDesign: true } : {}),
       ...(opts.fixed ? { fixed: opts.fixed } : {}),
       libraries: interactiveLibraryChoices().map((c) => ({
         id: c.value,
@@ -321,6 +322,15 @@ export async function startInitServer(opts: InitServerOptions): Promise<InitServ
     const provider = body.provider;
     const prompt = (body.prompt ?? created.prompt)?.trim();
     const url = new URL(rec.canvasUrl);
+    // The sketchbook init wrote, opened on its own stage rather than the list.
+    const sketchbookId =
+      created.answers.initialContent === "sketchbook"
+        ? (
+            (await daemonRequest(rec, "GET", "/api/sketchbook")) as {
+              sketchbooks: { id: string }[];
+            }
+          ).sketchbooks[0]?.id
+        : undefined;
     if (provider) {
       const sessionId =
         prepared?.provider === provider ? prepared.sessionId : await startSession(rec, provider);
@@ -334,18 +344,11 @@ export async function startInitServer(opts: InitServerOptions): Promise<InitServ
       }
       // The sketchbook brings back the conversation that runs it, and the
       // other way round.
-      if (created.goal === "sketchbook") {
-        const { sketchbooks } = (await daemonRequest(rec, "GET", "/api/sketchbook")) as {
-          sketchbooks: { id: string }[];
-        };
-        const id = sketchbooks[0]?.id;
-        if (id) {
-          await daemonRequest(rec, "POST", "/api/sketchbook/update", {
-            id,
-            agentSession: sessionId,
-          });
-          url.searchParams.set("ad", id);
-        }
+      if (sketchbookId) {
+        await daemonRequest(rec, "POST", "/api/sketchbook/update", {
+          id: sketchbookId,
+          agentSession: sessionId,
+        });
       }
       if (prompt) await daemonRequest(rec, "POST", `${session}/turns`, { text: prompt });
     } else if (prepared) {
@@ -357,7 +360,10 @@ export async function startInitServer(opts: InitServerOptions): Promise<InitServ
     // The setup ends in a proposed design language: open where it is reviewed.
     if (created.goal === "setup") url.searchParams.set("view", "language");
     // A sketchbook is narrowed on its own stage, beside the agent writing it.
-    if (created.goal === "sketchbook") url.searchParams.set("view", "sketchbook");
+    if (created.answers.initialContent === "sketchbook") {
+      url.searchParams.set("view", "sketchbook");
+      if (sketchbookId) url.searchParams.set("sb", sketchbookId);
+    }
     settle({
       kind: "created",
       design: created.design,
@@ -429,16 +435,36 @@ export async function startInitServer(opts: InitServerOptions): Promise<InitServ
   /** Close the window, and name what it captured in the agent's first task. */
   async function finishCapture(): Promise<{ prompt?: string }> {
     if (!created) throw new HttpError(409, "Create the design first.");
-    const captured = captureState().captured.map((c) => c.url);
+    const pages = captureState().captured;
+    const captured = pages.map((c) => c.url);
     if (capture && !capture.done) {
       await capture.handle.close().catch(() => undefined);
       capture.done = true;
+    }
+    const sketchbook = created.answers.initialContent === "sketchbook";
+    const first = pages[0];
+    if (sketchbook && first) {
+      // The sketchbook redesigns the first page captured, read from its capture.
+      const { sketchbooks } = (await daemonRequest(created.rec, "GET", "/api/sketchbook")) as {
+        sketchbooks: { id: string }[];
+      };
+      const id = sketchbooks[0]?.id;
+      if (id) {
+        await daemonRequest(created.rec, "POST", "/api/sketchbook/update", {
+          id,
+          page: { label: (first.title || first.url).slice(0, 200), captureId: first.id },
+        });
+      }
     }
     if (captured.length > 0) {
       const answers: WizardAnswers = {
         ...created.answers,
         captured,
-        customRequest: `Recreate the pages I captured from ${created.answers.captureUrl}, then explore alternatives.`,
+        ...(sketchbook
+          ? {}
+          : {
+              customRequest: `Recreate the pages I captured from ${created.answers.captureUrl}, then explore alternatives.`,
+            }),
       };
       const prompt = firstPrompt(answers, created.design.scaffold.screens);
       created = { ...created, answers, ...(prompt ? { prompt } : {}) };

@@ -90,7 +90,7 @@ export function PagePicker({
           group: GROUPS[o.kind],
         }))}
         mode={mode}
-        onMode={setMode}
+        onMode={(next) => (next === "new" ? null : setMode(next))}
         value={value}
         onValue={setValue}
         typed={typed}

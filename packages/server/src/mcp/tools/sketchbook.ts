@@ -89,7 +89,7 @@ const ID_ARG = z.string().optional().describe("Which sketchbook; default the one
 
 /**
  * What the agent writes. The rest is the person's to set on the canvas: the
- * page and origin they start from, their model, inspiration, mock and paid-image picks,
+ * page and origin they start from, how many directions and what they may change, their model, inspiration, mock and paid-image picks,
  * the Agent-tab session and a pasted image's data.
  */
 const AGENT_UPDATE = UpdateSketchbookBodySchema.omit({
@@ -101,6 +101,9 @@ const AGENT_UPDATE = UpdateSketchbookBodySchema.omit({
   generateImages: true,
   origin: true,
   page: true,
+  directionCount: true,
+  scope: true,
+  changes: true,
   references: true,
 }).shape;
 const AGENT_REFERENCE = ReferencePatchSchema.omit({ data: true });
@@ -179,7 +182,7 @@ export function registerSketchbookTools(
     "update_sketchbook",
     {
       description:
-        "Write the sketchbook, starting one if there is none: the `brief` (product, page, its real copy top to bottom), `directions` (a new one needs `title`, `description` — the look in words an image model can draw, palette in hex — and `layout`), `stage`, `references` the person likes (`{ url | path, note }`) and `remix: { from: [a, b], take }`. Each direction's `proposal` (set_theme's tokens + fonts) is answered with its pairs under AA.",
+        "Write the sketchbook, starting one if there is none: the `brief` (product, page, its real copy top to bottom), `directions` (a new one needs `title`, `description` — the look in words an image model can draw, palette in hex — and `layout`), `stage`, and `references` the person likes (`{ url | path, note }`). Each direction's `proposal` (set_theme's tokens + fonts) is answered with its pairs under AA.",
       inputSchema: {
         id: ID_ARG,
         ...AGENT_UPDATE,

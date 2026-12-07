@@ -77,19 +77,28 @@ export function useKindLabel(kind: string): string {
 }
 
 /**
- * Which image model draws the mood boards or the mocks. Velloo's own starter
- * models first; a pro model is listed but unavailable until the account has
- * bought credits, which is said rather than hidden, since it is the reason to.
+ * Which image model draws a kind of image: the mocks, or with `intents` every
+ * kind of inspiration about to be drawn at once, which then share the model.
+ * Velloo's own starter models first; a pro model is listed but unavailable
+ * until the account has bought credits, which is said rather than hidden,
+ * since it is the reason to.
  */
-export function ModelPicker({ intent }: { intent: string }) {
+export function ModelPicker({ intent, intents }: { intent?: string; intents?: string[] }) {
+  const kinds = intents ?? (intent ? [intent] : []);
+  const first = kinds[0] ?? "mock";
   const models = useCanvas((s) => s.sketchbookModels);
   const problem = useCanvas((s) => s.sketchbookModelsProblem);
   const update = useCanvas((s) => s.updateSketchbook);
   const openSignIn = useCanvas((s) => s.openSignIn);
   const signedOut = useCanvas((s) => s.sketchbookSignedOut);
-  const current = useModel(intent);
-  const label = useKindLabel(intent);
-  const chars = useCanvas((s) => s.sketchbook?.promptChars[intent] ?? 0);
+  const modelOf = useModelOf();
+  // Several kinds show one model only while they agree on it.
+  const shared = kinds.map((k) => modelOf(k)?.id);
+  const current = shared.every((id) => id === shared[0]) ? modelOf(first) : undefined;
+  const label = useKindLabel(first);
+  const chars = useCanvas((s) =>
+    Math.max(0, ...kinds.map((k) => s.sketchbook?.promptChars[k] ?? 0)),
+  );
   // A model that takes fewer characters than the page's copy is still the
   // person's to pick: the draw crops the end of the copy to fit it.
   const short = (m: ImageModel) => Boolean(m.maxPromptChars && chars > m.maxPromptChars);
@@ -110,7 +119,9 @@ export function ModelPicker({ intent }: { intent: string }) {
       </Button>
     );
   }
-  const list = models.models.filter((m) => m.intents.includes(intent));
+  const list = models.models.filter((m) => kinds.every((k) => m.intents.includes(k)));
+  // No one model draws every kind picked: each keeps its own default.
+  if (intents && list.length === 0) return null;
   const starter = list.filter((m) => m.tier === "starter");
   const pro = list.filter((m) => m.tier === "pro");
   // Radix rather than a native select: an <option> holds text only, and a
@@ -125,7 +136,7 @@ export function ModelPicker({ intent }: { intent: string }) {
     <Select
       value={current?.id ?? ""}
       onValueChange={(id) =>
-        void update({ models: { [intent]: id } }).catch((err) =>
+        void update({ models: Object.fromEntries(kinds.map((k) => [k, id])) }).catch((err) =>
           toastError(err, "Could not change the model"),
         )
       }
@@ -133,9 +144,11 @@ export function ModelPicker({ intent }: { intent: string }) {
       <SelectTrigger
         size="sm"
         className="text-xs"
-        aria-label={intent === "mock" ? "Mock model" : `${label} model`}
+        aria-label={
+          intents ? "Inspiration model" : first === "mock" ? "Mock model" : `${label} model`
+        }
       >
-        <SelectValue />
+        <SelectValue placeholder="Pick a model" />
       </SelectTrigger>
       <SelectContent>
         <SelectGroup>

@@ -12,13 +12,12 @@ describe("start-menu goals", () => {
   test("a repo with UI code offers the host-reading goals plus the self-contained ones", () => {
     const values = hostGoalOptions(true).map((o) => o.value);
     expect(values).toEqual([
-      "setup",
-      "sketchbook",
       "redesign-screen",
+      "custom",
       "redesign-component",
       "capture-site",
-      "custom",
       "sample",
+      "setup",
     ]);
   });
 
@@ -43,7 +42,9 @@ describe("start-menu goals", () => {
 
   test("a new product starts in a sketchbook: it leads the no-host menu, so the init page picks it", () => {
     expect(hostGoalOptions(false)[0]?.value).toBe("sketchbook");
-    expect(hostGoalOptions(true)[0]?.value).toBe("setup");
+    // In an app a sketchbook is how a page is redesigned, picked after the page.
+    expect(hostGoalOptions(true)[0]?.value).toBe("redesign-screen");
+    expect(hostGoalOptions(true).map((o) => o.value)).not.toContain("sketchbook");
   });
 
   test("quit is gone — Ctrl+C cancels instead", () => {

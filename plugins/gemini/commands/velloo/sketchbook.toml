@@ -5,7 +5,8 @@ Use the velloo-sketchbook skill (or the velloo MCP tools directly; the flow is t
 
 Work through the velloo MCP tools: they own the design folder; never edit its
 files by hand. Read `get_sketchbook` first, write the brief from the app's real
-copy, propose three directions that differ from each other, each with its
-tokens, and give the user the canvas link (`?view=sketchbook`) to pick them and
-draw the images. Build the screens they choose from the app's own components.
+copy and give the user the canvas link (`?view=sketchbook`) to correct it and
+pick how many directions to see. Propose those when they ask, each with its
+tokens; they pick them and draw the images there. Build the screens they choose
+from the app's own components.
 """

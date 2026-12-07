@@ -1,4 +1,4 @@
-import { activeDirections, type SketchbookDirection } from "@velloo/schema";
+import type { SketchbookDirection } from "@velloo/schema";
 import { MessageSquare, Pencil, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { useCanvas } from "../../store.ts";
@@ -25,8 +25,7 @@ import { InspirationPicker } from "./InspirationPicker.tsx";
 import { ProposalPanel } from "./ProposalPanel.tsx";
 import { proposeMore, reviseDirection } from "./prompts.ts";
 import { DirectionReferences } from "./References.tsx";
-import { RemixButton } from "./Remix.tsx";
-import { KeepToggle, RemixOf, StepFrame } from "./stage-parts.tsx";
+import { KeepToggle, StepFrame } from "./stage-parts.tsx";
 
 /** Edit a direction's words: its name, its look, and its page. */
 function DirectionEditor({
@@ -191,7 +190,6 @@ function DirectionCard({ direction }: { direction: SketchbookDirection }) {
           {direction.title}
           {kept ? null : <Badge variant="outline">Dropped</Badge>}
         </CardTitle>
-        <RemixOf direction={direction} />
       </CardHeader>
       <CardContent
         className={`grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] ${kept ? "" : "opacity-60"}`}
@@ -279,7 +277,6 @@ function ProposeMore() {
         <Sparkles />
         Ask the agent
       </Button>
-      <RemixButton />
     </div>
   );
 }
@@ -291,18 +288,16 @@ function ProposeMore() {
 export function DirectionsStep() {
   const sketchbook = useCanvas((s) => s.sketchbook?.sketchbook);
   if (!sketchbook) return null;
-  const active = activeDirections(sketchbook);
-  const kept = active.filter((d) => d.picked).length;
   return (
     <StepFrame
       title="Directions"
-      ask={`Each direction in words and in tokens on your own components. Keep the ones worth taking further (${kept} of ${sketchbook.directions.length} kept), edit them or ask for changes, then draw inspiration for the kept ones, or skip ahead.`}
+      ask="Each direction in words and in your components. Keep the ones worth exploring."
       footer={<InspirationPicker />}
     >
       {sketchbook.directions.length === 0 ? (
         <EmptyState
           title="Your agent is proposing directions"
-          hint="Three theme looks that differ from each other and from what you have, each with its tokens. They show here as they land."
+          hint="Theme looks that differ from each other and from what you have, each with its tokens. They show here as they land."
           icon={Sparkles}
         />
       ) : (

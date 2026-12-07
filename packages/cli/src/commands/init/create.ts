@@ -303,6 +303,10 @@ async function startSketchbook(folder: string, answers: WizardAnswers): Promise<
     stage: "brief",
     origin: hasAppToMatch(answers) ? "existing" : "new",
     page: answers.sketchbookPage ?? null,
+    ...(answers.sketchbookScope ? { scope: answers.sketchbookScope } : {}),
+    ...(answers.sketchbookChanges ? { changes: answers.sketchbookChanges } : {}),
+    ...(answers.sketchbookRequest ? { request: answers.sketchbookRequest } : {}),
+    ...(answers.sketchbookComponent ? { component: answers.sketchbookComponent } : {}),
     createdAt: now,
     updatedAt: now,
   });

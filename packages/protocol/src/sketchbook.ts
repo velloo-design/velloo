@@ -4,6 +4,7 @@ import {
   SketchbookOutputSchema,
   SketchbookPageSchema,
   SketchbookProposalSchema,
+  SketchbookScopeSchema,
   SketchbookStageSchema,
   type SketchbookSubject,
   SketchbookSubjectSchema,
@@ -43,8 +44,6 @@ export const SKETCHBOOK_LIMITS = {
   focus: 150,
   /** What to take from a reference; up to three ride with an image's prompt. */
   note: 160,
-  /** What a remix takes from each parent; it rides with the description. */
-  take: 300,
   /** A custom image in the person's words; it rides with the description. */
   ask: 300,
 } as const;
@@ -152,16 +151,6 @@ export const ReferencePatchSchema = z.object({
 });
 export type ReferencePatch = z.infer<typeof ReferencePatchSchema>;
 
-/** A new direction from two others, taking what `take` says from each. */
-export const RemixSchema = z.object({
-  from: z.array(z.string().min(1)).length(2),
-  take: limited("take", "What a remix takes").min(1),
-  title: z.string().min(1).max(80).optional(),
-  /** The new direction's id; default one made from its title. */
-  id: slug.optional(),
-});
-export type Remix = z.infer<typeof RemixSchema>;
-
 /** The inspiration to draw for the picked directions: image kinds, and one in the person's words. */
 export const InspirationSelectionSchema = z.object({
   kinds: z.array(z.string().min(1).max(40)).max(12),
@@ -188,6 +177,11 @@ export const UpdateSketchbookBodySchema = z.object({
   origin: z.enum(["existing", "new"]).nullable().optional(),
   /** The page to redesign; null clears it. */
   page: SketchbookPageSchema.nullable().optional(),
+  /** How many directions the agent proposes. */
+  directionCount: z.number().int().min(1).max(6).optional(),
+  /** `layout` keeps the app's palette and type; `custom` changes what `changes` says. */
+  scope: SketchbookScopeSchema.optional(),
+  changes: z.string().max(2000).optional(),
   /** The Agent-tab session running the sketchbook (the canvas sets it). */
   agentSession: z.string().max(200).nullable().optional(),
   /** The whole brief; replaces the one there. */
@@ -196,8 +190,6 @@ export const UpdateSketchbookBodySchema = z.object({
   directions: z.array(DirectionPatchSchema).max(12).optional(),
   /** References to add, note or remove (see {@link ReferencePatchSchema}). */
   references: z.array(ReferencePatchSchema).max(12).optional(),
-  /** Make a new direction from two others. */
-  remix: RemixSchema.optional(),
   /** Ids to delete outright, images and all (dropping keeps them). */
   removeDirections: z.array(z.string()).optional(),
   /** The inspiration picked to draw, replacing the selection there. */

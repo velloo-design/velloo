@@ -509,25 +509,16 @@ test("the longest brief and direction the limits allow still fit one image promp
     images: [],
     proposal: null,
     references: [],
-    remixOf: [],
-    take: "",
-  };
-  const remix = {
-    titles: ["x".repeat(80), "y".repeat(80)],
-    take: fill(SKETCHBOOK_LIMITS.take),
-    boards: 2,
   };
   for (const kind of PROMPTED_KINDS) {
     for (const fromBoard of [true, false]) {
       // References are dropped from the end once a prompt is past the limit,
-      // so it is the rest, a remix's words included, that has to fit.
-      const withRemix = kind === "moodboard";
+      // so it is the rest that has to fit.
       const prompt = kindPrompt(kind, brief, direction, {
         fromBoard,
         focus: fill(SKETCHBOOK_LIMITS.focus),
         ask: fill(SKETCHBOOK_LIMITS.ask),
         references: [],
-        ...(withRemix ? { remix } : {}),
       });
       expect(prompt?.length ?? Infinity).toBeLessThanOrEqual(MAX_IMAGE_PROMPT);
     }
@@ -937,7 +928,7 @@ test("a Look sketchbook's mock stands in its main page, and its palette and type
   }
 });
 
-// --- References, remix and nudges --------------------------------------------
+// --- References and nudges --------------------------------------------------
 
 /** A PNG `w`×`h`, as a browser screenshot would be. */
 const png = (w: number, h: number) => Png.sync.write(new Png({ width: w, height: h }));
@@ -1043,41 +1034,6 @@ test("a direction's references go to the model after its mood board, said for wh
   const palette = of(sketchbook.directions[0], "palette")[0];
   expect(palette?.fromBoard).toBe(`assets/sketchbook/${id}/poster/board-1.png`);
   expect(palette?.sentWith).toEqual([`assets/sketchbook/${id}/refs/a.png`]);
-});
-
-test("a remix is a new direction from two, and its mood board is drawn from both of theirs", async () => {
-  await updateSketchbook(t.ctx, id, { brief: BRIEF, directions: DIRECTIONS.slice(0, 2) });
-  await generateSketchbook(t.ctx, cloud(), id, { kind: "moodboard" });
-  const r = await updateSketchbook(t.ctx, id, {
-    remix: {
-      from: ["poster", "instrument"],
-      take: "colour from Park poster, type from Field instrument",
-    },
-  });
-  if (!r.ok) throw new Error(refusal(r));
-  const remix = r.value.directions[2];
-  expect(remix).toMatchObject({
-    id: "park-poster-field-instrument",
-    title: "Park poster × Field instrument",
-    remixOf: ["poster", "instrument"],
-    take: "colour from Park poster, type from Field instrument",
-    layout: "An illustrated hero",
-  });
-  expect(remix?.description).toContain("Park poster: Screen-printed park posters");
-  expect(remix?.description).toContain("Field instrument: Swiss grid, safety orange");
-  const same = await updateSketchbook(t.ctx, id, {
-    remix: { from: ["poster", "poster"], take: "x" },
-  });
-  expect(same.ok).toBe(false);
-  requests = [];
-  await generateSketchbook(t.ctx, cloud(), id, {
-    kind: "moodboard",
-    directions: ["park-poster-field-instrument"],
-  });
-  expect(requests[0]?.reference).toHaveLength(2);
-  expect(String(requests[0]?.prompt)).toContain(
-    "This direction remixes two others, Park poster and Field instrument: the first and second attached images are their mood boards. Take colour from Park poster, type from Field instrument.",
-  );
 });
 
 test("a mood board is revised like a mock: bolder, beside the one it revises", async () => {

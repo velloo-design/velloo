@@ -107,6 +107,33 @@ describe("buildHandoffPrompt", () => {
     expect(wantsHandoff({ ...BASE, initialContent: "sketchbook" })).toBe(true);
   });
 
+  test("a sketchbook handoff names what it is for and what may change", () => {
+    const line = (more: Partial<WizardAnswers>) =>
+      buildHandoffPrompt({ ...BASE, initialContent: "sketchbook", ...more }, []);
+    expect(
+      line({ sketchbookPage: { label: "/pricing", route: "/pricing" }, sketchbookScope: "layout" }),
+    ).toContain("for the page /pricing, keeping my palette and type:");
+    expect(line({ sketchbookPage: { label: "Changelog", new: true } })).toContain(
+      "for a new page, Changelog:",
+    );
+    expect(line({ sketchbookRequest: "a referral program page" })).toContain(
+      "for something new in this app: a referral program page:",
+    );
+    expect(
+      line({
+        sketchbookComponent: "the sidebar",
+        sketchbookScope: "custom",
+        sketchbookChanges: "denser",
+      }),
+    ).toContain("for the component the sidebar, changing: denser:");
+    expect(line({ captureUrl: "http://localhost:3000/" })).toContain(
+      "for a page of http://localhost:3000/, once I capture it:",
+    );
+    expect(
+      line({ captureUrl: "http://localhost:3000/", captured: ["http://localhost:3000/a"] }),
+    ).toContain("for the page I captured (`list_captures`): http://localhost:3000/a:");
+  });
+
   test("redesign-screen handoff asks to recreate then explore alternatives", () => {
     const prompt = buildHandoffPrompt(
       { ...BASE, initialContent: "redesign-screen", screenName: "Pricing" },

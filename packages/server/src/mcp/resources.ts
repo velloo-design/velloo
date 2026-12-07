@@ -547,9 +547,11 @@ The sketchbook explores how a design could look before anything is built. It goe
 - **Something new** (\`origin: "new"\`): ask what it is, who it's for and what the first page must say, a few questions at a time, and write the copy with the person.
 - \`product\` is one paragraph naming the product; \`page\` is "the landing page", "the pricing page", "the dashboard home"; \`notes\` holds must-keeps and no-gos.
 
+Then **stop**: the person reads the brief on the canvas, corrects it (it is theirs to edit) and picks how many directions to see. Propose none until they ask.
+
 ## 2. Directions (\`update_sketchbook { directions }\`)
 
-Propose three. Make them differ from each other and from what the app looks like now, and make one a stretch. Each is \`{ id, title, description, layout, proposal }\`:
+Propose as many as the person picked (\`directionCount\`, two unless they changed it). Make them differ from each other and from what the app looks like now, and make one a stretch. \`scope\` narrows what they may change: \`layout\` keeps the app's palette and type (every proposal carries the current theme's tokens), \`custom\` changes what \`changes\` says. Each is \`{ id, title, description, layout, proposal }\`:
 
 - \`description\` is the look in words an image model can draw: the palette with hex values, the type (name the kind: condensed grotesk, Didone serif), texture, imagery, motifs and references. Concrete nouns beat adjectives.
 - \`layout\` is the page in that look: what the hero is, how each section shows its content.
@@ -559,9 +561,7 @@ Then **stop**: the person picks directions on the canvas, where each shows its w
 
 **References.** People often start from "I want it to feel like this site". \`references\` are screenshots they like: uploaded on the canvas, or a page screenshotted from a URL (\`update_sketchbook { references: [{ url, note }] }\`; a stored capture of it is used when there is one; \`path\` takes an image already in assets/). Before proposing, open each one's \`file\` and read its \`note\`, what to take from it (colour, type, density), and draw at least one direction from them: list the reference ids it comes from in the direction's \`references\`. Every image of that direction is then drawn with them attached after its mood board, the prompt saying to take what the note says and not their content. They cost nothing.
 
-**Remix.** \`update_sketchbook { remix: { from: [a, b], take: "colour from A, type and texture from B" } }\` makes a new direction (\`remixOf\`, \`take\`) whose words join both parents'; refine them if the joint reads badly. Its mood board is drawn from both parents' mood boards.
-
-The person drops, edits, restores and remixes directions on the canvas, and sends you asks from it (change this direction, propose two more, design screens from these) as messages. Read \`get_sketchbook\` before acting on one: they may have changed more since.
+The person drops, edits and restores directions on the canvas, and sends you asks from it (change this direction, propose two more, design screens from these) as messages. Read \`get_sketchbook\` before acting on one: they may have changed more since.
 
 ## 3. Inspiration, 4. mocks (\`generate_sketchbook\`)
 

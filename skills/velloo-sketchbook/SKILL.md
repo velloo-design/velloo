@@ -2,8 +2,8 @@
 name: velloo-sketchbook
 description: >-
   Explore how a design could look before building it, with Velloo's sketchbook:
-  write a brief from the app (or with the user, for something new), propose
-  three directions with their tokens, let the user pick them and draw
+  write a brief from the app (or with the user, for something new), let the
+  user correct it, propose the directions they ask for with their tokens, let them pick and draw
   inspiration and full-page mocks on the canvas, and build the screens they
   choose from the app's own components, each direction on its own Look. Use when the user wants a
   redesign, a new look, a fresh direction, or to see options before anything is
@@ -23,8 +23,9 @@ it.
 
 ## Who does what
 
-- **You** write the brief and three directions, each with its token
-  `proposal`, then stop; you answer the user's asks and build the screens.
+- **You** write the brief, then stop: the user corrects it and picks how
+  many directions to see. Then you propose that many, each with its token
+  `proposal`, and stop again; you answer the user's asks and build the screens.
 - **The user** narrows on the canvas (`?view=sketchbook`): picks and edits
   directions, picks the inspiration to draw and the image model, draws and
   redraws the images, and chooses what each screen is designed from (a mock,
@@ -50,7 +51,7 @@ what to avoid) and write the copy with the user before any direction.
 
 ## Directions worth choosing between
 
-- **Three, and different.** Vary the axis that matters: era, material,
+- **As many as asked, and different.** Vary the axis that matters: era, material,
   density, colour temperature, type family. Make one a stretch. Three shades of
   the same tasteful minimalism is one direction.
 - **Away from what the app has.** Read its current theme first; a direction
@@ -69,10 +70,6 @@ what to avoid) and write the copy with the user before any direction.
   sites they like), open each `file` and read its `note` before proposing, and
   draw at least one direction from them: name its source in the description
   and list the reference ids in its `references`, so they go to the image model.
-
-A remix (`update_sketchbook { remix: { from: [a, b], take } }`) joins two
-directions' words around what it takes from each: read the joint description
-back and tighten it when it contradicts itself.
 
 ## Several sketchbooks
 

@@ -100,6 +100,11 @@ export const InitStateSchema = z.object({
   app: InitAppSchema,
   /** A design this directory already has. */
   existing: z.object({ name: z.string(), folder: z.string() }).optional(),
+  /**
+   * The new design goes beside another, so it is named on the page, and in
+   * the repository its folder follows the name.
+   */
+  secondDesign: z.boolean().optional(),
   /** Where the design goes was chosen on the command line; the page doesn't ask. */
   fixed: z.object({ storage: InitStorageSchema, folder: z.string() }).optional(),
   /**
@@ -154,8 +159,18 @@ export const InitCreateBodySchema = z.strictObject({
   goal: InitGoalSchema,
   /** For `redesign-screen`: one of the app's routes, by id … */
   routeId: z.string().max(500).optional(),
-  /** … or a screen the app doesn't have yet. */
+  /** … or one named, which the app has (found by the agent) … */
   screenName: z.string().max(200).optional(),
+  /** … or doesn't have yet: `screenName` is a new page's. */
+  newPage: z.boolean().optional(),
+  /**
+   * Explore the start in a sketchbook: a page, something new, a component or
+   * the pages captured. The `sketchbook` goal (no app) always is one.
+   */
+  sketchbook: z.boolean().optional(),
+  /** For a sketchbook on something the app has: `layout` keeps its palette and type, `custom` changes what `changes` says. */
+  sketchbookScope: z.enum(["all", "layout", "custom"]).optional(),
+  changes: z.string().max(2000).optional(),
   component: z.string().max(2000).optional(),
   request: z.string().max(10_000).optional(),
   captureUrl: z.string().max(2000).optional(),

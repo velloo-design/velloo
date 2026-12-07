@@ -148,9 +148,7 @@ interface KindOptions {
   focus?: string | undefined;
   /** A Look sketchbook has no page: its palette and type are drawn on a stand-in layout. */
   subject?: "page" | "look" | undefined;
-  /** A remix's parents' titles, what it takes, and how many of their mood boards are attached. */
-  remix?: { titles: string[]; take: string; boards: number } | undefined;
-  /** References attached after the mood board and a remix's boards, in order. */
+  /** References attached after the mood board, in order. */
   references?: readonly PromptReference[] | undefined;
 }
 
@@ -166,25 +164,13 @@ const host = (url: string | undefined): string => {
 const ORDINAL = ["first", "second", "third", "fourth", "fifth"];
 
 /**
- * The images attached beside the mood board, said for what they are: a
- * remix's parent boards, then the references, each taken for its note and
+ * The images attached beside the mood board, said for what they are: the
+ * references, each taken for its note and
  * never for its content (a model given a screenshot otherwise redraws it).
  */
 function attachments(opts: KindOptions): string {
   let at = opts.fromBoard ? Math.max(1, opts.art?.length ?? 0) : 0;
   const parts: string[] = [];
-  const remix = opts.remix;
-  if (remix) {
-    const titles = remix.titles.join(" and ");
-    if (remix.boards > 0) {
-      parts.push(
-        `This direction remixes two others, ${titles}: the ${remix.boards === 1 ? `${ORDINAL[at]} attached image is a mood board` : `${ORDINAL[at]} and ${ORDINAL[at + 1]} attached images are their mood boards`}. Take ${sentence(remix.take)}`,
-      );
-      at += remix.boards;
-    } else {
-      parts.push(`This direction remixes two others, ${titles}. Take ${sentence(remix.take)}`);
-    }
-  }
   for (const ref of opts.references ?? []) {
     const site = host(ref.url);
     const take = ref.note.trim().replace(/[.!?]+$/, "") || "its overall feel";

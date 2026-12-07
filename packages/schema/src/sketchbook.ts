@@ -37,6 +37,9 @@ export type SketchbookStage = z.infer<typeof SketchbookStageSchema>;
 export const SketchbookSubjectSchema = z.enum(["page", "look"]);
 export type SketchbookSubject = z.infer<typeof SketchbookSubjectSchema>;
 
+export const SketchbookScopeSchema = z.enum(["all", "layout", "custom"]);
+export type SketchbookScope = z.infer<typeof SketchbookScopeSchema>;
+
 /**
  * The kinds of image a direction is drawn as. The cloud lists the ones it
  * draws (`group=sketchbook`); a kind it adds later is kept as written.
@@ -87,8 +90,8 @@ export const SketchbookImageSchema = z.object({
    */
   excluded: z.boolean().default(false),
   /**
-   * The other images sent with the prompt, in order: a remix's parent mood
-   * boards, then the direction's references.
+   * The other images sent with the prompt, in order: the direction's
+   * references.
    */
   sentWith: z.array(z.string()).optional(),
   width: z.number().int().positive().optional(),
@@ -184,10 +187,6 @@ export const SketchbookDirectionSchema = z.object({
   proposal: SketchbookProposalSchema.nullable().default(null),
   /** The sketchbook's references it is drawn from, by id: each goes to the image model. */
   references: z.array(z.string()).default([]),
-  /** The two directions it remixes, when it is a remix. */
-  remixOf: z.array(z.string()).default([]),
-  /** What a remix takes from each ("colour from A, type and texture from B"). */
-  take: z.string().default(""),
 });
 export type SketchbookDirection = z.infer<typeof SketchbookDirectionSchema>;
 
@@ -225,6 +224,8 @@ export const SketchbookPageSchema = z.object({
   captureId: z.string().max(200).optional(),
   /** A screen on the canvas that already shows it. */
   screenId: z.string().max(200).optional(),
+  /** A page the app doesn't have yet, so there is nothing to read: it is designed new, in the app. */
+  new: z.boolean().optional(),
 });
 export type SketchbookPage = z.infer<typeof SketchbookPageSchema>;
 
@@ -257,6 +258,20 @@ export const SketchbookFileSchema = z.object({
   origin: z.enum(["existing", "new"]).nullable().default(null),
   /** For a redesign, the page picked on the start page; null leaves it to the agent to ask. */
   page: SketchbookPageSchema.nullable().default(null),
+  /** How many directions the agent proposes, picked once the brief is written. */
+  directionCount: z.number().int().min(1).max(6).default(2),
+  /**
+   * What the directions may change: `all`; `layout` — composition, density
+   * and imagery in the app's own palette and type, for a redesign that keeps
+   * the look; or `custom`, what `changes` says.
+   */
+  scope: SketchbookScopeSchema.default("all"),
+  /** For `custom` scope: what the person wants changed, in their words. */
+  changes: z.string().max(2000).default(""),
+  /** Something new for the app, in the person's words, when that is what the sketchbook is for. */
+  request: z.string().max(10_000).default(""),
+  /** A component or region of the page to redesign, the rest of the page kept. */
+  component: z.string().max(2000).default(""),
   /**
    * The canvas's Agent-tab session running the sketchbook, so opening the
    * sketchbook brings its conversation back, and reopening the

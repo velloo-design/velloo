@@ -10,8 +10,8 @@ import { SketchbookFileSchema } from "@velloo/schema";
 import { $, $$, domSuite, interact, mount, settle, text } from "./dom.ts";
 
 /**
- * References, which no stage after the start page has a panel for, a direction's own, the remix
- * dialog, and the nudges on a mood board.
+ * References, which no stage after the start page has a panel for, a direction's own, a
+ * custom image's heading, and the nudges on a mood board.
  */
 
 mock.module("../toast.ts", () => ({
@@ -53,21 +53,16 @@ const sketchbook = SketchbookFileSchema.parse({
       id: "poster",
       title: "Park poster",
       description: "Screen-printed",
-      images: [image("moodboard", "poster/board-1.png")],
+      images: [
+        image("moodboard", "poster/board-1.png"),
+        { ...image("custom", "poster/custom-1.png"), ask: "the product on a desk at night" },
+      ],
       references: ["linear"],
     },
     {
       id: "instrument",
       title: "Field instrument",
       description: "Swiss grid",
-      remixOf: ["poster", "poster"],
-    },
-    {
-      id: "mix",
-      title: "Mix",
-      description: "Both",
-      remixOf: ["poster", "instrument"],
-      take: "colour from Park poster",
     },
   ],
 });
@@ -125,12 +120,6 @@ afterEach(async () => {
   for (const view of views.splice(0)) await view.unmount();
 });
 
-const button = (label: RegExp) => {
-  const found = $$("button").find((b) => label.test(text(b).trim()));
-  if (!found) throw new Error(`no button ${label}`);
-  return found;
-};
-
 const openMenu = (trigger: HTMLElement) =>
   interact(() => {
     trigger.dispatchEvent(
@@ -138,7 +127,7 @@ const openMenu = (trigger: HTMLElement) =>
     );
   });
 
-domSuite("sketchbook references, remix and nudges", () => {
+domSuite("sketchbook references, custom images and nudges", () => {
   test("references are picked on the start page: no stage of the flow has a panel for them", async () => {
     views.push(await mount(<SketchbookView />));
     await settle(10);
@@ -168,33 +157,22 @@ domSuite("sketchbook references, remix and nudges", () => {
     expect($("[data-sketchbook-references]")).toBeNull();
   });
 
-  test("a direction toggles the references it is drawn from, and a remix says what it took", async () => {
+  test("a direction toggles the references it is drawn from", async () => {
     views.push(await mount(<SketchbookView />));
     await settle(10);
     const card = $('[data-direction="instrument"]') as HTMLElement;
     const ref = card.querySelector('button[aria-pressed="false"]') as HTMLElement;
     await interact(() => ref.click());
     expect(updates).toContainEqual({ directions: [{ id: "instrument", references: ["linear"] }] });
-    expect(text($('[data-direction="mix"] [data-remix-of]'))).toBe(
-      "A remix of Park poster and Field instrument: colour from Park poster",
-    );
   });
 
-  test("remixing two directions sends what to take from each", async () => {
+  test("a custom image is headed by the words it was drawn from", async () => {
+    useCanvas.setState({ sketchbookStep: "inspiration" });
     views.push(await mount(<SketchbookView />));
     await settle(10);
-    await interact(() => button(/^Remix two$/).click());
-    await settle(10);
-    const take = $("#sketchbook-remix-take") as HTMLTextAreaElement;
-    expect(take.value).toBe("colour from Park poster, type and texture from Field instrument");
-    await interact(() => button(/^Remix$/).click());
-    await settle(10);
-    expect(updates).toContainEqual({
-      remix: {
-        from: ["poster", "instrument"],
-        take: "colour from Park poster, type and texture from Field instrument",
-      },
-    });
+    const heading = $('[data-direction="poster"] [data-kind="custom"] h3') as HTMLElement;
+    expect(text(heading)).toBe("Custom image — the product on a desk at night");
+    expect(heading.className).toContain("truncate");
   });
 
   test("a mood board is nudged bolder, beside itself", async () => {

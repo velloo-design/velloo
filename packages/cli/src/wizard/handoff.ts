@@ -57,6 +57,31 @@ function steps(answers: WizardAnswers, ...rest: string[]): string[] {
   );
 }
 
+/** What a sketchbook in an app is for, as its start line names it, with what may change. */
+function sketchbookSubject(answers: WizardAnswers): string {
+  const page = answers.sketchbookPage;
+  // One numbered step: a request typed in paragraphs is said on one line.
+  const request = answers.sketchbookRequest?.replace(/\s+/g, " ").trim();
+  const component = answers.sketchbookComponent?.trim();
+  const subject = request
+    ? `something new in this app: ${request}`
+    : component
+      ? `the component ${component}${page ? ` on ${page.label}` : ""}`
+      : answers.captured?.length
+        ? `the page I captured (\`list_captures\`): ${answers.captured[0]}`
+        : answers.captureUrl
+          ? `a page of ${answers.captureUrl}, once I capture it`
+          : page
+            ? page.new
+              ? `a new page, ${page.label}`
+              : `the page ${page.label}`
+            : "this app";
+  if (answers.sketchbookScope === "layout") return `${subject}, keeping my palette and type`;
+  const changes = answers.sketchbookChanges?.trim();
+  if (answers.sketchbookScope === "custom" && changes) return `${subject}, changing: ${changes}`;
+  return subject;
+}
+
 /** Whether this init mode should offer an agent handoff prompt. */
 export function wantsHandoff(answers: WizardAnswers): boolean {
   switch (answers.initialContent) {
@@ -122,15 +147,11 @@ function goalLines(answers: WizardAnswers, screens: Screen[]): string[] {
       ];
     }
     case "sketchbook": {
-      // The page picked and what to do with it are in the sketchbook
-      // itself, which init has written: get_sketchbook says the rest.
-      const page = answers.sketchbookPage?.label;
-      return hasAppToMatch(answers)
-        ? steps(
-            answers,
-            `Start a Velloo sketchbook for ${page ? `the page ${page}` : "this app"}: \`get_sketchbook\` says what to do next.`,
-          )
-        : ["Start a Velloo sketchbook for something new: `get_sketchbook` says what to do next."];
+      // What to do with it is in the sketchbook itself, which init has
+      // written: get_sketchbook says the rest.
+      const next = "`get_sketchbook` says what to do next.";
+      if (!hasAppToMatch(answers)) return [`Start a Velloo sketchbook for something new: ${next}`];
+      return steps(answers, `Start a Velloo sketchbook for ${sketchbookSubject(answers)}: ${next}`);
     }
     default:
       return [

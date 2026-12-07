@@ -203,6 +203,8 @@ export {
   type SketchbookProposal,
   SketchbookProposalSchema,
   type SketchbookReference,
+  type SketchbookScope,
+  SketchbookScopeSchema,
   type SketchbookStage,
   SketchbookStageSchema,
   type SketchbookSubject,

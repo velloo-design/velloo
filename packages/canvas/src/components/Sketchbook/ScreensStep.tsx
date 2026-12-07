@@ -161,7 +161,7 @@ export function ScreensStep() {
   return (
     <StepFrame
       title="Screens"
-      ask={`Keep the directions to design screens from (${kept} of ${candidates.length} kept). Your agent designs each one from everything in its set: the brief, its words and tokens, its inspiration and its mocks. Each kept direction becomes a theme look with those images and its own board, or make one a theme look now. Leave out any image you don't want sent with it. Keep talking to your agent in the Agent tab to take the screens further.`}
+      ask="Your agent designs real screens from each kept direction, with your components."
       footer={
         <>
           <ScreenCountPicker />
