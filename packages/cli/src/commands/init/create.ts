@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { SketchbookFileSchema } from "@velloo/schema";
+import { SketchbookFileSchema, type SketchbookPage } from "@velloo/schema";
 import { writeFeedbackContactOk, writeRepoFeedback } from "@velloo/server";
 import pc from "picocolors";
 import type { AgentWiring } from "../../connect/index.ts";
@@ -292,6 +292,16 @@ export async function createDesign(
 }
 
 /**
+ * The page a sketchbook starts on: the one picked, or a capture start's URL
+ * until it is captured (the capture replaces it), or none for the agent to ask.
+ */
+export function sketchbookStartPage(answers: WizardAnswers): SketchbookPage | null {
+  if (answers.sketchbookPage) return answers.sketchbookPage;
+  const url = answers.captureUrl;
+  return url ? { label: url.slice(0, 200), captureUrl: url } : null;
+}
+
+/**
  * A sketchbook start: the redesign or the new design it is, and the page
  * picked, written before the agent is, so its first read of the sketchbook
  * already says what to do.
@@ -302,7 +312,7 @@ async function startSketchbook(folder: string, answers: WizardAnswers): Promise<
     version: 1,
     stage: "brief",
     origin: hasAppToMatch(answers) ? "existing" : "new",
-    page: answers.sketchbookPage ?? null,
+    page: sketchbookStartPage(answers),
     ...(answers.sketchbookScope ? { scope: answers.sketchbookScope } : {}),
     ...(answers.sketchbookChanges ? { changes: answers.sketchbookChanges } : {}),
     ...(answers.sketchbookRequest ? { request: answers.sketchbookRequest } : {}),

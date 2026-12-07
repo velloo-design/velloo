@@ -99,6 +99,9 @@ function briefWords(sketchbook: SketchbookFile): string {
   if (page?.new) {
     return `The person wants a new page for the app, which it doesn't have yet: ${page.label}. Read a few of the app's pages from the codebase for its conventions, and ask what this one must say (unless they said), a few questions at a time; ${write}`;
   }
+  if (page?.captureUrl && !page.captureId) {
+    return `The person wants to redesign the page at ${page.captureUrl}, not captured yet: capture it first (start_capture_session; they sign in if it asks), then read it from the capture, its real copy top to bottom; ${write}`;
+  }
   const component = sketchbook.component.trim();
   const where = page
     ? [

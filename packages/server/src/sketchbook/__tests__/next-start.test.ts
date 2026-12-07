@@ -63,6 +63,18 @@ describe("a sketchbook's start in the agent's next step", () => {
     ).toContain('The person said what to change: "a bolder hero"');
   });
 
+  test("a page still to capture is captured before the brief, and once captured is read from it", () => {
+    const pending = book({
+      page: { label: "http://localhost:3000/", captureUrl: "http://localhost:3000/" },
+    });
+    expect(briefStep(pending)).toContain(
+      "the page at http://localhost:3000/, not captured yet: capture it first",
+    );
+    const captured = book({ page: { label: "Home", captureId: "cap1" } });
+    expect(briefStep(captured)).toContain("captured as cap1 (get_capture)");
+    expect(briefStep(captured)).toContain("from the capture");
+  });
+
   test("a new page, something new and a component each start their own way", () => {
     expect(briefStep(book({ page: { label: "Changelog", new: true } }))).toContain(
       "a new page for the app, which it doesn't have yet: Changelog",
