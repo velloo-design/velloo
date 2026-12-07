@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { listSketchbooks, updateSketchbook } from "../../../sketchbook/sketchbook.ts";
 import { type TestContext, testContext } from "../../../testing/design-folder.ts";
 import type { McpResult } from "../result.ts";
 import { registerSketchbookTools } from "../sketchbook.ts";
@@ -135,4 +136,59 @@ test("generating without a cloud says how to get one, before anything is spent",
   const { isError, body } = await call("generate_sketchbook", { kind: "moodboard" });
   expect(isError).toBe(true);
   expect(JSON.stringify(body)).toContain("velloo login");
+});
+
+test("a kept look's own pairs under AA aren't the agent's to fix; its others still are", async () => {
+  // The app's own primary pair is under AA, as dine-dash's is (3.8:1).
+  t = await testContext({
+    theme: { colors: { primary: { DEFAULT: "#E4572E", foreground: "#FBF8F3" } } } as never,
+  });
+  await call("update_sketchbook", { brief: BRIEF });
+  const id = (await listSketchbooks(t.ctx.folder.root))[0]?.id as string;
+  const roles = ["background", "foreground", "card", "muted", "border"];
+  const proposal = (primary: string) => ({
+    tokens: {
+      ...Object.fromEntries(
+        ["colors", "colorsDark"].flatMap((s) =>
+          roles.map((r) => [`${s}.${r}`, r === "foreground" ? "#111111" : "#FFFFFF"]),
+        ),
+      ),
+      "colors.primary.DEFAULT": primary,
+      "colors.primary.foreground": "#FBF8F3",
+      "colorsDark.primary.DEFAULT": primary,
+      "colorsDark.primary.foreground": "#FBF8F3",
+    },
+    fonts: [],
+  });
+  const write = async () =>
+    (
+      await call("update_sketchbook", {
+        id,
+        directions: [
+          {
+            id: "ledger",
+            title: "Ledger",
+            description: "Figures first",
+            layout: "A table of stats",
+            proposal: proposal("#E4572E"),
+          },
+        ],
+      })
+    ).body;
+  const underAA = (body: Record<string, unknown>) =>
+    ((body.directions as { underAA?: { pair: string }[] }[])[0]?.underAA ?? []).map((p) => p.pair);
+
+  // With the look open, the app's pair is the agent's to fix.
+  const open = await write();
+  expect(underAA(open).length).toBeGreaterThan(0);
+  expect(String(open.next)).toContain("Fix the pairs under AA");
+
+  // Layout only: the same proposal copies the app's own pair, as asked.
+  await updateSketchbook(t.ctx, id, { scope: "layout" });
+  const kept = await write();
+  expect(underAA(kept).filter((p) => /primary/i.test(p))).toEqual([]);
+  expect(String(kept.next)).not.toContain("Fix the pairs under AA");
+  expect(String((await call("get_sketchbook", { id })).body.next)).not.toContain(
+    "Fix the pairs under AA",
+  );
 });
