@@ -226,6 +226,11 @@ export const SketchbookPageSchema = z.object({
   screenId: z.string().max(200).optional(),
   /** A page the app doesn't have yet, so there is nothing to read: it is designed new, in the app. */
   new: z.boolean().optional(),
+  /**
+   * A page still to be captured, at this URL: the person skipped capturing it
+   * at the start, so the agent captures it before writing the brief.
+   */
+  captureUrl: z.string().max(2000).optional(),
 });
 export type SketchbookPage = z.infer<typeof SketchbookPageSchema>;
 
