@@ -204,6 +204,15 @@ body,
   overscroll-behavior: none;
 }
 
+/* Below this the top bar's controls no longer fit even with their labels
+ * hidden, so a narrower window scrolls sideways instead of overlapping them. */
+body {
+  min-width: 960px;
+}
+html {
+  overflow-x: auto;
+}
+
 /*
  * Tailwind v4 changed the default border color from `gray-200` (v3) to
  * `currentColor`. Without this rule, bare `border`/`border-b`/`border-r`
