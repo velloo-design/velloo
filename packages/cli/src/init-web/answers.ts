@@ -33,8 +33,8 @@ export interface InitRun {
 
 /**
  * The in-repo folder: `velloo` for the first design, and beside it one named
- * for the design for a second (`velloo-marketing`), so each folder says which
- * design it holds.
+ * for the design for a second ("Marketing site" in `marketing-site`), so each
+ * folder says which design it holds.
  */
 export function repositoryFolderName(
   run: Pick<InitRun, "secondFolder">,
@@ -48,7 +48,7 @@ export function repositoryFolderName(
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
     .slice(0, 60);
-  return slug ? `velloo-${slug}` : "velloo-2";
+  return slug || "design";
 }
 
 export interface Place {
@@ -146,23 +146,19 @@ export function answersFor(
   let detected = reading.found ? reading.detected : undefined;
 
   const extra: Partial<WizardAnswers> = {};
+  // In an app any start but the sample and the setup can be explored in a sketchbook.
+  const viaSketchbook =
+    goal === "sketchbook" ||
+    (body.sketchbook === true &&
+      reading.found &&
+      (goal === "redesign-screen" ||
+        goal === "custom" ||
+        goal === "redesign-component" ||
+        goal === "capture-site"));
   if (goal === "redesign-screen") {
     const route = body.routeId ? reading.routes.find((r) => r.id === body.routeId) : undefined;
-    const screenName = route?.name ?? text(body.screenName);
-    if (!screenName) return { problem: "Pick one of your app's screens, or name one." };
-    extra.screenName = screenName;
-    if (route) {
-      extra.selectedRoutes = [route];
-      // In a repo with several apps, the screen's own app is the one to read.
-      if (route.appRel) {
-        scanRoot = join(appRoot, route.appRel);
-        detected = detectHost(scanRoot, appRoot);
-      }
-    }
-  } else if (goal === "sketchbook") {
-    if (reading.found) {
-      const route = body.routeId ? reading.routes.find((r) => r.id === body.routeId) : undefined;
-      const typed = text(body.screenName);
+    const typed = text(body.screenName);
+    if (viaSketchbook) {
       if (route) {
         extra.sketchbookPage = {
           label: route.routePath,
@@ -172,25 +168,46 @@ export function answersFor(
       } else if (typed) {
         extra.sketchbookPage = { label: typed, ...(body.newPage ? { new: true } : {}) };
       }
-      // A page the app doesn't have yet has no look of its own to keep or leave.
-      if (body.sketchbookScope && !body.newPage) extra.sketchbookScope = body.sketchbookScope;
+    } else {
+      const screenName = route?.name ?? typed;
+      if (!screenName) return { problem: "Pick one of your app's screens, or name one." };
+      extra.screenName = screenName;
+      if (route) extra.selectedRoutes = [route];
     }
-    if (body.directionCount) extra.sketchbookDirections = body.directionCount;
+    // In a repo with several apps, the screen's own app is the one to read.
+    if (route?.appRel) {
+      scanRoot = join(appRoot, route.appRel);
+      detected = detectHost(scanRoot, appRoot);
+    }
   } else if (goal === "redesign-component") {
     const component = text(body.component);
     if (!component)
       return { problem: "Describe the component so the agent knows what to redesign." };
-    extra.componentDescription = component;
+    if (viaSketchbook) extra.sketchbookComponent = component;
+    else extra.componentDescription = component;
   } else if (goal === "custom") {
     const request = text(body.request);
     if (!request) return { problem: "Describe what you want designed." };
-    extra.customRequest = request;
+    if (viaSketchbook) extra.sketchbookRequest = request;
+    else extra.customRequest = request;
   } else if (goal === "capture-site") {
     const url = text(body.captureUrl);
     const problem = url ? captureUrlProblem(url) : "Enter the URL of the site to design from.";
     if (problem || !url) return { problem: problem ?? "Enter a URL." };
     extra.captureUrl = url;
-    extra.customRequest = `Recreate the pages I capture from ${url}, then explore alternatives.`;
+    if (!viaSketchbook)
+      extra.customRequest = `Recreate the pages I capture from ${url}, then explore alternatives.`;
+  }
+  if (viaSketchbook && reading.found) {
+    // Something new has no look of its own to keep or leave.
+    const existing = goal !== "custom" && !body.newPage;
+    const scope = existing ? body.sketchbookScope : undefined;
+    if (scope && scope !== "all") {
+      const changes = text(body.changes);
+      if (scope === "custom" && !changes) return { problem: "Say what you want changed." };
+      extra.sketchbookScope = scope;
+      if (scope === "custom") extra.sketchbookChanges = changes;
+    }
   }
 
   const sample = goal === "sample";
@@ -217,7 +234,7 @@ export function answersFor(
       library,
       source: WIZARD_PROVIDERS[library].defaultSource,
       componentsRelative: componentsDirFor(appRoot, scanRoot, run.inheritComponentsDir),
-      initialContent: CONTENT[goal],
+      initialContent: viaSketchbook ? "sketchbook" : CONTENT[goal],
       // Only the sample wears the house theme; a start from the app is neutral
       // until its own theme is found, which `resolveTheme` then prefers.
       themePreset: sample ? DEFAULT_THEME_PRESET : NEUTRAL_THEME_PRESET,

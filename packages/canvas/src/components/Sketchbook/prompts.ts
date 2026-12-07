@@ -33,6 +33,10 @@ export function startPrompt(
   return said ? `${start} What I want: ${said}` : start;
 }
 
+/** The ask once the person has read the brief: "Propose 2 directions." */
+export const proposeDirections = (count: number) =>
+  `I've read the brief. Propose ${count === 1 ? "a direction" : `${count} directions`}.`;
+
 export const proposeMore = (count: number, note: string) =>
   `Propose ${count} more direction${count === 1 ? "" : "s"}${note.trim() ? `: ${note.trim()}` : "."}`;
 

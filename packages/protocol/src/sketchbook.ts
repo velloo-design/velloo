@@ -191,8 +191,9 @@ export const UpdateSketchbookBodySchema = z.object({
   page: SketchbookPageSchema.nullable().optional(),
   /** How many directions the agent proposes. */
   directionCount: z.number().int().min(1).max(6).optional(),
-  /** `layout` keeps the app's palette and type; `all` lets the directions change them. */
+  /** `layout` keeps the app's palette and type; `custom` changes what `changes` says. */
   scope: SketchbookScopeSchema.optional(),
+  changes: z.string().max(2000).optional(),
   /** The Agent-tab session running the sketchbook (the canvas sets it). */
   agentSession: z.string().max(200).nullable().optional(),
   /** The whole brief; replaces the one there. */

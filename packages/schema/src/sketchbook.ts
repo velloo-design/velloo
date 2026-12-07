@@ -37,7 +37,7 @@ export type SketchbookStage = z.infer<typeof SketchbookStageSchema>;
 export const SketchbookSubjectSchema = z.enum(["page", "look"]);
 export type SketchbookSubject = z.infer<typeof SketchbookSubjectSchema>;
 
-export const SketchbookScopeSchema = z.enum(["all", "layout"]);
+export const SketchbookScopeSchema = z.enum(["all", "layout", "custom"]);
 export type SketchbookScope = z.infer<typeof SketchbookScopeSchema>;
 
 /**
@@ -262,14 +262,20 @@ export const SketchbookFileSchema = z.object({
   origin: z.enum(["existing", "new"]).nullable().default(null),
   /** For a redesign, the page picked on the start page; null leaves it to the agent to ask. */
   page: SketchbookPageSchema.nullable().default(null),
-  /** How many directions the agent proposes. */
-  directionCount: z.number().int().min(1).max(6).default(3),
+  /** How many directions the agent proposes, picked once the brief is written. */
+  directionCount: z.number().int().min(1).max(6).default(2),
   /**
-   * What the directions may change: `all`, or `layout` — composition, density
+   * What the directions may change: `all`; `layout` — composition, density
    * and imagery in the app's own palette and type, for a redesign that keeps
-   * the look.
+   * the look; or `custom`, what `changes` says.
    */
   scope: SketchbookScopeSchema.default("all"),
+  /** For `custom` scope: what the person wants changed, in their words. */
+  changes: z.string().max(2000).default(""),
+  /** Something new for the app, in the person's words, when that is what the sketchbook is for. */
+  request: z.string().max(10_000).default(""),
+  /** A component or region of the page to redesign, the rest of the page kept. */
+  component: z.string().max(2000).default(""),
   /**
    * The canvas's Agent-tab session running the sketchbook, so opening the
    * sketchbook brings its conversation back, and reopening the

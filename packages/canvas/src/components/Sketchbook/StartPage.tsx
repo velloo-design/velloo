@@ -32,7 +32,7 @@ const WORDS: Record<
 > = {
   page: {
     intro:
-      "Your agent writes a brief and three directions, each with its colours and type. You narrow them down while image models draw inspiration and full-page mocks you can revise in words. The ones you choose inspire the screens your agent designs, with your components and your design's rules.",
+      "Your agent writes a brief for you to correct, then the directions you ask for, each with its colours and type. You narrow them down while image models draw inspiration and full-page mocks you can revise in words. The ones you choose inspire the screens your agent designs, with your components and your design's rules.",
     origins: {
       existing: {
         title: "Redesign a page of this app",
@@ -60,7 +60,7 @@ const WORDS: Record<
   },
   look: {
     intro:
-      "Your agent proposes three directions, each a palette and a type pairing, in light and dark. You keep the ones you like, see them drawn as inspiration and mocks, and keep one as a theme look your screens are designed with.",
+      "Your agent proposes the directions you ask for, each a palette and a type pairing, in light and dark. You keep the ones you like, see them drawn as inspiration and mocks, and keep one as a theme look your screens are designed with.",
     origins: {
       existing: {
         title: "A theme look for this app",

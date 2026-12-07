@@ -547,9 +547,11 @@ The sketchbook explores how a design could look before anything is built. It goe
 - **Something new** (\`origin: "new"\`): ask what it is, who it's for and what the first page must say, a few questions at a time, and write the copy with the person.
 - \`product\` is one paragraph naming the product; \`page\` is "the landing page", "the pricing page", "the dashboard home"; \`notes\` holds must-keeps and no-gos.
 
+Then **stop**: the person reads the brief on the canvas, corrects it (it is theirs to edit) and picks how many directions to see. Propose none until they ask.
+
 ## 2. Directions (\`update_sketchbook { directions }\`)
 
-Propose three. Make them differ from each other and from what the app looks like now, and make one a stretch. Each is \`{ id, title, description, layout, proposal }\`:
+Propose as many as the person picked (\`directionCount\`, two unless they changed it). Make them differ from each other and from what the app looks like now, and make one a stretch. \`scope\` narrows what they may change: \`layout\` keeps the app's palette and type (every proposal carries the current theme's tokens), \`custom\` changes what \`changes\` says. Each is \`{ id, title, description, layout, proposal }\`:
 
 - \`description\` is the look in words an image model can draw: the palette with hex values, the type (name the kind: condensed grotesk, Didone serif), texture, imagery, motifs and references. Concrete nouns beat adjectives.
 - \`layout\` is the page in that look: what the hero is, how each section shows its content.

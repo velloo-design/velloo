@@ -30,59 +30,88 @@ export function briefStep(sketchbook: SketchbookFile): string {
 
 const NUMBERS = ["one", "two", "three", "four", "five", "six"];
 
-/** "propose three directions that differ from each other", as many as the person asked for. */
-function proposeDirections(sketchbook: SketchbookFile): string {
+/**
+ * "Propose two directions that differ from each other in layout, …": as
+ * many as the person picked once the brief was written, differing in what
+ * they may change.
+ */
+function proposeStep(sketchbook: SketchbookFile): string {
   const n = sketchbook.directionCount;
-  return n === 1
-    ? "propose one direction"
-    : `propose ${NUMBERS[n - 1] ?? n} directions that differ from each other`;
+  const count = n === 1 ? "one direction" : `${NUMBERS[n - 1] ?? n} directions`;
+  const look = sketchbook.subject === "look";
+  const differ =
+    n === 1
+      ? ""
+      : look
+        ? " that differ from each other in palette (hex values) and type pairing (Google Fonts)"
+        : sketchbook.scope === "layout"
+          ? " that differ from each other in layout"
+          : " that differ from each other and from what the app looks like now";
+  return `Propose ${count}${differ} (update_sketchbook { directions }), each with its proposal.${look ? "" : scopeWords(sketchbook)}${sketchbook.component.trim() ? " Each redesigns only the part of the page the brief names; the rest of the page stays as it is." : ""}`;
 }
 
 /**
- * A layout-only redesign keeps the app's look: every proposal carries the
- * current theme's colours and fonts unchanged, so its Look is the app's own.
+ * What a redesign may change, when the person narrowed it. Layout only keeps
+ * the app's look: every proposal carries the current theme's colours and
+ * fonts unchanged, so its Look is the app's own.
  */
-function keepLook(sketchbook: SketchbookFile): string {
-  if (sketchbook.scope !== "layout") return "";
-  return " The person wants the layout redesigned, not the look: keep the app's palette and type. Each proposal copies the current theme's colours and fonts unchanged (get_theme); the directions differ in composition, hierarchy, density and imagery.";
+function scopeWords(sketchbook: SketchbookFile): string {
+  if (sketchbook.scope === "layout")
+    return " The person wants the layout redesigned, not the look: keep the app's palette and type. Each proposal copies the current theme's colours and fonts unchanged (get_theme); the directions differ in composition, hierarchy, density and imagery.";
+  const changes = sketchbook.changes.trim();
+  if (sketchbook.scope === "custom" && changes)
+    return ` The person said what to change: "${changes}". Change that, and keep the rest of the app's look; a proposal keeps the current theme's tokens wherever what they asked leaves them alone.`;
+  return "";
 }
 
+/** The brief done, the person reads it before any direction is proposed. */
+const STOP_AFTER_BRIEF =
+  "then stop: the person reads the brief on the canvas, corrects anything that's wrong and picks how many directions to see. Don't propose directions until they ask. The guide is velloo://guide/sketchbook.";
+
 function briefWords(sketchbook: SketchbookFile): string {
-  const differ =
-    sketchbook.subject === "look"
-      ? ", in palette (hex values) and type pairing (Google Fonts)"
-      : sketchbook.directionCount > 1
-        ? sketchbook.scope === "layout"
-          ? " in layout"
-          : " and from what the app looks like now"
-        : "";
-  const propose = `${proposeDirections(sketchbook)}${differ}, each with its proposal of tokens (update_sketchbook { directions }); the guide is velloo://guide/sketchbook.${sketchbook.subject === "look" ? "" : keepLook(sketchbook)}`;
   if (sketchbook.subject === "look") {
     const read =
       sketchbook.origin === "new"
         ? "ask what the product is, who it's for and the mood it should have, a few questions at a time"
         : "read what the product is from the codebase, and ask the person the mood they want and what to keep";
-    return `This sketchbook explores a Look, with no page: ${read}; then write the brief (update_sketchbook { brief: { origin, product, notes } }, no page or copy) and ${propose}`;
+    return `This sketchbook explores a Look, with no page: ${read}; then write the brief (update_sketchbook { brief: { origin, product, notes } }, no page or copy), ${STOP_AFTER_BRIEF}`;
   }
+  const wishes =
+    sketchbook.scope === "layout"
+      ? " Put in `notes` that the palette and type stay."
+      : sketchbook.scope === "custom" && sketchbook.changes.trim()
+        ? ` Put what they want changed in \`notes\`: "${sketchbook.changes.trim()}".`
+        : "";
   // Both eval models overran these on their first brief; every image prompt carries them.
-  const write = `then write the brief (update_sketchbook { brief }; \`page\` is a short name of at most ${SKETCHBOOK_LIMITS.page} characters, \`content\` the page's copy in about ${SKETCHBOOK_LIMITS.content}, past which a model that takes shorter prompts gets its end cropped: keep every heading, button and label, shorten long paragraphs) and ${propose}`;
+  const write = `then write the brief (update_sketchbook { brief }; \`page\` is a short name of at most ${SKETCHBOOK_LIMITS.page} characters, \`content\` the page's copy in about ${SKETCHBOOK_LIMITS.content}, past which a model that takes shorter prompts gets its end cropped: keep every heading, button and label, shorten long paragraphs).${wishes} Then ${STOP_AFTER_BRIEF.replace(/^then /, "")}`;
   if (sketchbook.origin === "new") {
     return `The person is starting something new: ask what it is, who it's for and what the first page must say, a few questions at a time; ${write}`;
+  }
+  const request = sketchbook.request.trim();
+  if (request) {
+    return `The person wants something new for the app: "${request}". Read a few of the app's pages from the codebase for its conventions, and ask what the page must say where that's unclear, a few questions at a time; ${write}`;
   }
   const page = sketchbook.page;
   if (page?.new) {
     return `The person wants a new page for the app, which it doesn't have yet: ${page.label}. Read a few of the app's pages from the codebase for its conventions, and ask what this one must say (unless they said), a few questions at a time; ${write}`;
   }
+  const component = sketchbook.component.trim();
+  const where = page
+    ? [
+        page.route ? `route ${page.route}` : "",
+        page.file ? `served from ${page.file}` : "",
+        page.captureId ? `captured as ${page.captureId} (get_capture)` : "",
+        page.screenId ? `on the canvas as screen ${page.screenId}` : "",
+      ].filter(Boolean)
+    : [];
+  const picked = page ? `${page.label}${where.length ? ` (${where.join(", ")})` : ""}` : "";
+  if (component) {
+    return `The person wants to redesign one part of a page: ${component}. Find it in the codebase${picked ? ` on ${picked}` : ", and the page it is on"}; read that page's real copy top to bottom and name the part in the brief's \`notes\`; ${write}`;
+  }
   if (!page) {
     return `Ask the person which page of the app to redesign (unless they said), read it from the codebase, its real copy top to bottom; ${write}`;
   }
-  const where = [
-    page.route ? `route ${page.route}` : "",
-    page.file ? `served from ${page.file}` : "",
-    page.captureId ? `captured as ${page.captureId} (get_capture)` : "",
-    page.screenId ? `on the canvas as screen ${page.screenId}` : "",
-  ].filter(Boolean);
-  return `The person picked the page to redesign: ${page.label}${where.length ? ` (${where.join(", ")})` : ""}. Read it from the codebase, its real copy top to bottom; ${write}`;
+  return `The person picked the page to redesign: ${picked}. Read it ${page.captureId && !page.file ? "from the capture" : "from the codebase"}, its real copy top to bottom; ${write}`;
 }
 
 /** The colour roles a proposal must set, light and dark, for its Look to hold together. */
@@ -127,8 +156,11 @@ export function nextStep(
     case "directions": {
       const pick = `stop, tell the person to pick directions and the inspiration to draw for them on the canvas${at}, and wait: don't draw images or move the stage on yourself.`;
       if (active.length === 0) {
-        const propose = proposeDirections(sketchbook);
-        return `${propose[0]?.toUpperCase()}${propose.slice(1)} (update_sketchbook { directions }), each with its proposal. ${tokensStep()}${sketchbook.subject === "look" ? "" : keepLook(sketchbook)}${fromReferences(sketchbook)}`;
+        // The person reads the brief and picks how many directions first.
+        if (sketchbook.stage === "brief") {
+          return `The brief is written: stop, tell the person to read it on the canvas${at}, correct anything that's wrong and pick how many directions to see, and wait for them to ask.`;
+        }
+        return `${proposeStep(sketchbook)} ${tokensStep()}${fromReferences(sketchbook)}`;
       }
       const unproposed = active.filter((d) => !d.proposal);
       if (unproposed.length > 0) {

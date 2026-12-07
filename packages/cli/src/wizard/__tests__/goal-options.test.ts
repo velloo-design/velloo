@@ -13,9 +13,9 @@ describe("start-menu goals", () => {
     const values = hostGoalOptions(true).map((o) => o.value);
     expect(values).toEqual([
       "redesign-screen",
+      "custom",
       "redesign-component",
       "capture-site",
-      "custom",
       "sample",
       "setup",
     ]);

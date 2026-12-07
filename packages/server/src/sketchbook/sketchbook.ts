@@ -840,6 +840,7 @@ function editSketchbook(
       page: body.page === undefined ? current.page : body.page,
       directionCount: body.directionCount ?? current.directionCount,
       scope: body.scope ?? current.scope,
+      changes: body.changes ?? current.changes,
       agentSession: body.agentSession === undefined ? current.agentSession : body.agentSession,
       brief: body.brief ?? current.brief,
       directions,

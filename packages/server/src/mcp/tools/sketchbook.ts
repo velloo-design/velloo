@@ -103,6 +103,7 @@ const AGENT_UPDATE = UpdateSketchbookBodySchema.omit({
   page: true,
   directionCount: true,
   scope: true,
+  changes: true,
   references: true,
 }).shape;
 const AGENT_REFERENCE = ReferencePatchSchema.omit({ data: true });

@@ -105,10 +105,14 @@ export interface WizardAnswers {
   screenName?: string | undefined;
   /** For `sketchbook` in an app: the page picked to redesign, when one was. */
   sketchbookPage?: SketchbookPage | undefined;
-  /** For `sketchbook`: how many directions to propose; the sketchbook's default otherwise. */
-  sketchbookDirections?: number | undefined;
-  /** For `sketchbook` on an app's page: `layout` keeps its palette and type. */
+  /** For `sketchbook`: something new for the app, in the person's words. */
+  sketchbookRequest?: string | undefined;
+  /** For `sketchbook`: a component or region to redesign, the rest of its page kept. */
+  sketchbookComponent?: string | undefined;
+  /** For `sketchbook` on something the app has: `layout` keeps its palette and type. */
   sketchbookScope?: SketchbookScope | undefined;
+  /** For `custom` scope: what to change, in the person's words. */
+  sketchbookChanges?: string | undefined;
   /** Free-text target for `component` redesign. */
   componentDescription?: string | undefined;
   /** Free-text job for `custom` mode. */

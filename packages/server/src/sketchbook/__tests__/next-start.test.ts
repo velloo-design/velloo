@@ -1,38 +1,79 @@
 import { describe, expect, test } from "bun:test";
-import { type SketchbookFile, SketchbookFileSchema } from "@velloo/schema";
+import { type SketchbookBrief, type SketchbookFile, SketchbookFileSchema } from "@velloo/schema";
 import { briefStep, nextStep } from "../next.ts";
 
 const book = (more: Partial<SketchbookFile> = {}): SketchbookFile =>
   SketchbookFileSchema.parse({ version: 1, origin: "existing", ...more });
 
-/** The start init and the canvas pick (how many directions, what may change) reach the agent. */
-describe("a sketchbook's start settings in the agent's next step", () => {
-  test("three directions unless the person asked for another number", () => {
-    expect(briefStep(book())).toContain("propose three directions that differ from each other");
-    expect(briefStep(book({ directionCount: 5 }))).toContain("propose five directions");
-    expect(briefStep(book({ directionCount: 1 }))).toContain("propose one direction,");
+const BRIEF: SketchbookBrief = {
+  origin: "existing",
+  product: "A CRM",
+  page: "/pricing",
+  content: "",
+  notes: "",
+};
+
+const next = (sketchbook: SketchbookFile) =>
+  nextStep({ id: "sb1", sketchbook } as Parameters<typeof nextStep>[0]);
+
+/** The brief comes first and the person reads it; then they pick how many directions. */
+describe("a sketchbook's start in the agent's next step", () => {
+  test("writing the brief ends in a stop, with no directions proposed", () => {
+    const step = briefStep(book({ page: { label: "/pricing" } }));
+    expect(step).toContain("then write the brief");
+    expect(step).toContain("Don't propose directions until they ask");
+    expect(step).not.toMatch(/propose (two|three)/i);
   });
 
-  test("the directions step after the brief asks for the same number", () => {
-    const sketchbook = book({
-      directionCount: 4,
-      brief: { origin: "existing", product: "A CRM", page: "/pricing", content: "", notes: "" },
-    });
-    expect(nextStep({ id: "sb1", sketchbook } as Parameters<typeof nextStep>[0])).toStartWith(
+  test("a written brief waits for the person while the sketchbook is still at the brief", () => {
+    expect(next(book({ brief: BRIEF }))).toContain("pick how many directions to see, and wait");
+  });
+
+  test("once they ask, as many directions as they picked: two by default", () => {
+    expect(next(book({ brief: BRIEF, stage: "directions" }))).toStartWith("Propose two directions");
+    expect(next(book({ brief: BRIEF, stage: "directions", directionCount: 4 }))).toStartWith(
       "Propose four directions",
+    );
+    expect(next(book({ brief: BRIEF, stage: "directions", directionCount: 1 }))).toStartWith(
+      "Propose one direction (",
     );
   });
 
-  test("a layout-only redesign keeps the app's palette and type in every proposal", () => {
-    const step = briefStep(book({ scope: "layout", page: { label: "/pricing" } }));
+  test("layout only keeps the app's palette and type, in the brief and every proposal", () => {
+    const sketchbook = book({ scope: "layout", page: { label: "/pricing" } });
+    expect(briefStep(sketchbook)).toContain("the palette and type stay");
+    const step = next({
+      ...sketchbook,
+      brief: BRIEF,
+      stage: "directions",
+    });
     expect(step).toContain("differ from each other in layout");
     expect(step).toContain("keep the app's palette and type");
-    expect(briefStep(book())).not.toContain("keep the app's palette");
   });
 
-  test("a new page is designed to fit the app rather than read from it", () => {
-    const step = briefStep(book({ page: { label: "Changelog", new: true } }));
-    expect(step).toContain("a new page for the app, which it doesn't have yet: Changelog");
-    expect(step).not.toContain("Read it from the codebase");
+  test("something specific to change is said in the brief and the directions", () => {
+    const sketchbook = book({ scope: "custom", changes: "a bolder hero", page: { label: "/" } });
+    expect(briefStep(sketchbook)).toContain('"a bolder hero"');
+    expect(
+      next({
+        ...sketchbook,
+        brief: BRIEF,
+        stage: "directions",
+      }),
+    ).toContain('The person said what to change: "a bolder hero"');
+  });
+
+  test("a new page, something new and a component each start their own way", () => {
+    expect(briefStep(book({ page: { label: "Changelog", new: true } }))).toContain(
+      "a new page for the app, which it doesn't have yet: Changelog",
+    );
+    expect(briefStep(book({ request: "A referral page" }))).toContain(
+      'something new for the app: "A referral page"',
+    );
+    const part = book({ component: "the sidebar", page: { label: "/" } });
+    expect(briefStep(part)).toContain("one part of a page: the sidebar");
+    expect(next({ ...part, brief: BRIEF, stage: "directions" })).toContain(
+      "Each redesigns only the part of the page the brief names",
+    );
   });
 });

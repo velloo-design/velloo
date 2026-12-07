@@ -7,11 +7,6 @@ export interface Choice<T extends string> {
   label: string;
   hint?: string | undefined;
   icon?: ReactNode;
-  /**
-   * The icon is a full-colour mark (the sketchbook's), kept on a neutral tile
-   * when picked: on the primary fill its amber half would disappear.
-   */
-  mark?: boolean | undefined;
 }
 
 /**
@@ -58,8 +53,7 @@ export function Choices<T extends string>({
               <span
                 className={cn(
                   "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground [&_svg]:size-4",
-                  checked && !choice.mark && "bg-primary text-primary-foreground",
-                  choice.mark && "[&_svg]:size-6",
+                  checked && "bg-primary text-primary-foreground",
                 )}
               >
                 {choice.icon}

@@ -163,10 +163,14 @@ export const InitCreateBodySchema = z.strictObject({
   screenName: z.string().max(200).optional(),
   /** … or doesn't have yet: `screenName` is a new page's. */
   newPage: z.boolean().optional(),
-  /** For `sketchbook`: how many directions the agent proposes. */
-  directionCount: z.number().int().min(1).max(6).optional(),
-  /** For `sketchbook` on an app's page: `layout` keeps its palette and type. */
-  sketchbookScope: z.enum(["all", "layout"]).optional(),
+  /**
+   * Explore the start in a sketchbook: a page, something new, a component or
+   * the pages captured. The `sketchbook` goal (no app) always is one.
+   */
+  sketchbook: z.boolean().optional(),
+  /** For a sketchbook on something the app has: `layout` keeps its palette and type, `custom` changes what `changes` says. */
+  sketchbookScope: z.enum(["all", "layout", "custom"]).optional(),
+  changes: z.string().max(2000).optional(),
   component: z.string().max(2000).optional(),
   request: z.string().max(10_000).optional(),
   captureUrl: z.string().max(2000).optional(),

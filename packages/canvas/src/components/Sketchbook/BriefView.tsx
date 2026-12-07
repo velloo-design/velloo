@@ -1,7 +1,10 @@
 import { SKETCHBOOK_LIMITS } from "@velloo/protocol";
 import type { SketchbookBrief } from "@velloo/schema";
-import { ImageIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { ImageIcon, Pencil } from "lucide-react";
+import { type ReactNode, useState } from "react";
+import { toastError } from "../../toast.ts";
+import { Button } from "../ui/button.tsx";
+import { Textarea } from "../ui/textarea.tsx";
 
 /**
  * The brief as a reader takes it in: the product and the page beside the
@@ -116,67 +119,166 @@ function Over({ field, value }: { field: keyof typeof SKETCHBOOK_LIMITS; value: 
   );
 }
 
-/** A Look's brief: no page and no copy, only the product and what the person asked for. */
-function LookBriefView({ brief }: { brief: SketchbookBrief }) {
-  return (
-    <div className="flex max-w-[70ch] flex-col gap-5 [overflow-wrap:anywhere]">
-      <div className="flex flex-col gap-1">
-        <Label>The product</Label>
-        <p className="text-[15px] leading-relaxed">{brief.product}</p>
-        <Over field="product" value={brief.product} />
+type BriefField = "product" | "page" | "content" | "notes";
+
+/** Saves one field of the brief; absent where the brief is only shown. */
+type SaveField = (field: BriefField, value: string) => Promise<void>;
+
+/**
+ * A field of the brief, edited where it is read: its words become a text box
+ * in place, saved or let go, as a direction's are in its editor.
+ */
+function Editable({
+  field,
+  label,
+  value,
+  save,
+  rows = 3,
+  children,
+}: {
+  field: BriefField;
+  label: string;
+  value: string;
+  save: SaveField | undefined;
+  rows?: number;
+  children: ReactNode;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const id = `brief-${field}`;
+  if (draft === null) {
+    return (
+      <div className="group/field flex flex-col gap-1" data-brief-field={field}>
+        <div className="flex items-center gap-2">
+          <Label>{label}</Label>
+          {save ? (
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="text-muted-foreground opacity-60 group-hover/field:opacity-100 focus-visible:opacity-100"
+              aria-label={`Edit ${label.toLowerCase()}`}
+              onClick={() => setDraft(value)}
+            >
+              <Pencil />
+            </Button>
+          ) : null}
+        </div>
+        {children}
+        <Over field={field} value={value} />
       </div>
-      <div className="flex flex-col gap-1">
-        <Label>What the look should be</Label>
-        <p className="text-sm leading-relaxed text-muted-foreground">
-          {brief.notes.trim() || "Nothing asked for yet: the directions are your agent's."}
-        </p>
-        <Over field="notes" value={brief.notes} />
+    );
+  }
+  const limit = SKETCHBOOK_LIMITS[field];
+  const commit = async () => {
+    if (!save) return;
+    setSaving(true);
+    try {
+      await save(field, draft);
+      setDraft(null);
+    } catch (err) {
+      toastError(err, "Could not save the brief");
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="flex flex-col gap-1.5" data-brief-field={field}>
+      <label htmlFor={id}>
+        <Label>{label}</Label>
+      </label>
+      <Textarea
+        id={id}
+        rows={rows}
+        autoFocus
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") setDraft(null);
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void commit();
+        }}
+        className="text-sm leading-relaxed"
+      />
+      <div className="flex items-center gap-2">
+        <span
+          className={`text-[11px] tabular-nums ${draft.length > limit ? "text-destructive" : "text-muted-foreground"}`}
+        >
+          {draft.length.toLocaleString()} / {limit.toLocaleString()}
+        </span>
+        <div className="flex-1" />
+        <Button variant="ghost" size="xs" onClick={() => setDraft(null)} disabled={saving}>
+          Cancel
+        </Button>
+        <Button size="xs" onClick={() => void commit()} disabled={saving || draft === value}>
+          Save
+        </Button>
       </div>
     </div>
   );
 }
 
-export function BriefView({ brief, look }: { brief: SketchbookBrief; look?: boolean }) {
-  if (look) return <LookBriefView brief={brief} />;
+/** A Look's brief: no page and no copy, only the product and what the person asked for. */
+function LookBriefView({ brief, save }: { brief: SketchbookBrief; save: SaveField | undefined }) {
+  return (
+    <div className="flex max-w-[70ch] flex-col gap-5 [overflow-wrap:anywhere]">
+      <Editable field="product" label="The product" value={brief.product} save={save}>
+        <p className="text-[15px] leading-relaxed">{brief.product}</p>
+      </Editable>
+      <Editable field="notes" label="What the look should be" value={brief.notes} save={save}>
+        <p className="text-sm leading-relaxed text-muted-foreground">
+          {brief.notes.trim() || "Nothing asked for yet: the directions are your agent's."}
+        </p>
+      </Editable>
+    </div>
+  );
+}
+
+export function BriefView({
+  brief,
+  look,
+  save,
+}: {
+  brief: SketchbookBrief;
+  look?: boolean;
+  /** Makes every field editable in place. */
+  save?: SaveField | undefined;
+}) {
+  if (look) return <LookBriefView brief={brief} save={save} />;
   return (
     // Side by side once the step itself is wide enough: beside a wide Agent
     // tab the window is no guide to the room the copy has.
     <div className="@container">
       <div className="grid items-start gap-6 [overflow-wrap:anywhere] @3xl:grid-cols-[minmax(0,300px)_minmax(0,1fr)] @3xl:gap-8">
         <aside className="flex min-w-0 flex-col gap-5 @3xl:sticky @3xl:top-0">
-          <div className="flex flex-col gap-1">
-            <Label>The page</Label>
+          <Editable field="page" label="The page" value={brief.page} save={save} rows={1}>
             <p className="text-lg font-semibold leading-snug tracking-tight">{brief.page}</p>
-            <Over field="page" value={brief.page} />
-          </div>
-          <div className="flex flex-col gap-1">
-            <Label>The product</Label>
+          </Editable>
+          <Editable field="product" label="The product" value={brief.product} save={save}>
             <p className="text-[15px] leading-relaxed">{brief.product}</p>
-            <Over field="product" value={brief.product} />
-          </div>
-          {brief.notes.trim() ? (
-            <div className="flex flex-col gap-1">
-              <Label>Notes</Label>
-              <p className="text-sm leading-relaxed text-muted-foreground">{brief.notes}</p>
-              <Over field="notes" value={brief.notes} />
-            </div>
+          </Editable>
+          {brief.notes.trim() || save ? (
+            <Editable field="notes" label="Notes" value={brief.notes} save={save}>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                {brief.notes.trim() || "Must-keeps and no-gos: none yet."}
+              </p>
+            </Editable>
           ) : null}
         </aside>
         <article className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-5 shadow-xs">
-          <div className="flex items-baseline justify-between gap-3">
-            <Label>Its copy, top to bottom</Label>
-            <span className="text-[11px] text-muted-foreground tabular-nums">
-              {brief.content.length.toLocaleString()} / {SKETCHBOOK_LIMITS.content.toLocaleString()}
-            </span>
-          </div>
-          <Over field="content" value={brief.content} />
-          {brief.content.trim() ? (
-            <Copy content={brief.content} />
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              No copy yet: the mocks invent their own words until there is.
-            </p>
-          )}
+          <Editable
+            field="content"
+            label="Its copy, top to bottom"
+            value={brief.content}
+            save={save}
+            rows={16}
+          >
+            {brief.content.trim() ? (
+              <Copy content={brief.content} />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                No copy yet: the mocks invent their own words until there is.
+              </p>
+            )}
+          </Editable>
         </article>
       </div>
     </div>

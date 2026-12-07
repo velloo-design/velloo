@@ -83,9 +83,9 @@ export function SketchbookHome() {
           <SketchbookMark className="size-10" />
           <h1 className="text-2xl font-semibold tracking-tight">See it before you build it</h1>
           <p className="text-sm text-muted-foreground">
-            Your agent writes a brief and three directions, each with its colours and type. You
-            narrow them down, see them drawn by image models, and the ones you choose become the
-            theme looks and screens your agent designs.
+            Your agent writes a brief for you to correct, then the directions you ask for, each with
+            its colours and type. You narrow them down, see them drawn by image models, and the ones
+            you choose become the theme looks and screens your agent designs.
           </p>
         </div>
         <section className="flex flex-col gap-2" aria-label="Start a sketchbook">

@@ -194,35 +194,90 @@ describe("redesigning a screen", () => {
     expect(built.library).toBe("mui");
   });
 
-  test("a sketchbook carries the page picked, a route with its file or a typed one", async () => {
+  test("a page explored in a sketchbook carries the page picked, a route with its file or a typed one", async () => {
     await nextApp();
-    const routed = await answers("sketchbook", { routeId: "pricing" });
+    const viaSketchbook = (more: Partial<InitCreateBody>) =>
+      answers("redesign-screen", { sketchbook: true, ...more });
+    const routed = await viaSketchbook({ routeId: "pricing" });
+    expect(routed.initialContent).toBe("sketchbook");
     expect(routed.sketchbookPage).toEqual({
       label: "/pricing",
       route: "/pricing",
       file: "app/pricing/page.tsx",
     });
-    expect((await answers("sketchbook", { screenName: "Checkout" })).sketchbookPage).toEqual({
+    expect((await viaSketchbook({ screenName: "Checkout" })).sketchbookPage).toEqual({
       label: "Checkout",
     });
     // Neither: the agent asks.
-    expect((await answers("sketchbook")).sketchbookPage).toBeUndefined();
+    expect((await viaSketchbook({})).sketchbookPage).toBeUndefined();
+    expect(
+      (await viaSketchbook({ screenName: "Changelog", newPage: true })).sketchbookPage,
+    ).toEqual({ label: "Changelog", new: true });
   });
 
-  test("a sketchbook carries a new page, the number of directions and whether the look stays", async () => {
+  test("something new, a component and a capture can each be explored in a sketchbook", async () => {
     await nextApp();
-    const fresh = await answers("sketchbook", {
-      screenName: "Changelog",
-      newPage: true,
-      directionCount: 4,
+    const fresh = await answers("custom", { sketchbook: true, request: "A changelog page" });
+    expect(fresh).toMatchObject({
+      initialContent: "sketchbook",
+      sketchbookRequest: "A changelog page",
+    });
+    expect(fresh.customRequest).toBeUndefined();
+    const part = await answers("redesign-component", {
+      sketchbook: true,
+      component: "the sidebar",
+    });
+    expect(part).toMatchObject({
+      initialContent: "sketchbook",
+      sketchbookComponent: "the sidebar",
+    });
+    const captured = await answers("capture-site", {
+      sketchbook: true,
+      captureUrl: "http://localhost:3000/",
+    });
+    expect(captured).toMatchObject({
+      initialContent: "sketchbook",
+      captureUrl: "http://localhost:3000/",
+    });
+    expect(captured.customRequest).toBeUndefined();
+  });
+
+  test("what may change is kept for something the app has, never for something new", async () => {
+    await nextApp();
+    const kept = await answers("redesign-screen", {
+      sketchbook: true,
+      routeId: "pricing",
       sketchbookScope: "layout",
     });
-    expect(fresh.sketchbookPage).toEqual({ label: "Changelog", new: true });
-    expect(fresh.sketchbookDirections).toBe(4);
-    // A new page has no look of its own to keep.
-    expect(fresh.sketchbookScope).toBeUndefined();
-    const kept = await answers("sketchbook", { routeId: "pricing", sketchbookScope: "layout" });
     expect(kept.sketchbookScope).toBe("layout");
+    const said = await answers("redesign-component", {
+      sketchbook: true,
+      component: "the hero",
+      sketchbookScope: "custom",
+      changes: "bolder type",
+    });
+    expect(said).toMatchObject({ sketchbookScope: "custom", sketchbookChanges: "bolder type" });
+    const fresh = await answers("custom", {
+      sketchbook: true,
+      request: "A changelog",
+      sketchbookScope: "layout",
+    });
+    expect(fresh.sketchbookScope).toBeUndefined();
+    const built = answersFor(
+      {
+        appRoot: root,
+        storage: "repository",
+        goal: "redesign-component",
+        component: "the hero",
+        sketchbook: true,
+        sketchbookScope: "custom",
+        agents: [],
+      },
+      await readApp(root),
+      join(root, "velloo"),
+      run(),
+    );
+    expect(built).toEqual({ problem: "Say what you want changed." });
   });
 
   test("with neither a route nor a name there is nothing to redesign", async () => {
@@ -294,7 +349,7 @@ describe("where the design goes", () => {
   test("in the repository it is ./velloo, or a folder named for the design beside one already here", async () => {
     expect((await check({})).place.folder).toBe(join(root, "velloo"));
     const second = await check({ name: "Marketing Site" }, { secondFolder: true });
-    expect(second.place.folder).toBe(join(root, "velloo-marketing-site"));
+    expect(second.place.folder).toBe(join(root, "marketing-site"));
     expect(second.problem).toBeUndefined();
   });
 

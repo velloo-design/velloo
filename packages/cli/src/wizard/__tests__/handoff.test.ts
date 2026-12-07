@@ -107,30 +107,31 @@ describe("buildHandoffPrompt", () => {
     expect(wantsHandoff({ ...BASE, initialContent: "sketchbook" })).toBe(true);
   });
 
-  test("a sketchbook handoff says the directions asked for, what stays and a new page", () => {
-    const prompt = buildHandoffPrompt(
-      {
-        ...BASE,
-        initialContent: "sketchbook",
-        sketchbookPage: { label: "/pricing", route: "/pricing" },
-        sketchbookDirections: 4,
-        sketchbookScope: "layout",
-      },
-      [],
+  test("a sketchbook handoff names what it is for and what may change", () => {
+    const line = (more: Partial<WizardAnswers>) =>
+      buildHandoffPrompt({ ...BASE, initialContent: "sketchbook", ...more }, []);
+    expect(
+      line({ sketchbookPage: { label: "/pricing", route: "/pricing" }, sketchbookScope: "layout" }),
+    ).toContain("for the page /pricing, keeping my palette and type:");
+    expect(line({ sketchbookPage: { label: "Changelog", new: true } })).toContain(
+      "for a new page, Changelog:",
     );
-    expect(prompt).toContain(
-      "for the page /pricing, with 4 directions that redesign the layout and keep my palette and type:",
+    expect(line({ sketchbookRequest: "a referral program page" })).toContain(
+      "for something new in this app: a referral program page:",
     );
-    const fresh = buildHandoffPrompt(
-      {
-        ...BASE,
-        initialContent: "sketchbook",
-        sketchbookPage: { label: "Changelog", new: true },
-        sketchbookDirections: 2,
-      },
-      [],
+    expect(
+      line({
+        sketchbookComponent: "the sidebar",
+        sketchbookScope: "custom",
+        sketchbookChanges: "denser",
+      }),
+    ).toContain("for the component the sidebar, changing: denser:");
+    expect(line({ captureUrl: "http://localhost:3000/" })).toContain(
+      "for a page of http://localhost:3000/, once I capture it:",
     );
-    expect(fresh).toContain("for a new page, Changelog, with 2 directions:");
+    expect(
+      line({ captureUrl: "http://localhost:3000/", captured: ["http://localhost:3000/a"] }),
+    ).toContain("for the page I captured (`list_captures`): http://localhost:3000/a:");
   });
 
   test("redesign-screen handoff asks to recreate then explore alternatives", () => {
