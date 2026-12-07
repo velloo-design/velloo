@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
+  type ContrastPair,
   DirectionPatchSchema,
   GenerateSketchbookBodySchema,
   overTarget,
@@ -25,6 +26,7 @@ import {
   sketchbookState,
   updateSketchbook,
 } from "../../sketchbook/sketchbook.ts";
+import { scoreThemeContrastBoth } from "../../theme/contrast.ts";
 import { describeProposalError, failingPairs, proposalContrast } from "../../theme/proposal.ts";
 import { errorResult, jsonResult, type McpContent, type McpResult, toMcp } from "./result.ts";
 
@@ -52,20 +54,43 @@ function longFields(body: UpdateSketchbookBody): string[] {
 }
 
 /**
+ * The pairs the app's own theme already has under AA, when the person asked to
+ * keep its look (`scope` layout, or custom): a proposal that carries them over
+ * does as asked, so they aren't the agent's to fix. An eval run told to copy
+ * the theme unchanged was told three times to fix its pairs.
+ */
+function keptPairs(ctx: MutationContext, sketchbook: SketchbookFile): ContrastPair[] {
+  if (sketchbook.scope === "all") return [];
+  return failingPairs(scoreThemeContrastBoth(themeByName(ctx.folder)));
+}
+
+/**
  * A proposal's colour pairs under AA, as the agent fixes them: scored on the
  * design's theme with the proposal applied, the way score_theme_contrast scores.
+ * A pair `kept` from the app's theme, at its ratio, is left out.
  */
-function underAA(ctx: MutationContext, proposal: SketchbookProposal) {
+function underAA(
+  ctx: MutationContext,
+  proposal: SketchbookProposal,
+  kept: readonly ContrastPair[] = [],
+) {
   const scored = proposalContrast(themeByName(ctx.folder), proposal);
   if (!scored.ok) return { problem: describeProposalError(scored.error) };
-  return failingPairs(scored.value).map((p) => ({ pair: p.label, mode: p.mode, ratio: p.ratio }));
+  const own = (p: ContrastPair) =>
+    kept.some(
+      (k) => k.mode === p.mode && k.label === p.label && Math.abs(k.ratio - p.ratio) < 0.05,
+    );
+  return failingPairs(scored.value)
+    .filter((p) => !own(p))
+    .map((p) => ({ pair: p.label, mode: p.mode, ratio: p.ratio }));
 }
 
 /** The directions whose proposal has pairs under AA, which `next` tells the agent to fix. */
 function failingAA(ctx: MutationContext, sketchbook: SketchbookFile): string[] {
+  const kept = keptPairs(ctx, sketchbook);
   return sketchbook.directions.flatMap((d) => {
     if (d.dropped || !d.proposal) return [];
-    const under = underAA(ctx, d.proposal);
+    const under = underAA(ctx, d.proposal, kept);
     return Array.isArray(under) && under.length > 0 ? [d.id] : [];
   });
 }
@@ -73,12 +98,13 @@ function failingAA(ctx: MutationContext, sketchbook: SketchbookFile): string[] {
 /** The sketchbook with each image's file on disk, which the agent opens to look at it. */
 function withFiles(ctx: MutationContext, sketchbook: SketchbookFile) {
   const file = (path: string) => join(ctx.folder.root, path);
+  const kept = keptPairs(ctx, sketchbook);
   return {
     ...sketchbook,
     directions: sketchbook.directions.map((d) => ({
       ...d,
       images: d.images.map((i) => ({ ...i, file: file(i.path) })),
-      ...(d.proposal ? { underAA: underAA(ctx, d.proposal) } : {}),
+      ...(d.proposal ? { underAA: underAA(ctx, d.proposal, kept) } : {}),
     })),
     references: sketchbook.references.map((r) => ({ ...r, file: file(r.path) })),
     outputs: sketchbook.outputs.map((o) => ({ ...o, ...outputStatus(sketchbook, o) })),
@@ -207,6 +233,7 @@ export function registerSketchbookTools(
       if (!r.ok) return toMcp(r);
       const state = await sketchbookState(root, id);
       const proposed = new Set(body.directions?.filter((p) => p.proposal).map((p) => p.id));
+      const kept = keptPairs(ctx, r.value);
       return jsonResult({
         id,
         stage: r.value.stage,
@@ -214,7 +241,7 @@ export function registerSketchbookTools(
           id: d.id,
           title: d.title,
           dropped: d.dropped,
-          ...(d.proposal && proposed.has(d.id) ? { underAA: underAA(ctx, d.proposal) } : {}),
+          ...(d.proposal && proposed.has(d.id) ? { underAA: underAA(ctx, d.proposal, kept) } : {}),
         })),
         ...(longFields(body).length > 0 ? { warnings: longFields(body) } : {}),
         ...(state ? { next: nextStep(state, canvasUrl, failingAA(ctx, state.sketchbook)) } : {}),

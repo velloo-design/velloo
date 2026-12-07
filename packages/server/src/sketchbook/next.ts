@@ -50,6 +50,10 @@ function proposeStep(sketchbook: SketchbookFile): string {
   return `Propose ${count}${differ} (update_sketchbook { directions }), each with its proposal.${look ? "" : scopeWords(sketchbook)}${sketchbook.component.trim() ? " Each redesigns only the part of the page the brief names; the rest of the page stays as it is." : ""}`;
 }
 
+/** A kept look keeps its contrast too: `underAA` leaves out the pairs the app's theme already has. */
+const OWN_PAIRS =
+  " Pairs under AA that the app's theme already has are its own: keep them, and tell the person.";
+
 /**
  * What a redesign may change, when the person narrowed it. Layout only keeps
  * the app's look: every proposal carries the current theme's colours and
@@ -57,10 +61,10 @@ function proposeStep(sketchbook: SketchbookFile): string {
  */
 function scopeWords(sketchbook: SketchbookFile): string {
   if (sketchbook.scope === "layout")
-    return " The person wants the layout redesigned, not the look: keep the app's palette and type. Each proposal copies the current theme's colours and fonts unchanged (get_theme); the directions differ in composition, hierarchy, density and imagery.";
+    return ` The person wants the layout redesigned, not the look: keep the app's palette and type. Each proposal copies the current theme's colours and fonts unchanged (get_theme); the directions differ in composition, hierarchy, density and imagery.${OWN_PAIRS}`;
   const changes = sketchbook.changes.trim();
   if (sketchbook.scope === "custom" && changes)
-    return ` The person said what to change: "${changes}". Change that, and keep the rest of the app's look; a proposal keeps the current theme's tokens wherever what they asked leaves them alone.`;
+    return ` The person said what to change: "${changes}". Change that, and keep the rest of the app's look; a proposal keeps the current theme's tokens wherever what they asked leaves them alone.${OWN_PAIRS}`;
   return "";
 }
 
