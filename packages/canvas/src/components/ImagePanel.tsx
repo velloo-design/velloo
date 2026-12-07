@@ -1,10 +1,11 @@
 import { assetPathFromSrc } from "@velloo/schema";
-import { RotateCcw, Trash2 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { PencilLine, RotateCcw, Trash2 } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   deleteAsset,
   fetchIntents,
   type GeneratedAsset,
+  type GenerateRequest,
   generateAsset,
   type IntentPrice,
   mutate,
@@ -14,7 +15,9 @@ import { pathFromString } from "../path.ts";
 import { useCanvas } from "../store.ts";
 import { pushToast, toastError } from "../toast.ts";
 import { Credits } from "./Credits.tsx";
+import { ImageReferences, takesAsReference } from "./ImageReferences.tsx";
 import { Button } from "./ui/button.tsx";
+import { Field, FieldLabel } from "./ui/field.tsx";
 import { Label } from "./ui/label.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select.tsx";
 import { Textarea } from "./ui/textarea.tsx";
@@ -34,6 +37,11 @@ import { Textarea } from "./ui/textarea.tsx";
  * normal prop mutation. Overwriting the file in place would be undoable only
  * outside velloo's history and would leave every other node using that asset
  * silently changed; this way a re-roll is one undo away and touches one node.
+ *
+ * The same holds for working FROM the image on the node: editing it with an
+ * instruction, or the one-click intents that need a source (cut out, upscale).
+ * Each sends this image as the run's `reference` and lands as a new version,
+ * so the original is one restore away in the history below.
  */
 
 /**
@@ -41,6 +49,13 @@ import { Textarea } from "./ui/textarea.tsx";
  * shapes an intent actually takes is the cloud's (`aspects` in its intent list).
  */
 const ASPECTS = ["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3"] as const;
+
+/**
+ * The intent the cloud lists for an instruction-driven change to a source
+ * image. The other intents that require a reference take nothing but the
+ * image, so they're one click each.
+ */
+const EDIT_INTENT = "edit";
 
 /** "cutout" → "Cutout", for a cloud from before the intent list carried labels. */
 const labelOf = (p: IntentPrice | undefined, id: string): string =>
@@ -180,6 +195,16 @@ export function ImagePanel({ screenId, path, src, nodeAspect }: Props) {
   // this node", and an unbidden prompt box would imply the image is editable
   // when it isn't yet.
   const [composing, setComposing] = useState(false);
+  // What a regenerate sends as `reference`: what made this image, as its
+  // provenance recorded it, plus whatever the person adds.
+  const [references, setReferences] = useState<string[]>(record?.reference ?? []);
+  // Editing the image on the node with an instruction: its own draft and its
+  // own extra references, so opening it doesn't disturb the prompt above.
+  const [editing, setEditing] = useState(false);
+  const [instruction, setInstruction] = useState("");
+  const [editRefs, setEditRefs] = useState<string[]>([]);
+  /** Which intent is running, so only its button says so. */
+  const [running, setRunning] = useState<string | null>(null);
 
   /**
    * Which asset the draft above belongs to. Generating repoints `src`, and the
@@ -200,7 +225,11 @@ export function ImagePanel({ screenId, path, src, nodeAspect }: Props) {
       setPrompt(rec?.prompt ?? "");
       setIntent(rec?.intent ?? "illustration");
       setAspect(seedAspect(rec, nodeAspect));
+      setReferences(rec?.reference ?? []);
       setComposing(false);
+      setEditing(false);
+      setInstruction("");
+      setEditRefs([]);
     } else if (rec && prompt === "") {
       // Provenance is fetched async, so it can land after the panel mounts.
       // Fill an untouched prompt rather than leaving a generated image
@@ -208,6 +237,8 @@ export function ImagePanel({ screenId, path, src, nodeAspect }: Props) {
       setPrompt(rec.prompt);
       setIntent(rec.intent);
       setAspect(seedAspect(rec, nodeAspect));
+      // Unless the person has already added some of their own.
+      setReferences((r) => (r.length > 0 ? r : (rec.reference ?? [])));
     }
   }, [assetPath, generatedAssets, prompt, nodeAspect]);
 
@@ -221,29 +252,38 @@ export function ImagePanel({ screenId, path, src, nodeAspect }: Props) {
     };
   }, []);
 
-  // The intents, their labels, shapes and limits are the cloud's, so a new or
-  // withdrawn intent reaches this picker without a velloo release. Intents that
-  // need a source image (edit, cutout, upscale) aren't offered here yet.
-  const offered = prices.filter((p) => p.reference !== "required");
+  // The intents, their labels, shapes, limits and prices are the cloud's, so a
+  // new or withdrawn intent reaches this pane without a velloo release. Those
+  // that need a source image are actions on the image below rather than picks
+  // here — except the one that made this image, so a re-roll can say what it is.
+  const offered = prices.filter((p) => p.reference !== "required" || p.intent === record?.intent);
+  const fromImage = prices.filter((p) => p.reference === "required");
+  const editIntent = fromImage.find((p) => p.intent === EDIT_INTENT);
+  const oneClick = fromImage.filter((p) => p.intent !== EDIT_INTENT);
   const current = prices.find((p) => p.intent === intent);
+  const takesReferences = current?.reference !== "forbidden";
+  // Re-rolling a cut-out with its source removed would only be refused by the cloud.
+  const needsSource = current?.reference === "required" && references.length === 0;
   const intentLabel = labelOf(current, intent);
   const aspects = current?.aspects.length ? current.aspects : ASPECTS;
 
   const svgIntent = current ? current.output === "svg" : intent === "vector" || intent === "mark";
 
-  const run = async () => {
-    const trimmed = prompt.trim();
-    if (!trimmed || busy) return;
+  /**
+   * Run one generation and put its result on the node. `req.prompt` and
+   * `req.reference` become the new version's provenance, so the pane adopts
+   * them as the draft for the image it now shows.
+   */
+  const generateOnto = async (req: GenerateRequest, after?: () => void) => {
+    if (busy) return;
     setBusy(true);
+    setRunning(req.intent);
     try {
       const result = await generateAsset({
-        prompt: trimmed,
-        intent,
-        // SVG intents render at their own viewBox; sending an aspect would be
-        // a knob the catalogue ignores for `mark` anyway.
-        ...(svgIntent ? {} : { aspect }),
+        ...req,
         ...(assetPath ? { replaces: assetPath } : {}),
       });
+      const runSvg = prices.find((p) => p.intent === req.intent)?.output === "svg";
       const propPatch: Record<string, unknown> = { src: result.url };
       // Point the node at the new file AND size it: `<Image>` fills its parent,
       // so a src swap alone can leave the image laying out at zero height.
@@ -254,11 +294,15 @@ export function ImagePanel({ screenId, path, src, nodeAspect }: Props) {
       const nodeAspectIsOurs = !nodeAspect || nodeAspect in ASPECT_FROM_PROP;
       const imageAspect =
         IMAGE_ASPECT_PROP[aspectForSize(result.width, result.height) ?? ""] ??
-        (svgIntent ? undefined : IMAGE_ASPECT_PROP[aspect]);
+        (runSvg || !req.aspect ? undefined : IMAGE_ASPECT_PROP[req.aspect]);
       if (nodeAspectIsOurs && imageAspect) propPatch.aspect = imageAspect;
       // Claim the new asset before its src or provenance can reach the store,
       // so the re-seed effect treats this draft as already belonging to it.
       seededFrom.current = result.assetPath;
+      setPrompt(req.prompt);
+      setIntent(req.intent);
+      setReferences(req.reference ?? []);
+      after?.();
       await mutate.updateProps({ screenId, path: pathFromString(path), propPatch });
       await loadGeneratedAssets();
       pushToast({ kind: "success", title: "Image generated", message: result.cost });
@@ -266,8 +310,55 @@ export function ImagePanel({ screenId, path, src, nodeAspect }: Props) {
       toastError(err, "Could not generate the image");
     } finally {
       setBusy(false);
+      setRunning(null);
     }
   };
+
+  const run = () => {
+    const trimmed = prompt.trim();
+    if (!trimmed || needsSource) return;
+    const refs = takesReferences ? references.slice(0, current?.maxReferences) : [];
+    return generateOnto({
+      prompt: trimmed,
+      intent,
+      // SVG intents render at their own viewBox; sending an aspect would be
+      // a knob the catalogue ignores for `mark` anyway.
+      ...(svgIntent ? {} : { aspect }),
+      ...(refs.length > 0 ? { reference: refs } : {}),
+    });
+  };
+
+  /** The image on the node is always the first reference of anything run from it. */
+  const fromThis = (p: IntentPrice, extra: string[] = []): string[] => {
+    if (!assetPath) return [];
+    const others = extra.filter((r) => r !== assetPath);
+    return [assetPath, ...others].slice(0, p.maxReferences ?? 1 + others.length);
+  };
+
+  const runEdit = () => {
+    const trimmed = instruction.trim();
+    if (!trimmed || !editIntent) return;
+    return generateOnto(
+      { prompt: trimmed, intent: editIntent.intent, reference: fromThis(editIntent, editRefs) },
+      () => {
+        setEditing(false);
+        setInstruction("");
+        setEditRefs([]);
+      },
+    );
+  };
+
+  /**
+   * The cloud takes these on the image alone, but every run carries a prompt:
+   * the image's own, when velloo made it, keeps the new version's provenance
+   * saying what it shows; else the intent's own summary of what it does.
+   */
+  const runOneClick = (p: IntentPrice) =>
+    generateOnto({
+      prompt: (record?.prompt || p.summary || labelOf(p, p.intent)).slice(0, p.maxPromptChars),
+      intent: p.intent,
+      reference: fromThis(p),
+    });
 
   /** Point the node back at an earlier version. Undoable like any prop edit. */
   const restore = async (version: string) => {
@@ -327,6 +418,8 @@ export function ImagePanel({ screenId, path, src, nodeAspect }: Props) {
   }
 
   const collapsed = !record && !composing;
+  // The daemon sends a reference only as a raster it can read from the folder.
+  const canWorkFrom = fromImage.length > 0 && takesAsReference(assetPath);
   const versions = lineageOf(generatedAssets, assetPath);
 
   return (
@@ -443,14 +536,24 @@ export function ImagePanel({ screenId, path, src, nodeAspect }: Props) {
             )}
           </div>
 
+          {takesReferences ? (
+            <ImageReferences
+              id="image-panel"
+              value={references}
+              onChange={setReferences}
+              max={current?.maxReferences}
+              disabled={busy}
+            />
+          ) : null}
+
           <Button
             size="sm"
             className="text-xs"
             data-testid="image-panel-generate"
-            disabled={busy || prompt.trim().length === 0}
+            disabled={busy || prompt.trim().length === 0 || needsSource}
             onClick={() => void run()}
           >
-            {busy ? "Generating…" : record ? "Regenerate" : "Generate"}
+            {running === intent ? "Generating…" : record ? "Regenerate" : "Generate"}
           </Button>
 
           <p className="text-[10px] text-muted-foreground leading-relaxed">
@@ -470,6 +573,85 @@ export function ImagePanel({ screenId, path, src, nodeAspect }: Props) {
           </p>
         </>
       )}
+
+      {canWorkFrom ? (
+        <div className="flex flex-col gap-1.5 pt-1" data-testid="image-panel-from-image">
+          <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+            From this image
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {editIntent ? (
+              <ActionButton
+                intent={editIntent}
+                running={running}
+                disabled={busy || editIntent.locked === true}
+                pressed={editing}
+                onClick={() => setEditing((e) => !e)}
+                icon={<PencilLine className="size-3" />}
+              />
+            ) : null}
+            {oneClick.map((p) => (
+              <ActionButton
+                key={p.intent}
+                intent={p}
+                running={running}
+                disabled={busy || p.locked === true}
+                onClick={() => void runOneClick(p)}
+              />
+            ))}
+          </div>
+
+          {editing && editIntent ? (
+            <div className="flex flex-col gap-1.5" data-testid="image-panel-edit">
+              <Field className="gap-1.5">
+                <FieldLabel
+                  htmlFor="image-instruction"
+                  className="text-xs font-medium text-muted-foreground"
+                >
+                  instruction
+                </FieldLabel>
+                <Textarea
+                  id="image-instruction"
+                  data-testid="image-panel-instruction"
+                  value={instruction}
+                  onChange={(e) => setInstruction(e.target.value)}
+                  rows={3}
+                  maxLength={editIntent.maxPromptChars}
+                  placeholder="Say what to change and what to keep: “make the sky dusk, keep the person as they are”."
+                  className="min-h-0 text-xs"
+                  onKeyDown={submitOnModEnter(() => void runEdit())}
+                />
+              </Field>
+              {/* The image itself is the first of the edit's references, so
+                  the extras get one fewer than the intent takes. */}
+              {editIntent.maxReferences === undefined || editIntent.maxReferences > 1 ? (
+                <ImageReferences
+                  id="image-panel-edit"
+                  value={editRefs}
+                  onChange={setEditRefs}
+                  max={
+                    editIntent.maxReferences === undefined
+                      ? undefined
+                      : editIntent.maxReferences - 1
+                  }
+                  exclude={[assetPath]}
+                  disabled={busy}
+                />
+              ) : null}
+              <Button
+                size="sm"
+                className="text-xs"
+                data-testid="image-panel-edit-run"
+                disabled={busy || instruction.trim().length === 0}
+                onClick={() => void runEdit()}
+              >
+                {running === editIntent.intent ? "Editing…" : "Edit this image"}
+                <Credits micros={editIntent.priceMicros} className="opacity-80" />
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       {versions.length > 0 ? (
         <div className="flex flex-col gap-1.5 pt-1" data-testid="image-panel-history">
@@ -523,5 +705,45 @@ export function ImagePanel({ screenId, path, src, nodeAspect }: Props) {
         </div>
       ) : null}
     </section>
+  );
+}
+
+/**
+ * One action on the image, under the cloud's label and price. A locked pro
+ * intent says how it unlocks, as the intent picker does.
+ */
+function ActionButton({
+  intent,
+  running,
+  disabled,
+  pressed,
+  onClick,
+  icon,
+}: {
+  intent: IntentPrice;
+  running: string | null;
+  disabled: boolean;
+  pressed?: boolean;
+  onClick: () => void;
+  icon?: ReactNode;
+}) {
+  return (
+    <Button
+      variant={pressed ? "secondary" : "outline"}
+      size="sm"
+      className="h-7 gap-1.5 text-xs"
+      data-testid="image-panel-action"
+      data-intent={intent.intent}
+      title={intent.summary || undefined}
+      aria-pressed={pressed}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {icon}
+      {running === intent.intent ? "Working…" : labelOf(intent, intent.intent)}
+      <span className="text-muted-foreground">
+        {intent.locked ? "Pro: add credits" : <Credits micros={intent.priceMicros} />}
+      </span>
+    </Button>
   );
 }

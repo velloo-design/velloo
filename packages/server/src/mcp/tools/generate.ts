@@ -27,7 +27,7 @@ export function registerGenerateTools(
     "generate_asset",
     {
       description:
-        "Generate image assets from a prompt into assets/. **PAY-AS-YOU-GO against the user's credit balance** — author it yourself with `upload_asset` when you can, check `list_assets` first, iterate at `count: 1`, and ALWAYS relay the returned cost and remaining balance to the user. `intent` picks the model; `reference` restyles or edits an existing asset. Guide: velloo://guide/art.",
+        "Generate images from a prompt into assets/. **PAY-AS-YOU-GO against the user's credit balance** — author it yourself with `upload_asset` when you can, check `list_assets` first, iterate at `count: 1`, and ALWAYS relay the returned cost and remaining balance to the user. `intent` picks the model. Guide: velloo://guide/art.",
       inputSchema: {
         prompt: z
           .string()
@@ -56,7 +56,7 @@ export function registerGenerateTools(
           .array(z.string())
           .optional()
           .describe(
-            'Folder paths of assets to work from ("assets/hero.png"); required by edit/cutout/upscale',
+            'Folder paths to work from ("assets/hero.png"); edit/cutout/upscale need one. Upload an outside image with `upload_asset`, then pass its folder path',
           ),
         filename: z
           .string()
@@ -65,7 +65,7 @@ export function registerGenerateTools(
         boardId: z
           .string()
           .optional()
-          .describe("Its board, whose Look's imagery a photo, illustration or graphic follows"),
+          .describe("Its board; a photo, illustration or graphic follows its Look's imagery"),
       },
     },
     async ({ prompt, intent, aspect, count, reference, filename, boardId }) => {

@@ -241,6 +241,50 @@ describe("POST /api/assets/delete", () => {
   });
 });
 
+describe("the image pane's references", () => {
+  const upload = (filename: string, data: string) =>
+    app.fetch(
+      new Request("http://localhost/api/assets/upload", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ filename, data }),
+      }),
+    );
+
+  test("a dropped file lands in assets/ under a fresh name, never over one in use", async () => {
+    await mkdir(join(tmp, "assets"), { recursive: true });
+    await writeFile(join(tmp, "assets/hero.png"), "original", "utf8");
+    const res = await upload("hero.png", Buffer.from("dropped").toString("base64"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ assetPath: "assets/hero-2.png" });
+    expect(await readFile(join(tmp, "assets/hero.png"), "utf8")).toBe("original");
+    expect(await readFile(join(tmp, "assets/hero-2.png"), "utf8")).toBe("dropped");
+  });
+
+  test("a name with no Latin letters keeps its type", async () => {
+    const res = await upload("фото.png", Buffer.from("x").toString("base64"));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ assetPath: "assets/asset.png" });
+  });
+
+  test("a file that isn't an asset type is refused in the canvas's envelope", async () => {
+    const res = await upload("notes.txt", Buffer.from("hi").toString("base64"));
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error?: { kind?: string } }).error?.kind).toBe("BadRequest");
+  });
+
+  test("the folder's files are listed as list_assets lists them, provenance included", async () => {
+    await mkdir(join(tmp, "assets/host"), { recursive: true });
+    await writeFile(join(tmp, "assets/a.png"), "x", "utf8");
+    await writeFile(join(tmp, "assets/host/app.css"), "x", "utf8");
+    await recordGeneratedAssets(tmp, { "assets/a.png": record });
+    const res = await get("/api/assets/files");
+    const { assets } = (await res.json()) as { assets: { url: string; generated?: unknown }[] };
+    expect(assets.map((a) => a.url)).toEqual(["/assets/a.png"]);
+    expect(assets[0]?.generated).toMatchObject({ prompt: record.prompt });
+  });
+});
+
 describe("GET /api/assets/intents", () => {
   test("a daemon with no cloud answers with an empty catalogue, not an error", async () => {
     // Prices are a nicety: the picker still generates without them.

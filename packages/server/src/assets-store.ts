@@ -1,5 +1,6 @@
-import { readFile, unlink } from "node:fs/promises";
+import { readFile, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
+import { err, ok, type Result } from "@velloo/result";
 import {
   type AssetsFile,
   AssetsFileSchema,
@@ -7,7 +8,13 @@ import {
   type GeneratedAsset,
 } from "@velloo/schema";
 import type { DesignFolder } from "./design-folder.ts";
-import { writeJsonAtomic } from "./fs.ts";
+import {
+  ALLOWED_ASSET_EXTENSIONS,
+  isAllowedAssetExt,
+  sanitizeFilename,
+  storeAsset,
+  writeJsonAtomic,
+} from "./fs.ts";
 
 /**
  * The design folder's `assets.json` — provenance for everything
@@ -132,4 +139,89 @@ export async function recordGeneratedAssets(
       generated: { ...file.generated, ...entries },
     } satisfies AssetsFile);
   });
+}
+
+/** One file in the folder's `assets/` store, as `list_assets` and the canvas list it. */
+export interface FolderAsset {
+  url: string;
+  bytes: number;
+  usedBy: string[];
+  generated?: { prompt: string; intent: string; generatedAt: string };
+}
+
+/**
+ * Every file in `assets/`, sorted by path. Imports can keep an app's
+ * directories, so the store is a tree; its `host/` branch is
+ * `store_host_files`' own and is listed by it.
+ */
+export async function listFolderAssets(
+  folder: DesignFolder,
+  opts: { unusedOnly?: boolean | undefined } = {},
+): Promise<FolderAsset[]> {
+  const dir = join(folder.root, "assets");
+  const names: string[] = [];
+  try {
+    for await (const name of new Bun.Glob("**/*").scan({ cwd: dir })) {
+      const posix = name.split("\\").join("/");
+      if (!posix.startsWith("host/")) names.push(posix);
+    }
+  } catch {
+    /* no assets/ yet */
+  }
+  const provenance = await readAssetsFile(folder.root);
+  const assets: FolderAsset[] = [];
+  for (const name of names.sort()) {
+    const info = await stat(join(dir, name)).catch(() => null);
+    if (!info?.isFile()) continue;
+    const usedBy = assetReferences(folder, `assets/${name}`);
+    if (opts.unusedOnly && usedBy.length > 0) continue;
+    const gen = provenance.generated[`assets/${name}`];
+    assets.push({
+      url: `/assets/${name}`,
+      bytes: info.size,
+      usedBy,
+      ...(gen
+        ? { generated: { prompt: gen.prompt, intent: gen.intent, generatedAt: gen.generatedAt } }
+        : {}),
+    });
+  }
+  return assets;
+}
+
+export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+
+/**
+ * Write uploaded bytes into `assets/` — `upload_asset`'s path, and the canvas's
+ * for a file dropped onto the image pane. `onExisting: "rename"` keeps a file
+ * already there (`hero.png` lands as `hero-2.png`): a person dropping a file
+ * can't see the store's names, and silently replacing an image some other
+ * screen shows would be the surprise.
+ */
+export async function uploadAsset(
+  root: string,
+  filename: string,
+  data: string,
+  onExisting: "overwrite" | "refuse" | "rename",
+): Promise<Result<{ assetPath: string; url: string; bytes: number }, string>> {
+  let safe = sanitizeFilename(filename);
+  if (!isAllowedAssetExt(safe)) {
+    return err(
+      `${safe} is not an allowed asset type (${[...ALLOWED_ASSET_EXTENSIONS].join(", ")})`,
+    );
+  }
+  const bytes = Buffer.from(data, "base64");
+  if (bytes.length === 0 || bytes.length > MAX_UPLOAD_BYTES) {
+    return err(`decoded size ${bytes.length} bytes is outside (0, ${MAX_UPLOAD_BYTES}]`);
+  }
+  const taken = (name: string) => Bun.file(join(root, "assets", name)).exists();
+  if (onExisting === "refuse" && (await taken(safe))) {
+    return err(`${safe} exists (overwrite: false)`);
+  }
+  if (onExisting === "rename") {
+    const dot = safe.lastIndexOf(".");
+    const stem = safe.slice(0, dot);
+    const ext = safe.slice(dot);
+    for (let n = 2; await taken(safe); n++) safe = `${stem}-${n}${ext}`;
+  }
+  return ok(await storeAsset(root, safe, bytes));
 }
