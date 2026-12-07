@@ -1,4 +1,4 @@
-import { SKETCHBOOK_LIMITS } from "@velloo/protocol";
+import { SKETCHBOOK_LIMITS, sketchbookMax } from "@velloo/protocol";
 import type { SketchbookBrief } from "@velloo/schema";
 import { ImageIcon, Pencil } from "lucide-react";
 import { type ReactNode, useState } from "react";
@@ -170,7 +170,7 @@ function Editable({
   }
   const limit = SKETCHBOOK_LIMITS[field];
   const commit = async () => {
-    if (!save) return;
+    if (!save || draft === value || draft.length > sketchbookMax(field)) return;
     setSaving(true);
     try {
       await save(field, draft);
@@ -194,7 +194,11 @@ function Editable({
         onChange={(e) => setDraft(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Escape") setDraft(null);
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void commit();
+          // A one-line field (the page's name) takes no line breaks: Enter saves it.
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey || rows === 1)) {
+            e.preventDefault();
+            void commit();
+          }
         }}
         className="text-sm leading-relaxed"
       />
@@ -208,7 +212,11 @@ function Editable({
         <Button variant="ghost" size="xs" onClick={() => setDraft(null)} disabled={saving}>
           Cancel
         </Button>
-        <Button size="xs" onClick={() => void commit()} disabled={saving || draft === value}>
+        <Button
+          size="xs"
+          onClick={() => void commit()}
+          disabled={saving || draft === value || draft.length > sketchbookMax(field)}
+        >
           Save
         </Button>
       </div>

@@ -481,6 +481,8 @@ export function KindGroup({
   const label = useKindLabel(kind);
   const images = imagesOf(direction, kind);
   const tall = kind === "mock" || kind === "mobile" || kind === "typeposter";
+  const drawing = useDrawingCount(direction.id, kind);
+  const drawingAsk = useCanvas((s) => s.sketchbook?.sketchbook.inspiration.custom.trim() ?? "");
   // Custom images are grouped by the words they were drawn from, which name them.
   const groups =
     kind === "custom" && images.length > 0
@@ -489,6 +491,11 @@ export function KindGroup({
           images: images.filter((i) => (i.ask ?? "") === ask),
         }))
       : [{ ask: "", images }];
+  // Words being drawn for the first time get their own heading, which the tiles go under.
+  if (kind === "custom" && drawing > 0 && drawingAsk && !groups.some((g) => g.ask === drawingAsk)) {
+    if (images.length === 0) groups.splice(0, 1);
+    groups.push({ ask: drawingAsk, images: [] });
+  }
   return (
     <section data-kind={kind} className="flex flex-col gap-4">
       {groups.map((group, g) => {

@@ -120,6 +120,8 @@ export function ModelPicker({ intent, intents }: { intent?: string; intents?: st
     );
   }
   const list = models.models.filter((m) => kinds.every((k) => m.intents.includes(k)));
+  // No one model draws every kind picked: each keeps its own default.
+  if (intents && list.length === 0) return null;
   const starter = list.filter((m) => m.tier === "starter");
   const pro = list.filter((m) => m.tier === "pro");
   // Radix rather than a native select: an <option> holds text only, and a

@@ -504,6 +504,8 @@ function PlaceStep({
   onNext(): void;
 }) {
   const [check, setCheck] = useState<InitPlace | null>(null);
+  // The name the last check was for, so the folder shown is never an older name's.
+  const [checkedName, setCheckedName] = useState("");
   const [checking, setChecking] = useState(false);
   const external = (state.fixed?.storage ?? form.storage) === "external";
   // Beside another design the new one needs a name of its own, and in the
@@ -513,7 +515,9 @@ function PlaceStep({
   // The check answers with the folder as the page shows it, relative to the launch root.
   const repoFolder =
     state.secondDesign && inRepo && form.name.trim() && check?.folder
-      ? `./${check.folder}/`
+      ? checkedName === form.name.trim()
+        ? `./${check.folder}/`
+        : "A folder named for the design"
       : state.secondDesign
         ? "A folder named for the design"
         : `./${state.storage.repository}/`;
@@ -537,6 +541,7 @@ function PlaceStep({
         })
         .then((place) => {
           setCheck(place);
+          setCheckedName(form.name.trim());
           patch({ local: place.local });
         })
         .catch((err: Error) => setCheck({ folder: "", local: false, problem: err.message }))

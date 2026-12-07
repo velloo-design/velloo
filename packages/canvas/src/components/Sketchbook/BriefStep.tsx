@@ -49,11 +49,15 @@ export function BriefStep() {
     update({ brief: { ...brief, [field]: value } });
   const propose = async () => {
     setAsking(true);
+    // The stage moves first, so the agent's next read says to propose rather than wait.
+    let moved = false;
     try {
       await update({ directionCount: n, stage: "directions" });
+      moved = true;
       await ask(proposeDirections(n));
       setStep("directions");
     } catch (err) {
+      if (moved) await update({ stage: "brief" }).catch(() => undefined);
       toastError(err, "Could not ask for directions");
     } finally {
       setAsking(false);

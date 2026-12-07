@@ -60,7 +60,8 @@ function steps(answers: WizardAnswers, ...rest: string[]): string[] {
 /** What a sketchbook in an app is for, as its start line names it, with what may change. */
 function sketchbookSubject(answers: WizardAnswers): string {
   const page = answers.sketchbookPage;
-  const request = answers.sketchbookRequest?.trim();
+  // One numbered step: a request typed in paragraphs is said on one line.
+  const request = answers.sketchbookRequest?.replace(/\s+/g, " ").trim();
   const component = answers.sketchbookComponent?.trim();
   const subject = request
     ? `something new in this app: ${request}`
