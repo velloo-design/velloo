@@ -3,6 +3,7 @@ import { ArrowRight, ChevronRight } from "lucide-react";
 import { useEffect } from "react";
 import { useCanvas } from "../../store.ts";
 import { toastError } from "../../toast.ts";
+import { startKindsFor } from "../start-kinds.ts";
 import { Button } from "../ui/button.tsx";
 import {
   Item,
@@ -13,7 +14,8 @@ import {
   ItemMedia,
   ItemTitle,
 } from "../ui/item.tsx";
-import { FlowRow, SKETCHBOOK_FLOWS } from "./flows.tsx";
+import { StartRow } from "./flows.tsx";
+import { useHasApp } from "./PagePicker.tsx";
 import { SketchbookMark } from "./SketchbookMark.tsx";
 
 /**
@@ -30,7 +32,7 @@ function lookSketchbook(
 
 /**
  * The way into the sketchbook from the Agent tab: one entry under its mark,
- * with its two flows beneath it, each opening its start page. Once a Look
+ * with its starts beneath it, each opening its start page. Once a Look
  * came from a sketchbook, carrying on in it comes first. Gone while the
  * sketchbook itself is open.
  */
@@ -40,6 +42,7 @@ export function SketchbookNudge() {
   const start = useCanvas((s) => s.startSketchbook);
   const looks = useCanvas((s) => s.looks);
   const books = useCanvas((s) => s.sketchbooks);
+  const hasApp = useHasApp();
   useEffect(() => {
     const s = useCanvas.getState();
     if (s.looks === null) void s.refreshLooks().catch(() => {});
@@ -93,13 +96,14 @@ export function SketchbookNudge() {
             </ItemDescription>
           </ItemContent>
         </ItemHeader>
-        {SKETCHBOOK_FLOWS.map((f) => (
-          <FlowRow
-            key={f.subject}
-            subject={f.subject}
+        {startKindsFor(hasApp).map((s) => (
+          <StartRow
+            key={s.kind}
+            kind={s.kind}
+            compact
             className="basis-full"
-            onPick={(subject) =>
-              void start(subject).catch((err) => toastError(err, "Could not start a sketchbook"))
+            onPick={(kind) =>
+              void start(kind).catch((err) => toastError(err, "Could not start a sketchbook"))
             }
           />
         ))}

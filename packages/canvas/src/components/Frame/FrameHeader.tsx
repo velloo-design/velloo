@@ -317,9 +317,9 @@ export function FrameHeader({
                     Recompose from the newest image
                   </DropdownMenuItem>
                 ) : null}
-                <DropdownMenuItem onSelect={sketchbook.onExploreLooks}>
+                <DropdownMenuItem onSelect={sketchbook.onRedesign}>
                   <SketchbookMark className="size-4" />
-                  Explore theme looks for this
+                  Redesign in a sketchbook…
                 </DropdownMenuItem>
               </>
             ) : null}

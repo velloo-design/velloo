@@ -35,12 +35,8 @@ import { ProviderLogo } from "@/components/Agent/provider-logo";
 import { type Choice, Choices } from "@/components/Choices";
 import { LogoLockup } from "@/components/Logo";
 import { PageChooser, type PageMode } from "@/components/PageChooser";
-import {
-  changesSaid,
-  ExploreOptions,
-  existingThing,
-  type StartThing,
-} from "@/components/start-options";
+import { changesSaid, existingThing, type StartThing } from "@/components/start-kinds";
+import { ExploreOptions } from "@/components/start-options";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { AgentContextCard } from "@velloo/protocol/agent";
-import type { Board, SketchbookPage, Theme } from "@velloo/schema";
+import type { Board, Theme } from "@velloo/schema";
 import { LookSchema } from "@velloo/schema";
+import type { StartKind, StartRequest } from "../components/start-kinds.ts";
 import { $, $$, domSuite, interact, mount, settle, text } from "./dom.ts";
 import { type FakeServer, serveFolder } from "./fake-server.ts";
 
@@ -23,7 +24,7 @@ const { setApiConnected } = await import("../api/connection.ts");
 let server: FakeServer;
 const views: { unmount(): Promise<void> }[] = [];
 let asked: { text: string; card: AgentContextCard }[];
-let explored: SketchbookPage[];
+let explored: (StartKind | StartRequest)[];
 
 const IMAGE = "assets/sketchbook/sb1/poster/board-1.png";
 
@@ -50,8 +51,8 @@ beforeEach(() => {
     askAgentAbout: async (text: string, card: AgentContextCard) => {
       asked.push({ text, card });
     },
-    exploreLooksFor: async (page: SketchbookPage) => {
-      explored.push(page);
+    startSketchbook: async (start: StartKind | StartRequest) => {
+      explored.push(start);
     },
   });
 });
@@ -155,7 +156,7 @@ domSuite("starting a board's first screen", () => {
     await settle(10);
     await interact(() => ($("[data-explore-new-looks]") as HTMLElement).click());
     await settle(10);
-    expect(explored).toEqual([{ label: "main" }]);
+    expect(explored).toEqual([{ kind: "new", request: "" }]);
     expect(server.mutations).toEqual([]);
   });
 });

@@ -15,7 +15,8 @@ export function SketchbookView() {
   const start = useCanvas((s) => s.sketchbookStart);
   const state = useCanvas((s) => s.sketchbook);
   const step = useSketchbookStep();
-  if (!id) return start ? <StartPage subject={start} /> : <SketchbookHome />;
+  if (!id)
+    return start ? <StartPage key={JSON.stringify(start)} start={start} /> : <SketchbookHome />;
   if (!state || state.id !== id) {
     return (
       <div className="flex-1 grid place-items-center">

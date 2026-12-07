@@ -177,7 +177,7 @@ domSuite("the frame header", () => {
       inspiration,
       onRecompose: recompose,
       onRestyle: undefined,
-      onExploreLooks: noop,
+      onRedesign: noop,
     };
     const { host, unmount, render } = await mount(header(390, undefined, false, actions));
     const badge = host.querySelector("[data-stale-screen]") as HTMLButtonElement;

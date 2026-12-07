@@ -7,13 +7,6 @@ import { themeLabel } from "../theme-label.ts";
 /** The three ways a screen starts on a board. */
 export type ScreenStart = "blank" | "look" | "port";
 
-const boardName = (boardId: string): string => {
-  const s = useCanvas.getState();
-  return (
-    s.boards[boardId]?.name ?? s.design?.boards.find((b) => b.id === boardId)?.name ?? "this board"
-  );
-};
-
 /**
  * Put the board on `look` and ask an agent to design a screen on it in that
  * Look. The card carries the how (read the Look, open its images, compose on
@@ -56,9 +49,9 @@ export async function portPage(boardId: string, page: SketchbookPage): Promise<v
   });
 }
 
-/** A sketchbook finding a look for the screen about to start, named by what it is or its board. */
-export async function exploreLooksForNew(boardId: string, what: string): Promise<void> {
-  await useCanvas.getState().exploreLooksFor({ label: what.trim() || boardName(boardId) });
+/** The start page of a sketchbook for the screen about to start: something new, in the words typed so far. */
+export async function sketchbookForNew(what: string): Promise<void> {
+  await useCanvas.getState().startSketchbook({ kind: "new", request: what.trim() });
 }
 
 /** The Looks to start from: those with imagery first, since a picture is what they offer over tokens. */

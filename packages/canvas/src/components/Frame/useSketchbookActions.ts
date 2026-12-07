@@ -9,8 +9,8 @@ export interface SketchbookFrameActions {
   onRecompose: (() => void) | undefined;
   /** Apply the board's Look to it; only on a board whose Look has more than tokens. */
   onRestyle: (() => void) | undefined;
-  /** Start a sketchbook redesigning this screen. */
-  onExploreLooks: () => void;
+  /** Open the start page of a sketchbook redesigning this screen. */
+  onRedesign: () => void;
 }
 
 /**
@@ -54,14 +54,17 @@ export function useSketchbookActions(
       screen && look
         ? () => ask(`Restyle “${screen.name}” with this board's theme look.`, "restyle")
         : undefined,
-    onExploreLooks: () => {
+    onRedesign: () => {
       if (!screen) return;
       void useCanvas
         .getState()
-        .exploreLooksFor({
-          label: screen.name,
-          screenId: screen.id,
-          ...(screen.route ? { route: screen.route } : {}),
+        .startSketchbook({
+          kind: "page",
+          page: {
+            label: screen.name,
+            screenId: screen.id,
+            ...(screen.route ? { route: screen.route } : {}),
+          },
         })
         .catch((err) => toastError(err, "Could not start a sketchbook"));
     },

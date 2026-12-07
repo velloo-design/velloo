@@ -34,11 +34,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group.tsx";
 import {
   designInLook,
-  exploreLooksForNew,
   looksToStartFrom,
   PORTABLE,
   portPage,
   type ScreenStart,
+  sketchbookForNew,
 } from "./ways.ts";
 
 interface Props {
@@ -247,15 +247,13 @@ function FromLook({ boardId, onClose }: { boardId: string; onClose: () => void }
             <button
               type="button"
               data-explore-new-looks
-              onClick={() =>
-                run(() => exploreLooksForNew(boardId, what), "Could not start a sketchbook")
-              }
+              onClick={() => run(() => sketchbookForNew(what), "Could not start a sketchbook")}
             >
               <ItemMedia variant="icon">
                 <SketchbookMark className="size-[18px]" />
               </ItemMedia>
               <ItemContent className="min-w-0 gap-0">
-                <ItemTitle className="text-[13px]">Explore new theme looks</ItemTitle>
+                <ItemTitle className="text-[13px]">Design with a sketchbook</ItemTitle>
                 <ItemDescription className="text-[11px]">
                   See directions as mood boards and mocks in a sketchbook first.
                 </ItemDescription>
