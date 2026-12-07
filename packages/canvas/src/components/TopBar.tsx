@@ -125,7 +125,7 @@ function ModeSwitch() {
           }
         >
           {m.icon}
-          <span className="max-md:sr-only">{m.label}</span>
+          <span className="max-xl:sr-only">{m.label}</span>
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
@@ -232,8 +232,10 @@ export function TopBar() {
   return (
     <TooltipProvider delayDuration={200}>
       <header className="h-11 shrink-0 border-b bg-card flex items-center gap-3 px-4 text-sm">
-        <div className="flex items-center gap-2 min-w-0">
-          <LogoLockup fontSize={15} />
+        {/* The left side gives way, never the controls: the trail truncates
+            into the space the right side leaves, so the two cannot overlap. */}
+        <div className="flex flex-1 items-center gap-2 min-w-0">
+          <LogoLockup fontSize={15} className="shrink-0" />
           <ModeSwitch />
           {crumbs.length > 0 ? (
             <Breadcrumb className="min-w-0">
@@ -261,7 +263,7 @@ export function TopBar() {
           ) : null}
         </div>
 
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5">
           <AgentActivityIndicator />
           <SearchButton />
 
@@ -385,7 +387,7 @@ export function TopBar() {
           <HotkeyTip label="Publish this board as a share link">
             <Button variant="outline" size="sm" data-hint="publish" onClick={onPublish}>
               <Share2 />
-              <span>Publish</span>
+              <span className="max-xl:sr-only">Publish</span>
             </Button>
           </HotkeyTip>
 
