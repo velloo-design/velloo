@@ -107,6 +107,32 @@ describe("buildHandoffPrompt", () => {
     expect(wantsHandoff({ ...BASE, initialContent: "sketchbook" })).toBe(true);
   });
 
+  test("a sketchbook handoff says the directions asked for, what stays and a new page", () => {
+    const prompt = buildHandoffPrompt(
+      {
+        ...BASE,
+        initialContent: "sketchbook",
+        sketchbookPage: { label: "/pricing", route: "/pricing" },
+        sketchbookDirections: 4,
+        sketchbookScope: "layout",
+      },
+      [],
+    );
+    expect(prompt).toContain(
+      "for the page /pricing, with 4 directions that redesign the layout and keep my palette and type:",
+    );
+    const fresh = buildHandoffPrompt(
+      {
+        ...BASE,
+        initialContent: "sketchbook",
+        sketchbookPage: { label: "Changelog", new: true },
+        sketchbookDirections: 2,
+      },
+      [],
+    );
+    expect(fresh).toContain("for a new page, Changelog, with 2 directions:");
+  });
+
   test("redesign-screen handoff asks to recreate then explore alternatives", () => {
     const prompt = buildHandoffPrompt(
       { ...BASE, initialContent: "redesign-screen", screenName: "Pricing" },

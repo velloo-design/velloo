@@ -57,6 +57,20 @@ function steps(answers: WizardAnswers, ...rest: string[]): string[] {
   );
 }
 
+/**
+ * The sketchbook's settings, said in the prompt too, so the person sees
+ * them in the task they can edit: ", with 4 directions that keep my palette and type".
+ */
+function sketchbookHow(answers: WizardAnswers): string {
+  const n = answers.sketchbookDirections;
+  const keep = answers.sketchbookScope === "layout";
+  if (!n && !keep) return "";
+  const directions = n ? `${n} direction${n === 1 ? "" : "s"}` : "directions";
+  return keep
+    ? `, with ${directions} that redesign the layout and keep my palette and type`
+    : `, with ${directions}`;
+}
+
 /** Whether this init mode should offer an agent handoff prompt. */
 export function wantsHandoff(answers: WizardAnswers): boolean {
   switch (answers.initialContent) {
@@ -124,13 +138,21 @@ function goalLines(answers: WizardAnswers, screens: Screen[]): string[] {
     case "sketchbook": {
       // The page picked and what to do with it are in the sketchbook
       // itself, which init has written: get_sketchbook says the rest.
-      const page = answers.sketchbookPage?.label;
+      const page = answers.sketchbookPage;
+      const subject = page
+        ? page.new
+          ? `a new page, ${page.label}`
+          : `the page ${page.label}`
+        : "this app";
+      const how = sketchbookHow(answers);
       return hasAppToMatch(answers)
         ? steps(
             answers,
-            `Start a Velloo sketchbook for ${page ? `the page ${page}` : "this app"}: \`get_sketchbook\` says what to do next.`,
+            `Start a Velloo sketchbook for ${subject}${how}: \`get_sketchbook\` says what to do next.`,
           )
-        : ["Start a Velloo sketchbook for something new: `get_sketchbook` says what to do next."];
+        : [
+            `Start a Velloo sketchbook for something new${how}: \`get_sketchbook\` says what to do next.`,
+          ];
     }
     default:
       return [

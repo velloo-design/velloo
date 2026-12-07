@@ -6,7 +6,7 @@
 
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { SketchbookPage } from "@velloo/schema";
+import type { SketchbookPage, SketchbookScope } from "@velloo/schema";
 import type { AgentWiring } from "../connect/index.ts";
 import type { ScannedRoute } from "../scan/types.ts";
 
@@ -105,6 +105,10 @@ export interface WizardAnswers {
   screenName?: string | undefined;
   /** For `sketchbook` in an app: the page picked to redesign, when one was. */
   sketchbookPage?: SketchbookPage | undefined;
+  /** For `sketchbook`: how many directions to propose; the sketchbook's default otherwise. */
+  sketchbookDirections?: number | undefined;
+  /** For `sketchbook` on an app's page: `layout` keeps its palette and type. */
+  sketchbookScope?: SketchbookScope | undefined;
   /** Free-text target for `component` redesign. */
   componentDescription?: string | undefined;
   /** Free-text job for `custom` mode. */

@@ -4,6 +4,7 @@ import {
   SketchbookOutputSchema,
   SketchbookPageSchema,
   SketchbookProposalSchema,
+  SketchbookScopeSchema,
   SketchbookStageSchema,
   type SketchbookSubject,
   SketchbookSubjectSchema,
@@ -188,6 +189,10 @@ export const UpdateSketchbookBodySchema = z.object({
   origin: z.enum(["existing", "new"]).nullable().optional(),
   /** The page to redesign; null clears it. */
   page: SketchbookPageSchema.nullable().optional(),
+  /** How many directions the agent proposes. */
+  directionCount: z.number().int().min(1).max(6).optional(),
+  /** `layout` keeps the app's palette and type; `all` lets the directions change them. */
+  scope: SketchbookScopeSchema.optional(),
   /** The Agent-tab session running the sketchbook (the canvas sets it). */
   agentSession: z.string().max(200).nullable().optional(),
   /** The whole brief; replaces the one there. */

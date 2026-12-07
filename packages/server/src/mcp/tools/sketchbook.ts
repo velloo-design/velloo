@@ -89,7 +89,7 @@ const ID_ARG = z.string().optional().describe("Which sketchbook; default the one
 
 /**
  * What the agent writes. The rest is the person's to set on the canvas: the
- * page and origin they start from, their model, inspiration, mock and paid-image picks,
+ * page and origin they start from, how many directions and what they may change, their model, inspiration, mock and paid-image picks,
  * the Agent-tab session and a pasted image's data.
  */
 const AGENT_UPDATE = UpdateSketchbookBodySchema.omit({
@@ -101,6 +101,8 @@ const AGENT_UPDATE = UpdateSketchbookBodySchema.omit({
   generateImages: true,
   origin: true,
   page: true,
+  directionCount: true,
+  scope: true,
   references: true,
 }).shape;
 const AGENT_REFERENCE = ReferencePatchSchema.omit({ data: true });

@@ -37,6 +37,9 @@ export type SketchbookStage = z.infer<typeof SketchbookStageSchema>;
 export const SketchbookSubjectSchema = z.enum(["page", "look"]);
 export type SketchbookSubject = z.infer<typeof SketchbookSubjectSchema>;
 
+export const SketchbookScopeSchema = z.enum(["all", "layout"]);
+export type SketchbookScope = z.infer<typeof SketchbookScopeSchema>;
+
 /**
  * The kinds of image a direction is drawn as. The cloud lists the ones it
  * draws (`group=sketchbook`); a kind it adds later is kept as written.
@@ -225,6 +228,8 @@ export const SketchbookPageSchema = z.object({
   captureId: z.string().max(200).optional(),
   /** A screen on the canvas that already shows it. */
   screenId: z.string().max(200).optional(),
+  /** A page the app doesn't have yet, so there is nothing to read: it is designed new, in the app. */
+  new: z.boolean().optional(),
 });
 export type SketchbookPage = z.infer<typeof SketchbookPageSchema>;
 
@@ -257,6 +262,14 @@ export const SketchbookFileSchema = z.object({
   origin: z.enum(["existing", "new"]).nullable().default(null),
   /** For a redesign, the page picked on the start page; null leaves it to the agent to ask. */
   page: SketchbookPageSchema.nullable().default(null),
+  /** How many directions the agent proposes. */
+  directionCount: z.number().int().min(1).max(6).default(3),
+  /**
+   * What the directions may change: `all`, or `layout` — composition, density
+   * and imagery in the app's own palette and type, for a redesign that keeps
+   * the look.
+   */
+  scope: SketchbookScopeSchema.default("all"),
   /**
    * The canvas's Agent-tab session running the sketchbook, so opening the
    * sketchbook brings its conversation back, and reopening the

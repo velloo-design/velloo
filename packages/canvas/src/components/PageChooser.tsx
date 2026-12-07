@@ -22,6 +22,9 @@ export interface PageOption {
   group?: string | undefined;
 }
 
+/** Picked from the list, typed (a page the list missed), or a new page the app doesn't have. */
+export type PageMode = "pick" | "type" | "new";
+
 /** Past this many, the list is a dialog to search rather than a dropdown to scroll. */
 const SEARCH_ABOVE = 5;
 
@@ -43,11 +46,13 @@ export function PageChooser({
   typedPlaceholder,
   pickLabel = "Pick a page",
   typeLabel = "Type its name",
+  newLabel,
+  newPlaceholder,
 }: {
   id: string;
   options: PageOption[];
-  mode: "pick" | "type";
-  onMode(mode: "pick" | "type"): void;
+  mode: PageMode;
+  onMode(mode: PageMode): void;
   value: string | null;
   onValue(value: string): void;
   typed: string;
@@ -55,23 +60,27 @@ export function PageChooser({
   typedPlaceholder: string;
   pickLabel?: string;
   typeLabel?: string;
+  /** Offers a third mode, a page the app doesn't have yet, under this label. */
+  newLabel?: string | undefined;
+  newPlaceholder?: string | undefined;
 }) {
   const [searching, setSearching] = useState(false);
   const picked = options.find((o) => o.value === value);
   return (
     <div className="flex flex-col gap-2">
-      {options.length > 0 ? (
+      {options.length > 0 || newLabel ? (
         <ToggleGroup
           type="single"
           variant="outline"
           size="sm"
           value={mode}
-          onValueChange={(next) => (next ? onMode(next as "pick" | "type") : null)}
+          onValueChange={(next) => (next ? onMode(next as PageMode) : null)}
           className="self-start"
           aria-label="How to name the page"
         >
-          <ToggleGroupItem value="pick">{pickLabel}</ToggleGroupItem>
+          {options.length > 0 ? <ToggleGroupItem value="pick">{pickLabel}</ToggleGroupItem> : null}
           <ToggleGroupItem value="type">{typeLabel}</ToggleGroupItem>
+          {newLabel ? <ToggleGroupItem value="new">{newLabel}</ToggleGroupItem> : null}
         </ToggleGroup>
       ) : null}
       {mode === "pick" && options.length > 0 ? (
@@ -137,7 +146,7 @@ export function PageChooser({
       ) : (
         <Input
           id={id}
-          placeholder={typedPlaceholder}
+          placeholder={mode === "new" ? (newPlaceholder ?? typedPlaceholder) : typedPlaceholder}
           value={typed}
           onChange={(e) => onTyped(e.target.value)}
         />

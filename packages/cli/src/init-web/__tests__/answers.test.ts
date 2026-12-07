@@ -209,6 +209,22 @@ describe("redesigning a screen", () => {
     expect((await answers("sketchbook")).sketchbookPage).toBeUndefined();
   });
 
+  test("a sketchbook carries a new page, the number of directions and whether the look stays", async () => {
+    await nextApp();
+    const fresh = await answers("sketchbook", {
+      screenName: "Changelog",
+      newPage: true,
+      directionCount: 4,
+      sketchbookScope: "layout",
+    });
+    expect(fresh.sketchbookPage).toEqual({ label: "Changelog", new: true });
+    expect(fresh.sketchbookDirections).toBe(4);
+    // A new page has no look of its own to keep.
+    expect(fresh.sketchbookScope).toBeUndefined();
+    const kept = await answers("sketchbook", { routeId: "pricing", sketchbookScope: "layout" });
+    expect(kept.sketchbookScope).toBe("layout");
+  });
+
   test("with neither a route nor a name there is nothing to redesign", async () => {
     await nextApp();
     const built = answersFor(
@@ -275,9 +291,17 @@ describe("where the design goes", () => {
   const check = (body: Partial<Parameters<typeof placeFor>[0]>, more: Partial<InitRun> = {}) =>
     placeFor({ appRoot: root, storage: "repository", ...body }, run(more));
 
-  test("in the repository it is ./velloo, or ./velloo-brand beside a design already here", async () => {
+  test("in the repository it is ./velloo, or a folder named for the design beside one already here", async () => {
     expect((await check({})).place.folder).toBe(join(root, "velloo"));
-    expect((await check({}, { secondFolder: true })).place.folder).toBe(join(root, "velloo-brand"));
+    const second = await check({ name: "Marketing Site" }, { secondFolder: true });
+    expect(second.place.folder).toBe(join(root, "velloo-marketing-site"));
+    expect(second.problem).toBeUndefined();
+  });
+
+  test("a design beside another is named before anything is written", async () => {
+    expect((await check({}, { secondFolder: true })).problem).toContain("Name the new design");
+    const fixed = { storage: "custom" as const, folder: join(root, "chosen") };
+    expect((await check({}, { secondFolder: true, fixed })).problem).toBeUndefined();
   });
 
   test("outside it, the managed folder this run picked", async () => {

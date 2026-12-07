@@ -31,8 +31,25 @@ export interface InitRun {
   managedFolder: string;
 }
 
-export const repositoryFolderName = (run: Pick<InitRun, "secondFolder">) =>
-  run.secondFolder ? "velloo-brand" : "velloo";
+/**
+ * The in-repo folder: `velloo` for the first design, and beside it one named
+ * for the design for a second (`velloo-marketing`), so each folder says which
+ * design it holds.
+ */
+export function repositoryFolderName(
+  run: Pick<InitRun, "secondFolder">,
+  name?: string | undefined,
+): string {
+  if (!run.secondFolder) return "velloo";
+  const slug = (name ?? "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 60);
+  return slug ? `velloo-${slug}` : "velloo-2";
+}
 
 export interface Place {
   folder: string;
@@ -54,11 +71,15 @@ export async function placeFor(
             ? run.fixed.folder
             : resolve(
                 run.launchRoot,
-                storage === "custom" ? body.folder?.trim() || "" : repositoryFolderName(run),
+                storage === "custom"
+                  ? body.folder?.trim() || ""
+                  : repositoryFolderName(run, body.name?.trim()),
               ),
         };
   if (storage === "custom" && !run.fixed && !body.folder?.trim())
     return { place, problem: "Enter a folder for the design." };
+  if (run.secondFolder && !run.fixed && !body.name?.trim())
+    return { place, problem: "Name the new design, so it can be told apart from the other." };
   if (isDesignFolderSync(place.folder))
     return { place, problem: `${place.folder} is already a Velloo design — pick another folder.` };
   if (!isEmptyOrMissingSync(place.folder))
@@ -138,18 +159,23 @@ export function answersFor(
         detected = detectHost(scanRoot, appRoot);
       }
     }
-  } else if (goal === "sketchbook" && reading.found) {
-    const route = body.routeId ? reading.routes.find((r) => r.id === body.routeId) : undefined;
-    const typed = text(body.screenName);
-    if (route) {
-      extra.sketchbookPage = {
-        label: route.routePath,
-        route: route.routePath,
-        file: relative(appRoot, route.sourceFile).split(sep).join("/"),
-      };
-    } else if (typed) {
-      extra.sketchbookPage = { label: typed };
+  } else if (goal === "sketchbook") {
+    if (reading.found) {
+      const route = body.routeId ? reading.routes.find((r) => r.id === body.routeId) : undefined;
+      const typed = text(body.screenName);
+      if (route) {
+        extra.sketchbookPage = {
+          label: route.routePath,
+          route: route.routePath,
+          file: relative(appRoot, route.sourceFile).split(sep).join("/"),
+        };
+      } else if (typed) {
+        extra.sketchbookPage = { label: typed, ...(body.newPage ? { new: true } : {}) };
+      }
+      // A page the app doesn't have yet has no look of its own to keep or leave.
+      if (body.sketchbookScope && !body.newPage) extra.sketchbookScope = body.sketchbookScope;
     }
+    if (body.directionCount) extra.sketchbookDirections = body.directionCount;
   } else if (goal === "redesign-component") {
     const component = text(body.component);
     if (!component)

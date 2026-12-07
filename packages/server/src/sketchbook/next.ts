@@ -28,8 +28,35 @@ export function briefStep(sketchbook: SketchbookFile): string {
   return briefWords(sketchbook) + fromReferences(sketchbook);
 }
 
+const NUMBERS = ["one", "two", "three", "four", "five", "six"];
+
+/** "propose three directions that differ from each other", as many as the person asked for. */
+function proposeDirections(sketchbook: SketchbookFile): string {
+  const n = sketchbook.directionCount;
+  return n === 1
+    ? "propose one direction"
+    : `propose ${NUMBERS[n - 1] ?? n} directions that differ from each other`;
+}
+
+/**
+ * A layout-only redesign keeps the app's look: every proposal carries the
+ * current theme's colours and fonts unchanged, so its Look is the app's own.
+ */
+function keepLook(sketchbook: SketchbookFile): string {
+  if (sketchbook.scope !== "layout") return "";
+  return " The person wants the layout redesigned, not the look: keep the app's palette and type. Each proposal copies the current theme's colours and fonts unchanged (get_theme); the directions differ in composition, hierarchy, density and imagery.";
+}
+
 function briefWords(sketchbook: SketchbookFile): string {
-  const propose = `propose three directions that differ from each other${sketchbook.subject === "look" ? ", in palette (hex values) and type pairing (Google Fonts)" : " and from what the app looks like now"}, each with its proposal of tokens (update_sketchbook { directions }); the guide is velloo://guide/sketchbook.`;
+  const differ =
+    sketchbook.subject === "look"
+      ? ", in palette (hex values) and type pairing (Google Fonts)"
+      : sketchbook.directionCount > 1
+        ? sketchbook.scope === "layout"
+          ? " in layout"
+          : " and from what the app looks like now"
+        : "";
+  const propose = `${proposeDirections(sketchbook)}${differ}, each with its proposal of tokens (update_sketchbook { directions }); the guide is velloo://guide/sketchbook.${sketchbook.subject === "look" ? "" : keepLook(sketchbook)}`;
   if (sketchbook.subject === "look") {
     const read =
       sketchbook.origin === "new"
@@ -43,6 +70,9 @@ function briefWords(sketchbook: SketchbookFile): string {
     return `The person is starting something new: ask what it is, who it's for and what the first page must say, a few questions at a time; ${write}`;
   }
   const page = sketchbook.page;
+  if (page?.new) {
+    return `The person wants a new page for the app, which it doesn't have yet: ${page.label}. Read a few of the app's pages from the codebase for its conventions, and ask what this one must say (unless they said), a few questions at a time; ${write}`;
+  }
   if (!page) {
     return `Ask the person which page of the app to redesign (unless they said), read it from the codebase, its real copy top to bottom; ${write}`;
   }
@@ -82,7 +112,7 @@ export function nextStep(
   underAA: readonly string[] = [],
 ): string {
   const { sketchbook } = state;
-  const at = canvasUrl ? ` (${canvasUrl}/?view=sketchbook&ad=${state.id})` : "";
+  const at = canvasUrl ? ` (${canvasUrl}/?view=sketchbook&sb=${state.id})` : "";
   if (!sketchbook.brief) return briefStep(sketchbook);
   const active = activeDirections(sketchbook);
   const asked =
@@ -97,7 +127,8 @@ export function nextStep(
     case "directions": {
       const pick = `stop, tell the person to pick directions and the inspiration to draw for them on the canvas${at}, and wait: don't draw images or move the stage on yourself.`;
       if (active.length === 0) {
-        return `Propose three directions that differ from each other (update_sketchbook { directions }), each with its proposal. ${tokensStep()}${fromReferences(sketchbook)}`;
+        const propose = proposeDirections(sketchbook);
+        return `${propose[0]?.toUpperCase()}${propose.slice(1)} (update_sketchbook { directions }), each with its proposal. ${tokensStep()}${sketchbook.subject === "look" ? "" : keepLook(sketchbook)}${fromReferences(sketchbook)}`;
       }
       const unproposed = active.filter((d) => !d.proposal);
       if (unproposed.length > 0) {

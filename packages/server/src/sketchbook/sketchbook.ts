@@ -838,6 +838,8 @@ function editSketchbook(
       subject,
       origin: body.origin === undefined ? (body.brief?.origin ?? current.origin) : body.origin,
       page: body.page === undefined ? current.page : body.page,
+      directionCount: body.directionCount ?? current.directionCount,
+      scope: body.scope ?? current.scope,
       agentSession: body.agentSession === undefined ? current.agentSession : body.agentSession,
       brief: body.brief ?? current.brief,
       directions,

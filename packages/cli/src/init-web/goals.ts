@@ -11,7 +11,8 @@ const SAMPLE: GoalOption = {
 /**
  * The starts on offer, the first one picked. In an app every one of them
  * begins with the setup, so starting blank there is the setup alone — offered
- * as that. With no app (an empty repo, or a backend with no frontend) there is
+ * as that, last. A sketchbook there is a way to redesign a page, chosen once
+ * the page is, so it is not a start of its own. With no app (an empty repo, or a backend with no frontend) there is
  * nothing to set up: a new product starts by finding its look in a
  * sketchbook, and a running site is the only real input left.
  */
@@ -38,19 +39,9 @@ export function goalOptions(hasApp: boolean): GoalOption[] {
   }
   return [
     {
-      value: "setup",
-      label: "Just set Velloo up",
-      hint: "Find your components, theme and fonts, then propose your design language",
-    },
-    {
-      value: "sketchbook",
-      label: "Redesign in a sketchbook",
-      hint: "Directions, mood boards and page mocks of a page, then build the one you pick",
-    },
-    {
       value: "redesign-screen",
-      label: "Redesign a screen",
-      hint: "Recreate one of your pages, then explore alternatives",
+      label: "Redesign a page",
+      hint: "Pick one of your pages, or a new one — then explore it in a sketchbook or recreate it first",
     },
     {
       value: "redesign-component",
@@ -68,5 +59,10 @@ export function goalOptions(hasApp: boolean): GoalOption[] {
       hint: "Describe what you need; your agent starts there",
     },
     SAMPLE,
+    {
+      value: "setup",
+      label: "Just set Velloo up",
+      hint: "Find your components, theme and fonts, then propose your design language",
+    },
   ];
 }

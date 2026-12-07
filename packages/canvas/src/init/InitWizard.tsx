@@ -33,7 +33,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type AuthStatus, loginAttemptSucceeded } from "@/api/auth";
 import { ProviderLogo } from "@/components/Agent/provider-logo";
 import { LogoLockup } from "@/components/Logo";
-import { PageChooser } from "@/components/PageChooser";
+import { PageChooser, type PageMode } from "@/components/PageChooser";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -52,6 +52,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "@/lib/utils";
 import { SketchbookMark } from "../components/Sketchbook/SketchbookMark.tsx";
 import { init } from "./api.ts";
@@ -77,8 +78,8 @@ const GOAL_ICONS: Record<InitGoal, ReactNode> = {
   setup: <Wand2 />,
 };
 
-/** A screen typed in by name, in the route picker: one not detected, or not built yet. */
-const NEW_SCREEN = "__new";
+/** The directions a sketchbook can start with. */
+const DIRECTION_COUNTS = [1, 2, 3, 4, 5];
 
 type AgentScope = "global" | "project";
 
@@ -90,8 +91,15 @@ interface Form {
   library: string;
   useDesignMd: boolean;
   goal: InitGoal | undefined;
+  /** The page: one of the app's routes, one typed by name, or a new one. */
+  pageMode: PageMode;
   routeId: string;
   screenName: string;
+  /** For a page redesign: explore it in a sketchbook, rather than recreate it first. */
+  sketchbook: boolean;
+  directions: number;
+  /** `layout` keeps the app's palette and type. */
+  scope: "all" | "layout";
   component: string;
   request: string;
   captureUrl: string;
@@ -114,8 +122,12 @@ function formFor(state: InitState, previous?: Form): Form {
     library: state.app.library.id,
     useDesignMd: state.app.designMd?.recommended ?? true,
     goal: state.goals[0]?.value,
-    routeId: state.app.routes[0]?.id ?? NEW_SCREEN,
+    pageMode: state.app.routes.length > 0 ? "pick" : "type",
+    routeId: state.app.routes[0]?.id ?? "",
     screenName: "",
+    sketchbook: previous?.sketchbook ?? true,
+    directions: previous?.directions ?? 3,
+    scope: previous?.scope ?? "all",
     component: "",
     request: "",
     captureUrl: "",
@@ -127,6 +139,16 @@ function formFor(state: InitState, previous?: Form): Form {
     feedback: previous?.feedback ?? false,
     feedbackContact: previous?.feedbackContact ?? false,
   };
+}
+
+/**
+ * The start the server is asked for. A page redesign in a sketchbook is the
+ * sketchbook start; a new page designed directly is a request in words.
+ */
+function goalFor(form: Form): InitGoal | undefined {
+  if (form.goal !== "redesign-screen") return form.goal;
+  if (form.sketchbook) return "sketchbook";
+  return form.pageMode === "new" ? "custom" : "redesign-screen";
 }
 
 /** The scope agents are connected in: a design outside the repository writes nothing into it. */
@@ -190,23 +212,35 @@ export function InitWizard() {
   };
 
   const create = async (signedIn: boolean) => {
-    if (!form?.goal || !state) return;
+    const goal = form ? goalFor(form) : undefined;
+    if (!form || !goal || !state) return;
     setError(null);
     setStep("creating");
+    const page = form.goal === "redesign-screen";
+    const newPage = page && form.pageMode === "new";
     const body: InitCreateBody = {
       appRoot: form.appRoot,
       storage: form.storage,
       ...(form.storage === "custom" ? { folder: form.folder } : {}),
       ...(form.name.trim() ? { name: form.name.trim() } : {}),
-      goal: form.goal,
+      goal,
       ...(state?.app.found ? {} : { library: form.library }),
-      ...(form.goal === "redesign-screen" || (form.goal === "sketchbook" && state?.app.found)
-        ? form.routeId === NEW_SCREEN
-          ? { screenName: form.screenName }
-          : { routeId: form.routeId }
+      ...(page && goal !== "custom"
+        ? form.pageMode === "pick"
+          ? { routeId: form.routeId }
+          : { screenName: form.screenName, ...(newPage ? { newPage: true } : {}) }
+        : {}),
+      ...(goal === "sketchbook"
+        ? {
+            directionCount: form.directions,
+            ...(page && !newPage ? { sketchbookScope: form.scope } : {}),
+          }
         : {}),
       ...(form.goal === "redesign-component" ? { component: form.component } : {}),
       ...(form.goal === "custom" ? { request: form.request } : {}),
+      ...(goal === "custom" && newPage
+        ? { request: `Design a new page for my app: ${form.screenName.trim()}.` }
+        : {}),
       ...(form.goal === "capture-site" ? { captureUrl: form.captureUrl } : {}),
       useDesignMd: form.useDesignMd,
       agents: agentIds(state, form),
@@ -282,7 +316,10 @@ export function InitWizard() {
             onCreate={create}
           />
         ) : step === "creating" ? (
-          <Waiting label="Creating your design…" detail="Reading your theme, fonts and screens." />
+          <Waiting
+            label="Setting up your canvas…"
+            detail="Reading your theme, fonts and screens."
+          />
         ) : created && step === "capture" ? (
           <CaptureStep
             url={form.captureUrl.trim()}
@@ -292,7 +329,11 @@ export function InitWizard() {
             }}
           />
         ) : created ? (
-          <ReadyStep created={created} toLanguage={form.goal === "setup"} />
+          <ReadyStep
+            created={created}
+            toLanguage={form.goal === "setup"}
+            toSketchbook={goalFor(form) === "sketchbook"}
+          />
         ) : null}
       </main>
     </div>
@@ -472,9 +513,22 @@ function PlaceStep({
   const [check, setCheck] = useState<InitPlace | null>(null);
   const [checking, setChecking] = useState(false);
   const external = (state.fixed?.storage ?? form.storage) === "external";
+  // Beside another design the new one needs a name of its own, and in the
+  // repository its folder follows it.
+  const named = external || (state.secondDesign && !state.fixed);
+  const inRepo = !state.fixed && form.storage === "repository";
+  // The check answers with the folder as the page shows it, relative to the launch root.
+  const repoFolder =
+    state.secondDesign && inRepo && form.name.trim() && check?.folder
+      ? `./${check.folder}/`
+      : state.secondDesign
+        ? "A folder named for the design"
+        : `./${state.storage.repository}/`;
   // The field's invalid state follows the error a person can see, which is
   // hidden while a fresh check is in flight.
-  const problemShown = Boolean(check?.problem) && !checking;
+  // An unnamed second design waits for its name quietly: Continue stays off.
+  const awaitingName = Boolean(state.secondDesign && !state.fixed && !form.name.trim());
+  const problemShown = Boolean(check?.problem) && !checking && !awaitingName;
 
   // Checked as it's typed, so an occupied folder is said before the last step.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `patch` is a fresh closure each render.
@@ -502,7 +556,7 @@ function PlaceStep({
     {
       value: "repository",
       label: "In this repository",
-      hint: `./${state.storage.repository}/ — plain files you commit with your code`,
+      hint: `${repoFolder} — plain files you commit with your code`,
       icon: <FolderGit2 />,
     },
     {
@@ -619,15 +673,23 @@ function PlaceStep({
           </Field>
         ) : null}
 
-        {external ? (
+        {named ? (
           <Field>
             <FieldLabel htmlFor="init-name">Name</FieldLabel>
             <Input
               id="init-name"
-              placeholder={state.suggestedName}
+              placeholder={
+                state.secondDesign ? "e.g. Marketing site, Brand, Mobile" : state.suggestedName
+              }
               value={form.name}
               onChange={(e) => patch({ name: e.target.value })}
             />
+            {state.secondDesign ? (
+              <FieldDescription>
+                {`It sits beside “${state.existing?.name ?? "your other design"}”, so give it a name of its own.`}
+                {inRepo && form.name.trim() ? ` Its folder is ${repoFolder}.` : ""}
+              </FieldDescription>
+            ) : null}
           </Field>
         ) : null}
 
@@ -646,7 +708,10 @@ function PlaceStep({
 function goalReady(form: Form): boolean {
   switch (form.goal) {
     case "redesign-screen":
-      return form.routeId !== NEW_SCREEN || form.screenName.trim().length > 0;
+      return form.pageMode === "pick"
+        ? form.routeId.length > 0
+        : // A sketchbook without a page asks for it; recreating or a new page needs one.
+          form.screenName.trim().length > 0 || (form.sketchbook && form.pageMode === "type");
     case "redesign-component":
       return form.component.trim().length > 0;
     case "custom":
@@ -691,51 +756,99 @@ function StartStep({
           label="How to start"
           value={form.goal}
           onChange={(goal) => patch({ goal })}
-          choices={state.goals.map((g) => ({ ...g, icon: GOAL_ICONS[g.value] }))}
+          choices={state.goals.map((g) => ({
+            ...g,
+            icon: GOAL_ICONS[g.value],
+            mark: g.value === "sketchbook",
+          }))}
         />
 
-        {form.goal === "redesign-screen" || (form.goal === "sketchbook" && state.app.found) ? (
-          <Field>
-            <FieldLabel htmlFor="init-route">
-              {form.goal === "sketchbook" ? "The page to redesign" : "Screen"}
-            </FieldLabel>
-            <PageChooser
-              id="init-route"
-              options={routes.map((r) => ({
-                value: r.id,
-                label: r.routePath,
-                detail: r.app ? `${r.name} · ${r.app}` : r.name,
-              }))}
-              mode={form.routeId === NEW_SCREEN || routes.length === 0 ? "type" : "pick"}
-              onMode={(mode) =>
-                patch({
-                  routeId:
-                    mode === "type"
-                      ? NEW_SCREEN
-                      : (lastRoute.current ?? routes[0]?.id ?? NEW_SCREEN),
-                })
-              }
-              value={form.routeId === NEW_SCREEN ? null : form.routeId}
-              onValue={(routeId) => {
-                lastRoute.current = routeId;
-                patch({ routeId });
-              }}
-              typed={form.screenName}
-              onTyped={(screenName) => patch({ screenName })}
-              pickLabel={form.goal === "sketchbook" ? "Pick a page" : "Pick a screen"}
-              typeLabel="Type its name"
-              typedPlaceholder={
-                form.goal === "sketchbook"
-                  ? "e.g. /pricing — or leave it empty and your agent asks"
-                  : "e.g. Pricing, Settings, Checkout"
-              }
-            />
-            <FieldDescription>
-              {routes.length > 0
-                ? "The routes Velloo found in your app. Missing one? Type its name instead."
-                : "Velloo didn't find your app's routes — enter the screen's name, and your agent finds it."}
-            </FieldDescription>
-          </Field>
+        {form.goal === "redesign-screen" ? (
+          <>
+            <Field>
+              <FieldLabel htmlFor="init-route">Page</FieldLabel>
+              <PageChooser
+                id="init-route"
+                options={routes.map((r) => ({
+                  value: r.id,
+                  label: r.routePath,
+                  detail: r.app ? `${r.name} · ${r.app}` : r.name,
+                }))}
+                mode={routes.length === 0 && form.pageMode === "pick" ? "type" : form.pageMode}
+                onMode={(pageMode) =>
+                  patch({
+                    pageMode,
+                    ...(pageMode === "pick"
+                      ? { routeId: lastRoute.current ?? routes[0]?.id ?? "" }
+                      : {}),
+                  })
+                }
+                value={form.routeId || null}
+                onValue={(routeId) => {
+                  lastRoute.current = routeId;
+                  patch({ routeId });
+                }}
+                typed={form.screenName}
+                onTyped={(screenName) => patch({ screenName })}
+                pickLabel="Pick a page"
+                typeLabel="Type its name"
+                newLabel="New page"
+                typedPlaceholder={
+                  form.sketchbook
+                    ? "e.g. /pricing — or leave it empty and your agent asks"
+                    : "e.g. Pricing, Settings, Checkout"
+                }
+                newPlaceholder="e.g. Changelog, Team settings, Onboarding"
+              />
+              <FieldDescription>
+                {form.pageMode === "new"
+                  ? "A page your app doesn't have yet, designed to fit the ones it does."
+                  : routes.length > 0
+                    ? "The routes Velloo found in your app. Missing one? Type its name instead."
+                    : "Velloo didn't find your app's routes — enter the page's name, and your agent finds it."}
+              </FieldDescription>
+            </Field>
+
+            <FieldSet>
+              <FieldLegend variant="label">How to explore it</FieldLegend>
+              <Choices
+                label="How to explore it"
+                columns={2}
+                value={form.sketchbook ? "sketchbook" : "board"}
+                onChange={(how) => patch({ sketchbook: how === "sketchbook" })}
+                choices={[
+                  {
+                    value: "sketchbook",
+                    label: "Design with a sketchbook",
+                    hint: "Directions, mood boards and page mocks, then build the one you pick",
+                    icon: <SketchbookMark />,
+                    mark: true,
+                  },
+                  form.pageMode === "new"
+                    ? {
+                        value: "board",
+                        label: "Design it on a board",
+                        hint: "Your agent designs it straight away, with alternatives beside it",
+                        icon: <LayoutTemplate />,
+                      }
+                    : {
+                        value: "board",
+                        label: "Recreate it first",
+                        hint: "Match the real page, then try alternatives beside it",
+                        icon: <LayoutTemplate />,
+                      },
+                ]}
+              />
+            </FieldSet>
+
+            {form.sketchbook ? (
+              <SketchbookOptions form={form} patch={patch} keepLook={form.pageMode !== "new"} />
+            ) : null}
+          </>
+        ) : null}
+
+        {form.goal === "sketchbook" ? (
+          <SketchbookOptions form={form} patch={patch} keepLook={false} />
         ) : null}
 
         {form.goal === "redesign-component" ? (
@@ -792,6 +905,66 @@ function StartStep({
           Continue <ArrowRight />
         </Button>
       </Actions>
+    </>
+  );
+}
+
+/** How many directions the sketchbook starts with, and, for a page of the app, what they may change. */
+function SketchbookOptions({
+  form,
+  patch,
+  keepLook,
+}: {
+  form: Form;
+  patch(next: Partial<Form>): void;
+  keepLook: boolean;
+}) {
+  return (
+    <>
+      <Field>
+        <FieldLabel id="init-directions-label">Directions</FieldLabel>
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          size="sm"
+          value={String(form.directions)}
+          onValueChange={(next) => (next ? patch({ directions: Number(next) }) : null)}
+          className="self-start"
+          aria-labelledby="init-directions-label"
+        >
+          {DIRECTION_COUNTS.map((n) => (
+            <ToggleGroupItem key={n} value={String(n)} className="min-w-9 tabular-nums">
+              {n}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <FieldDescription>
+          How many different takes your agent proposes before you pick. You can ask for more later.
+        </FieldDescription>
+      </Field>
+      {keepLook ? (
+        <FieldSet>
+          <FieldLegend variant="label">What can change</FieldLegend>
+          <Choices
+            label="What can change"
+            columns={2}
+            value={form.scope}
+            onChange={(scope) => patch({ scope })}
+            choices={[
+              {
+                value: "all",
+                label: "Everything",
+                hint: "Layout, palette and type — a fresh look",
+              },
+              {
+                value: "layout",
+                label: "Layout only",
+                hint: "Keep your palette and type; rethink composition and hierarchy",
+              },
+            ]}
+          />
+        </FieldSet>
+      ) : null}
     </>
   );
 }
@@ -1030,7 +1203,7 @@ function CloudStep({
       <ul className="mt-6 grid gap-x-6 gap-y-4 sm:grid-cols-2">
         {FREE.map((item) => (
           <li key={item.title} className="flex gap-3">
-            <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground [&_svg]:size-4">
+            <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/12 text-primary [&_svg]:size-4">
               {item.icon}
             </span>
             <span className="flex flex-col gap-0.5">
@@ -1184,7 +1357,7 @@ function SharePreview() {
   return (
     <div
       aria-hidden
-      className="relative overflow-hidden rounded-xl border bg-gradient-to-br from-primary/15 via-muted/40 to-muted/20 px-6 pt-6 pb-0"
+      className="relative overflow-hidden rounded-xl border bg-gradient-to-br from-muted/70 via-muted/40 to-muted/10 px-6 pt-6 pb-0"
     >
       <div className="rounded-t-lg border border-b-0 bg-background shadow-sm">
         <div className="flex items-center gap-2 border-b px-3 py-2">
@@ -1198,17 +1371,20 @@ function SharePreview() {
           </span>
         </div>
         <div className="grid grid-cols-3 gap-3 p-4">
-          {["bg-primary/70", "bg-foreground/70", "bg-primary/35"].map((tone, i) => (
-            <div key={tone} className="flex flex-col gap-1.5 rounded-md border bg-card p-2">
-              <span className={cn("h-6 rounded-sm", tone)} />
-              <span className="h-1.5 w-3/4 rounded-full bg-muted-foreground/20" />
-              <span className="h-1.5 w-1/2 rounded-full bg-muted-foreground/20" />
-              <span className="mt-1 grid grid-cols-2 gap-1">
-                <span className="h-4 rounded-sm bg-muted" />
-                <span className={cn("h-4 rounded-sm", i === 1 ? "bg-primary/60" : "bg-muted")} />
-              </span>
-            </div>
-          ))}
+          {/* Neutral boards, with one accent: the button a reviewer is talking about. */}
+          {["bg-muted-foreground/30", "bg-foreground/70", "bg-muted-foreground/20"].map(
+            (tone, i) => (
+              <div key={tone} className="flex flex-col gap-1.5 rounded-md border bg-card p-2">
+                <span className={cn("h-6 rounded-sm", tone)} />
+                <span className="h-1.5 w-3/4 rounded-full bg-muted-foreground/20" />
+                <span className="h-1.5 w-1/2 rounded-full bg-muted-foreground/20" />
+                <span className="mt-1 grid grid-cols-2 gap-1">
+                  <span className="h-4 rounded-sm bg-muted" />
+                  <span className={cn("h-4 rounded-sm", i === 1 ? "bg-primary/60" : "bg-muted")} />
+                </span>
+              </div>
+            ),
+          )}
         </div>
       </div>
       <PreviewNote className="top-14 right-4" initial="S" text="Love B. Ship it?" />
@@ -1422,7 +1598,15 @@ function CaptureStep({ url, onDone }: { url: string; onDone(prompt?: string): vo
   );
 }
 
-function ReadyStep({ created, toLanguage }: { created: InitCreated; toLanguage: boolean }) {
+function ReadyStep({
+  created,
+  toLanguage,
+  toSketchbook,
+}: {
+  created: InitCreated;
+  toLanguage: boolean;
+  toSketchbook: boolean;
+}) {
   const [providers, setProviders] = useState<AgentProviderInfo[] | null>(null);
   const [provider, setProvider] = useState<string | undefined>();
   const [model, setModel] = useState<string | undefined>();
@@ -1461,10 +1645,10 @@ function ReadyStep({ created, toLanguage }: { created: InitCreated; toLanguage: 
   return (
     <>
       <Heading
-        title="Your design is ready"
+        title={created.prompt ? "Ready for your agent" : `“${created.name}” is set up`}
         description={
           created.prompt
-            ? `Pick the agent to run beside “${created.name}” in the canvas. It starts on this right away, and you watch every change render.`
+            ? `The canvas for “${created.name}” is set up — nothing is designed yet. Pick the agent to run beside it: it starts on the task below right away, and you watch every change render.`
             : `Open “${created.name}” to look around. Your agent is in the canvas's Agent tab whenever you want it.`
         }
       />
@@ -1478,7 +1662,12 @@ function ReadyStep({ created, toLanguage }: { created: InitCreated; toLanguage: 
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
           />
-          {toLanguage ? (
+          {toSketchbook ? (
+            <FieldDescription>
+              The canvas opens on your sketchbook, with the agent beside it: its directions show up
+              there for you to pick from.
+            </FieldDescription>
+          ) : toLanguage ? (
             <FieldDescription>
               The canvas opens on your design language, with the agent beside it: its proposal shows
               up there for you to review, change or cancel.
