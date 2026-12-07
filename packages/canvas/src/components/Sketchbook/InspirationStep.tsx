@@ -22,7 +22,6 @@ import {
   KeepToggle,
   KindGroup,
   MockCountPicker,
-  RemixOf,
   StepFrame,
   useBusy,
   useDraw,
@@ -85,7 +84,6 @@ function InspirationCard({
           {direction.title}
           {kept ? null : <Badge variant="outline">Dropped</Badge>}
         </CardTitle>
-        <RemixOf direction={direction} />
         <CardAction className="flex items-center gap-1">
           <DrawMenu direction={direction} />
         </CardAction>

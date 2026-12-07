@@ -26,7 +26,6 @@ import {
   Pencil,
   Plus,
   RotateCw,
-  Shuffle,
   Sparkles,
   Square,
   Trash2,
@@ -43,7 +42,6 @@ import { Credits } from "../Credits.tsx";
 import { PlaceComments } from "../PlaceComments.tsx";
 import { Badge } from "../ui/badge.tsx";
 import { Button } from "../ui/button.tsx";
-import { CardDescription } from "../ui/card.tsx";
 import {
   Dialog,
   DialogContent,
@@ -269,22 +267,6 @@ function StageFooter({ children }: { children: ReactNode }) {
   );
 }
 
-/** Which two directions a remix came from, and what it takes. */
-export function RemixOf({ direction }: { direction: SketchbookDirection }) {
-  const directions = useCanvas((s) => s.sketchbook?.sketchbook.directions);
-  const titles = direction.remixOf.map((id) => directions?.find((d) => d.id === id)?.title ?? id);
-  if (direction.remixOf.length === 0) return null;
-  return (
-    <CardDescription className="flex items-start gap-1.5" data-remix-of>
-      <Shuffle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-      <span>
-        A remix of {titles.join(" and ")}
-        {direction.take ? `: ${direction.take}` : ""}
-      </span>
-    </CardDescription>
-  );
-}
-
 /**
  * Move the sketchbook on to `stage` and show it. The stage only goes forward
  * here: going back to look at an earlier step is the rail's.
@@ -499,27 +481,46 @@ export function KindGroup({
   const label = useKindLabel(kind);
   const images = imagesOf(direction, kind);
   const tall = kind === "mock" || kind === "mobile" || kind === "typeposter";
+  // Custom images are grouped by the words they were drawn from, which name them.
+  const groups =
+    kind === "custom" && images.length > 0
+      ? [...new Set(images.map((i) => i.ask ?? ""))].map((ask) => ({
+          ask,
+          images: images.filter((i) => (i.ask ?? "") === ask),
+        }))
+      : [{ ask: "", images }];
   return (
-    <section data-kind={kind} className="flex flex-col gap-2">
-      <div className="flex items-center gap-2">
-        <h3 className="flex-1 text-xs font-medium text-muted-foreground">
-          {label}
-          {images.length > 1 ? ` · ${images.length}` : ""}
-        </h3>
-        {action}
-      </div>
-      {/* Columns from the room the card has, not the window's: a tile is never narrower than its controls. */}
-      <div
-        className={`grid gap-3 ${tall ? "grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]" : "grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]"}`}
-      >
-        {images.map((image) => (
-          <div key={image.path} className="flex flex-col gap-1.5">
-            <ImageTile image={image} busy={false} onOpen={() => onOpen(image)} />
-            {actions?.(image)}
+    <section data-kind={kind} className="flex flex-col gap-4">
+      {groups.map((group, g) => {
+        const last = g === groups.length - 1;
+        const heading = group.ask ? `${label} — ${group.ask}` : label;
+        return (
+          <div key={group.ask} className="flex flex-col gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <h3
+                className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground"
+                title={group.ask ? heading : undefined}
+              >
+                {heading}
+                {group.images.length > 1 ? ` · ${group.images.length}` : ""}
+              </h3>
+              {last ? action : null}
+            </div>
+            {/* Columns from the room the card has, not the window's: a tile is never narrower than its controls. */}
+            <div
+              className={`grid gap-3 ${tall ? "grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]" : "grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]"}`}
+            >
+              {group.images.map((image) => (
+                <div key={image.path} className="flex flex-col gap-1.5">
+                  <ImageTile image={image} busy={false} onOpen={() => onOpen(image)} />
+                  {actions?.(image)}
+                </div>
+              ))}
+              {last ? <DrawTiles direction={direction.id} kind={kind} /> : null}
+            </div>
           </div>
-        ))}
-        <DrawTiles direction={direction.id} kind={kind} />
-      </div>
+        );
+      })}
     </section>
   );
 }

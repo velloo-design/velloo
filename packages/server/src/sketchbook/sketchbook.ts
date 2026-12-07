@@ -5,7 +5,6 @@ import {
   type GenerateSketchbookBody,
   kindLabel,
   MOCK_KINDS,
-  SKETCHBOOK_LIMITS,
   type SketchbookFailure,
   type SketchbookGenerateResult,
   type SketchbookPending,
@@ -466,8 +465,7 @@ const MAX_ATTACHED = 3;
 
 /**
  * The images sent with a direction's image of `kind`, in order, and what the
- * prompt says of them: its mood board, a remix's parents' mood boards (for
- * its own mood board), then its references, cut to the `max` the kind takes
+ * prompt says of them: its mood board, then its references, cut to the `max` the kind takes
  * and to the references whose words still fit the prompt's `limit`.
  */
 function attachmentsFor(
@@ -484,18 +482,6 @@ function attachmentsFor(
     max,
   );
   const paths = art.map((i) => i.path);
-  const parents =
-    kind === "moodboard"
-      ? d.remixOf.flatMap((id) => sketchbook.directions.filter((p) => p.id === id))
-      : [];
-  let boards = 0;
-  for (const parent of parents) {
-    const parentBoard = latestOf(parent, "moodboard");
-    if (parentBoard && paths.length < max) {
-      paths.push(parentBoard.path);
-      boards++;
-    }
-  }
   const references: (PromptReference & { path: string })[] = [];
   for (const ref of referencesOf(sketchbook, d)) {
     if (paths.length + references.length >= max) break;
@@ -507,9 +493,6 @@ function attachmentsFor(
     subject: sketchbook.subject,
     focus: words.focus,
     ask: words.ask,
-    ...(parents.length === 2
-      ? { remix: { titles: parents.map((p) => p.title), take: d.take, boards } }
-      : {}),
     references: refs,
   });
   // A page drawn from words alone has the least room: references go from the last.
@@ -612,36 +595,6 @@ export async function updateSketchbook(
   return r;
 }
 
-/** A remix's description: what it takes, then both parents' words, cut to fit a prompt. */
-function remixDescription(a: SketchbookDirection, b: SketchbookDirection, take: string): string {
-  const head = `A remix of ${a.title} and ${b.title}, taking ${take.trim().replace(/[.!?]+$/, "")}.`;
-  const room = Math.floor((SKETCHBOOK_LIMITS.description - head.length) / 2) - 12;
-  const cut = (text: string) => {
-    const t = text.trim();
-    if (t.length <= room) return t;
-    const at = t.lastIndexOf(" ", room - 1);
-    return `${t.slice(0, at > room / 2 ? at : room - 1)}…`;
-  };
-  return [head, `${a.title}: ${cut(a.description)}`, `${b.title}: ${cut(b.description)}`]
-    .join(" ")
-    .slice(0, SKETCHBOOK_LIMITS.description);
-}
-
-/** A direction id from a title, clear of the ids taken. */
-function directionId(title: string, taken: readonly string[]): string {
-  const base =
-    title
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 40)
-      .replace(/-+$/, "") || "remix";
-  for (let n = 1; ; n++) {
-    const id = n === 1 ? base : `${base}-${n}`;
-    if (!taken.includes(id)) return id;
-  }
-}
-
 function editSketchbook(
   ctx: MutationContext,
   id: string,
@@ -693,8 +646,6 @@ function editSketchbook(
           images: [],
           proposal: patch.proposal ?? null,
           references: patch.references ?? [],
-          remixOf: [],
-          take: "",
         });
       } else {
         const d = directions[i] as SketchbookDirection;
@@ -738,37 +689,6 @@ function editSketchbook(
           'The brief names the page being designed (`page`: "the landing page"); a sketchbook exploring a Look alone is `subject: "look"`.',
         ),
       );
-    }
-    if (body.remix) {
-      const [a, b] = body.remix.from.map((from) => directions.find((d) => d.id === from));
-      if (!a || !b || a === b) {
-        return err(
-          badRequest(
-            `A remix takes two different directions of the sketchbook; it has ${directions.map((d) => `"${d.id}"`).join(", ") || "none"}.`,
-          ),
-        );
-      }
-      const title = (body.remix.title ?? `${a.title} × ${b.title}`).slice(0, 80);
-      const taken = directions.map((d) => d.id);
-      if (body.remix.id !== undefined && taken.includes(body.remix.id)) {
-        return err(badRequest(`There's a direction "${body.remix.id}" already.`));
-      }
-      directions.push({
-        id: body.remix.id ?? directionId(title, taken),
-        title,
-        description: remixDescription(a, b, body.remix.take),
-        layout: a.layout || b.layout,
-        dropped: false,
-        picked: true,
-        toMocks: true,
-        toScreens: true,
-        toDesign: true,
-        images: [],
-        proposal: null,
-        references: [],
-        remixOf: [a.id, b.id],
-        take: body.remix.take.trim(),
-      });
     }
     for (const change of body.images ?? []) {
       const at = directions.findIndex((d) => d.images.some((i) => i.path === change.path));

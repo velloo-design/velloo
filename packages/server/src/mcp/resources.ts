@@ -561,9 +561,7 @@ Then **stop**: the person picks directions on the canvas, where each shows its w
 
 **References.** People often start from "I want it to feel like this site". \`references\` are screenshots they like: uploaded on the canvas, or a page screenshotted from a URL (\`update_sketchbook { references: [{ url, note }] }\`; a stored capture of it is used when there is one; \`path\` takes an image already in assets/). Before proposing, open each one's \`file\` and read its \`note\`, what to take from it (colour, type, density), and draw at least one direction from them: list the reference ids it comes from in the direction's \`references\`. Every image of that direction is then drawn with them attached after its mood board, the prompt saying to take what the note says and not their content. They cost nothing.
 
-**Remix.** \`update_sketchbook { remix: { from: [a, b], take: "colour from A, type and texture from B" } }\` makes a new direction (\`remixOf\`, \`take\`) whose words join both parents'; refine them if the joint reads badly. Its mood board is drawn from both parents' mood boards.
-
-The person drops, edits, restores and remixes directions on the canvas, and sends you asks from it (change this direction, propose two more, design screens from these) as messages. Read \`get_sketchbook\` before acting on one: they may have changed more since.
+The person drops, edits and restores directions on the canvas, and sends you asks from it (change this direction, propose two more, design screens from these) as messages. Read \`get_sketchbook\` before acting on one: they may have changed more since.
 
 ## 3. Inspiration, 4. mocks (\`generate_sketchbook\`)
 

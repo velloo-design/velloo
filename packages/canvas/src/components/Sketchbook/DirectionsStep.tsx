@@ -25,8 +25,7 @@ import { InspirationPicker } from "./InspirationPicker.tsx";
 import { ProposalPanel } from "./ProposalPanel.tsx";
 import { proposeMore, reviseDirection } from "./prompts.ts";
 import { DirectionReferences } from "./References.tsx";
-import { RemixButton } from "./Remix.tsx";
-import { KeepToggle, RemixOf, StepFrame } from "./stage-parts.tsx";
+import { KeepToggle, StepFrame } from "./stage-parts.tsx";
 
 /** Edit a direction's words: its name, its look, and its page. */
 function DirectionEditor({
@@ -191,7 +190,6 @@ function DirectionCard({ direction }: { direction: SketchbookDirection }) {
           {direction.title}
           {kept ? null : <Badge variant="outline">Dropped</Badge>}
         </CardTitle>
-        <RemixOf direction={direction} />
       </CardHeader>
       <CardContent
         className={`grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] ${kept ? "" : "opacity-60"}`}
@@ -279,7 +277,6 @@ function ProposeMore() {
         <Sparkles />
         Ask the agent
       </Button>
-      <RemixButton />
     </div>
   );
 }

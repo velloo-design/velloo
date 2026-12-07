@@ -90,8 +90,8 @@ export const SketchbookImageSchema = z.object({
    */
   excluded: z.boolean().default(false),
   /**
-   * The other images sent with the prompt, in order: a remix's parent mood
-   * boards, then the direction's references.
+   * The other images sent with the prompt, in order: the direction's
+   * references.
    */
   sentWith: z.array(z.string()).optional(),
   width: z.number().int().positive().optional(),
@@ -187,10 +187,6 @@ export const SketchbookDirectionSchema = z.object({
   proposal: SketchbookProposalSchema.nullable().default(null),
   /** The sketchbook's references it is drawn from, by id: each goes to the image model. */
   references: z.array(z.string()).default([]),
-  /** The two directions it remixes, when it is a remix. */
-  remixOf: z.array(z.string()).default([]),
-  /** What a remix takes from each ("colour from A, type and texture from B"). */
-  take: z.string().default(""),
 });
 export type SketchbookDirection = z.infer<typeof SketchbookDirectionSchema>;
 

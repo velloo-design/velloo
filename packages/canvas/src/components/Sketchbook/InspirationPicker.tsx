@@ -113,6 +113,11 @@ export function InspirationPicker() {
   const toggle = (kind: string, on: boolean) =>
     setKinds(on ? [...new Set([...kinds, kind])] : kinds.filter((k) => k !== kind));
   const fromMore = more.filter((k) => chosenKinds.includes(k.intent)).length;
+  // The intents the draw runs on: a custom image goes to its own, else the imagery one.
+  const drawIntents = [
+    ...chosenKinds,
+    ...(ask ? [available("custom") ? "custom" : "imagery"] : []),
+  ];
   const customInput = (
     <InputGroup
       className="h-8 min-w-56 flex-1"
@@ -216,7 +221,6 @@ export function InspirationPicker() {
             <DropdownMenuContent align="start" className="w-auto min-w-60">
               <DropdownMenuLabel>Also draw</DropdownMenuLabel>
               {more.map((k) => {
-                const model = modelFor(k.intent);
                 const reason = why(k.intent);
                 return (
                   <DropdownMenuCheckboxItem
@@ -229,18 +233,14 @@ export function InspirationPicker() {
                     onCheckedChange={(on) => toggle(k.intent, on === true)}
                   >
                     <span className="flex-1 whitespace-nowrap">{kindLabel(k.intent, offered)}</span>
+                    {/* No price per kind: the draw button totals what is picked. */}
                     {!k.offer ? (
                       <span className="text-xs whitespace-nowrap text-muted-foreground">
                         Not on your cloud yet
                       </span>
                     ) : reason ? (
                       <Lock aria-label={reason} />
-                    ) : (
-                      <Credits
-                        micros={model?.priceMicros ?? k.offer.priceMicros}
-                        className="text-xs text-muted-foreground"
-                      />
-                    )}
+                    ) : null}
                   </DropdownMenuCheckboxItem>
                 );
               })}
@@ -254,6 +254,7 @@ export function InspirationPicker() {
         )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
+        {models && drawIntents.length > 0 ? <ModelPicker intents={drawIntents} /> : null}
         <div className="flex-1" />
         <Button
           variant="ghost"

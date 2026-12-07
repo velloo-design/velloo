@@ -71,10 +71,6 @@ what to avoid) and write the copy with the user before any direction.
   draw at least one direction from them: name its source in the description
   and list the reference ids in its `references`, so they go to the image model.
 
-A remix (`update_sketchbook { remix: { from: [a, b], take } }`) joins two
-directions' words around what it takes from each: read the joint description
-back and tighten it when it contradicts itself.
-
 ## Several sketchbooks
 
 A design keeps every sketchbook the user starts, so they can go back to

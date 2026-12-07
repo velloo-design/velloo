@@ -24,7 +24,6 @@ import {
   KeepToggle,
   KindGroup,
   MockCountPicker,
-  RemixOf,
   StepFrame,
   useBusy,
   useDraw,
@@ -65,7 +64,6 @@ function MockCard({
           ) : null}
           {kept ? null : <Badge variant="outline">Dropped</Badge>}
         </CardTitle>
-        <RemixOf direction={direction} />
         <CardAction>
           <Button
             variant="ghost"
