@@ -65,3 +65,37 @@ export async function fetchGeneratedAssets(): Promise<Record<string, GeneratedAs
 export function generateAsset(req: GenerateRequest): Promise<GenerateResult> {
   return postJson<GenerateResult>("/api/assets/generate", req);
 }
+
+/** One file in the folder's assets/ store, as `list_assets` lists it. */
+export interface FolderAsset {
+  url: string;
+  bytes: number;
+  usedBy: string[];
+  generated?: { prompt: string; intent: string; generatedAt: string };
+}
+
+/** Every file in the folder's assets/ store, for the image pane's reference picker. */
+export async function fetchFolderAssets(): Promise<FolderAsset[]> {
+  const res = await fetch("/api/assets/files");
+  if (!res.ok) throw new Error(`assets: ${res.status}`);
+  return ((await res.json()) as { assets: FolderAsset[] }).assets;
+}
+
+const readAsBase64 = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    // A data URL is "data:<mime>;base64,<payload>"; the route takes the payload.
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ""));
+    reader.onerror = () => reject(reader.error ?? new Error(`Couldn't read ${file.name}`));
+    reader.readAsDataURL(file);
+  });
+
+/**
+ * Store a file from the person's disk in assets/, through `upload_asset`'s
+ * path. A name already taken gets a fresh one rather than replacing that file.
+ */
+export async function uploadAssetFile(
+  file: File,
+): Promise<{ assetPath: string; url: string; bytes: number }> {
+  return postJson("/api/assets/upload", { filename: file.name, data: await readAsBase64(file) });
+}

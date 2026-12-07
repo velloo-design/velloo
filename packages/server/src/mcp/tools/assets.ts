@@ -1,10 +1,8 @@
-import { stat } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { assetReferences, readAssetsFile } from "../../assets-store.ts";
+import { listFolderAssets, MAX_UPLOAD_BYTES, uploadAsset } from "../../assets-store.ts";
 import {
-  ALLOWED_ASSET_EXTENSIONS,
   exactAssetPath,
   isAllowedAssetExt,
   sanitizeFilename,
@@ -14,7 +12,7 @@ import {
 import type { MutationContext } from "../../mutations/index.ts";
 import { errorResult, jsonResult } from "./result.ts";
 
-const MAX_BYTES = 5 * 1024 * 1024;
+const MAX_BYTES = MAX_UPLOAD_BYTES;
 
 export function registerAssetTools(mcp: McpServer, ctx: MutationContext): void {
   mcp.registerTool(
@@ -26,45 +24,8 @@ export function registerAssetTools(mcp: McpServer, ctx: MutationContext): void {
         unusedOnly: z.boolean().optional().describe("Only assets nothing references"),
       },
     },
-    async ({ unusedOnly }) => {
-      const dir = join(ctx.folder.root, "assets");
-      // Imports can keep an app's directories, so the store is a tree. The
-      // `host/` branch is `store_host_files`' own and listed by it.
-      const names: string[] = [];
-      try {
-        for await (const name of new Bun.Glob("**/*").scan({ cwd: dir })) {
-          const posix = name.split("\\").join("/");
-          if (!posix.startsWith("host/")) names.push(posix);
-        }
-      } catch {
-        /* no assets/ yet */
-      }
-      const provenance = await readAssetsFile(ctx.folder.root);
-      // Provenance is keyed by the stored path ("assets/<name>").
-      const assets = [];
-      for (const name of names.sort()) {
-        const info = await stat(join(dir, name)).catch(() => null);
-        if (!info?.isFile()) continue;
-        const usedBy = assetReferences(ctx.folder, `assets/${name}`);
-        if (unusedOnly && usedBy.length > 0) continue;
-        const gen = provenance.generated[`assets/${name}`];
-        assets.push({
-          url: `/assets/${name}`,
-          bytes: info.size,
-          usedBy,
-          ...(gen
-            ? {
-                generated: {
-                  prompt: gen.prompt,
-                  intent: gen.intent,
-                  generatedAt: gen.generatedAt,
-                },
-              }
-            : {}),
-        });
-      }
-      return jsonResult({ assets });
-    },
+    async ({ unusedOnly }) =>
+      jsonResult({ assets: await listFolderAssets(ctx.folder, { unusedOnly }) }),
   );
 
   mcp.registerTool(
@@ -79,29 +40,13 @@ export function registerAssetTools(mcp: McpServer, ctx: MutationContext): void {
       },
     },
     async ({ filename, data, overwrite }) => {
-      const safe = sanitizeFilename(filename);
-      if (!isAllowedAssetExt(safe)) {
-        return errorResult(
-          `upload_asset: ${safe} is not an allowed asset type (${[...ALLOWED_ASSET_EXTENSIONS].join(", ")})`,
-        );
-      }
-      let bytes: Buffer;
-      try {
-        bytes = Buffer.from(data, "base64");
-      } catch {
-        return errorResult("upload_asset: data is not valid base64");
-      }
-      if (bytes.length === 0 || bytes.length > MAX_BYTES) {
-        return errorResult(
-          `upload_asset: decoded size ${bytes.length} bytes is outside (0, ${MAX_BYTES}]`,
-        );
-      }
-      const abs = join(ctx.folder.root, "assets", safe);
-      if (overwrite === false && (await Bun.file(abs).exists())) {
-        return errorResult(`upload_asset: ${safe} exists (overwrite: false)`);
-      }
-      const result = await storeAsset(ctx.folder.root, safe, bytes);
-      return jsonResult(result);
+      const r = await uploadAsset(
+        ctx.folder.root,
+        filename,
+        data,
+        overwrite === false ? "refuse" : "overwrite",
+      );
+      return r.ok ? jsonResult(r.value) : errorResult(`upload_asset: ${r.error}`);
     },
   );
 

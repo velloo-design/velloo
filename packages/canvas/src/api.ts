@@ -6,11 +6,15 @@
 
 export {
   deleteAsset,
+  type FolderAsset,
+  fetchFolderAssets,
   fetchGeneratedAssets,
   fetchIntents,
   type GeneratedAsset,
+  type GenerateRequest,
   generateAsset,
   type IntentPrice,
+  uploadAssetFile,
 } from "./api/assets.ts";
 export {
   type AuthStatus,
