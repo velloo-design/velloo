@@ -1,5 +1,6 @@
 import type {
   BuildSketchbookBody,
+  CreateSketchbookBody,
   GenerateSketchbookBody,
   ImageModels,
   IntentPrice,
@@ -93,7 +94,7 @@ export interface SketchbookSlice {
    * session already open.
    */
   beginSketchbook(
-    body: Pick<UpdateSketchbookBody, "origin" | "page" | "subject">,
+    body: CreateSketchbookBody,
     text: string,
     start: AgentLaunch | null,
     references?: ReferencePatch[],

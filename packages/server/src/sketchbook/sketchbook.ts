@@ -1,6 +1,7 @@
 import { readdir, readFile, rm, rmdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  type CreateSketchbookBody,
   formatCredits,
   type GenerateSketchbookBody,
   kindLabel,
@@ -521,7 +522,7 @@ const atLeast = (current: SketchbookStage, to: SketchbookStage): SketchbookStage
 /** Begin a new sketchbook, beside any the design already has. */
 export async function createSketchbook(
   ctx: MutationContext,
-  body: Pick<UpdateSketchbookBody, "origin" | "page" | "name" | "agentSession" | "subject"> = {},
+  body: CreateSketchbookBody & Pick<UpdateSketchbookBody, "agentSession"> = {},
 ): Promise<Result<SketchbookState, MutationError>> {
   const root = ctx.folder.root;
   await settled(root);
@@ -536,6 +537,10 @@ export async function createSketchbook(
     origin:
       body.origin ?? (body.subject === "look" ? (hostHasApp(ctx) ? "existing" : "new") : null),
     page: body.page ?? null,
+    ...(body.scope ? { scope: body.scope } : {}),
+    ...(body.changes?.trim() ? { changes: body.changes.trim() } : {}),
+    ...(body.request?.trim() ? { request: body.request.trim() } : {}),
+    ...(body.component?.trim() ? { component: body.component.trim() } : {}),
     agentSession: body.agentSession ?? null,
     createdAt: now,
     updatedAt: now,
