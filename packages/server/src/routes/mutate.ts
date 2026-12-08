@@ -22,6 +22,7 @@ import {
   updateFeedback,
   updateFrames,
   updateProps,
+  updateScreen,
   updateSnippet,
   updateSnippetArgs,
   updateViewportPresets,
@@ -48,6 +49,7 @@ import {
   UpdateFeedbackBody,
   UpdateFrameBody,
   UpdatePropsBody,
+  UpdateScreenBody,
   UpdateSnippetArgsBody,
   UpdateSnippetBody,
   UpdateViewportPresetsBody,
@@ -141,6 +143,12 @@ export function createMutateRouter(ctxFor: () => MutationContext): Hono {
   r.post(
     "/update_feedback",
     route(UpdateFeedbackBody, (a, ctx) => updateFeedback(ctx, a)),
+  );
+
+  // Screens — the canvas renames one from its frame menu.
+  r.post(
+    "/update_screen",
+    route(UpdateScreenBody, (a, ctx) => updateScreen(ctx, a)),
   );
 
   // Frame lifecycle

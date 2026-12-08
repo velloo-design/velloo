@@ -53,6 +53,22 @@ export function useFrameActions({
   const onFitChange = (fit: boolean) =>
     updateFrame({ fit: fit ? "content" : null }, "Could not change how the frame is sized");
 
+  // The header shows the frame's own label when it has one, else its screen's
+  // name, so Rename changes whichever of the two is on show.
+  const onRename = (name: string) => {
+    const next = name.trim();
+    if (!next || next === frameLabel) return;
+    if (frame.label !== undefined) {
+      updateFrame({ label: next }, "Could not rename frame");
+      return;
+    }
+    void mutate
+      .updateScreen({ screenId: frame.screen, patch: { name: next } })
+      // The summary's screen list (search, Add a screen) carries the name too.
+      .then(() => useCanvas.getState().refreshDesignSummary())
+      .catch((err) => toastError(err, "Could not rename screen"));
+  };
+
   const doRemove = () => {
     setConfirmRemove(false);
     void mutate
@@ -130,6 +146,7 @@ export function useFrameActions({
     onResize,
     onSchemeChange,
     onFitChange,
+    onRename,
     onExport,
     onPreview,
     onAddSibling,

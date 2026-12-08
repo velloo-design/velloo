@@ -36,6 +36,7 @@ export {
   UpdateFrameBody,
   UpdateNoteBody,
   UpdatePropsBody,
+  UpdateScreenBody,
   UpdateSnippetArgsBody,
   UpdateSnippetBody,
   UpdateViewportPresetsBody,
