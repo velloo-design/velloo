@@ -45,6 +45,7 @@ let begun: {
 
 beforeEach(() => {
   hasApp = true;
+  useCanvas.setState({ design: null, boards: {}, currentBoardId: null });
   opened = [];
   started = [];
   begun = [];
@@ -235,6 +236,84 @@ domSuite("sketchbook entry points", () => {
       scope: "layout",
       component: "the sidebar",
     });
+  });
+
+  /** A design with two boards, the first on the "night" Look and on screen. */
+  const withBoards = () =>
+    useCanvas.setState({
+      design: {
+        boards: [
+          { id: "pricing-b", name: "Pricing", frameCount: 1 },
+          { id: "home-b", name: "Home", frameCount: 1 },
+        ],
+        screens: [],
+      } as never,
+      boards: {
+        "pricing-b": { id: "pricing-b", name: "Pricing", frames: [], theme: "night" },
+        "home-b": { id: "home-b", name: "Home", frames: [] },
+      } as never,
+      currentBoardId: "pricing-b",
+    });
+
+  test("with a board to follow, a page keeps its look unless the person says otherwise", async () => {
+    withBoards();
+    startAt({ kind: "page", page: { label: "Pricing", screenId: "pricing" } });
+    views.push(await mount(<SketchbookView />));
+    await settle(10);
+    const follow = scopeCard("Follow “Pricing”") as HTMLInputElement | undefined;
+    expect(follow?.checked).toBe(true);
+    expect(text($("[data-start-scope]"))).toContain("Keep its look (night)");
+    await pickAgent();
+    expect(begun[0]?.body).toEqual({
+      subject: "page",
+      origin: "existing",
+      page: { label: "Pricing", screenId: "pricing" },
+      scope: "layout",
+      board: "pricing-b",
+      look: "night",
+    });
+  });
+
+  test("another board can be followed, and Everything follows none", async () => {
+    withBoards();
+    startAt({ kind: "page", page: { label: "Pricing", screenId: "pricing" }, board: "pricing-b" });
+    views.push(await mount(<SketchbookView />));
+    await settle(10);
+    const select = $("[data-start-follow]") as HTMLSelectElement;
+    await interact(() => {
+      select.value = "home-b";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await settle(10);
+    expect(scopeCard("Follow “Home”")).toBeDefined();
+    expect(text($("[data-start-scope]"))).toContain("Keep its look (Default)");
+    await pickAgent();
+    expect(begun[0]?.body).toMatchObject({ scope: "layout", board: "home-b", look: "default" });
+    await interact(() => scopeCard("Everything")?.click());
+    await pickAgent();
+    expect(begun[1]?.body.scope).toBe("all");
+    expect(begun[1]?.body.board).toBeUndefined();
+  });
+
+  test("something new follows the board too, or takes a new look", async () => {
+    withBoards();
+    startAt({ kind: "new", request: "a changelog page" });
+    views.push(await mount(<SketchbookView />));
+    await settle(10);
+    expect(text($("[data-start-scope] legend"))).toBe("Its look");
+    // Something new has nothing of its own to change in part.
+    expect(scopeCard("Something specific")).toBeUndefined();
+    await pickAgent();
+    expect(begun[0]?.body).toMatchObject({
+      request: "a changelog page",
+      scope: "layout",
+      board: "pricing-b",
+      look: "night",
+    });
+    await interact(() => scopeCard("A new look")?.click());
+    await pickAgent();
+    expect(begun[1]?.body).toMatchObject({ scope: "all" });
+    expect(begun[1]?.body.board).toBeUndefined();
   });
 
   test("a capture takes a URL to capture, which becomes the page", async () => {

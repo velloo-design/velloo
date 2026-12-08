@@ -453,6 +453,82 @@ domSuite("sketchbook inspiration and screens", () => {
   });
 });
 
+/** A sketchbook that keeps the board's look: its directions are layouts, sketched as screens. */
+const layouts = (over: Record<string, unknown> = {}): SketchbookFile =>
+  file({
+    scope: "layout",
+    look: "night",
+    page: { label: "Pricing", screenId: "pricing" },
+    directions: [
+      {
+        id: "split",
+        title: "Plans first",
+        description: "The plans lead",
+        layout: "Hero; plans; FAQ",
+        sketch: "sketch-split",
+      },
+      { id: "stack", title: "Story first", description: "A story, then plans" },
+    ],
+    ...over,
+  });
+
+domSuite("a sketchbook that keeps the look", () => {
+  beforeEach(() => {
+    useCanvas.setState({
+      design: {
+        boards: [],
+        screens: [
+          { id: "pricing", name: "Pricing" },
+          { id: "sketch-split", name: "Sketch split" },
+        ],
+      } as never,
+    });
+  });
+
+  test("a layout shows its sketch beside the page as it is, not a specimen", async () => {
+    open(layouts());
+    views.push(await mount(<SketchbookView />));
+    await settle(10);
+    expect(text($("h1, h2"))).toContain("Layouts");
+    const split = $('[data-direction="split"]') as HTMLElement;
+    expect(split.querySelector("[data-proposal]")).toBeNull();
+    expect(split.querySelector('[data-screen-preview="pricing"]')).not.toBeNull();
+    expect(split.querySelector('[data-screen-preview="sketch-split"]')).not.toBeNull();
+    expect(text(split)).toContain("Hero; plans; FAQ");
+    const stack = $('[data-direction="stack"]') as HTMLElement;
+    expect(text(stack.querySelector("[data-sketch-pending]"))).toContain(
+      "Your agent is sketching this layout",
+    );
+    // No inspiration to pick: the look is settled.
+    expect($("[data-inspiration-picker]")).toBeNull();
+    await interact(() => button(/Design screens/).click());
+    expect(updates).toContainEqual({ stage: "screens" });
+  });
+
+  test("the rail has no inspiration step and counts sketches", async () => {
+    open(layouts({ stage: "mocks" }));
+    views.push(await mount(<SketchbookRail />));
+    await settle(10);
+    const steps = $$("nav[aria-label='Sketchbook'] button").map((b) => text(b));
+    expect(steps).toEqual([
+      expect.stringContaining("Brief"),
+      "Layouts2 kept, sketched 1/2",
+      "Mocks0 drawn",
+      expect.stringContaining("Screens"),
+    ]);
+  });
+
+  test("the screens step makes no theme look and finishes each layout from its sketch", async () => {
+    open(layouts({ stage: "screens" }));
+    views.push(await mount(<SketchbookView />));
+    await settle(10);
+    const split = $('[data-direction="split"]') as HTMLElement;
+    expect(split.querySelector('[data-screen-preview="sketch-split"]')).not.toBeNull();
+    expect(text(split)).toContain("finished from this sketch");
+    expect(text(split)).not.toContain("Make a theme look");
+  });
+});
+
 domSuite("sketchbook paid actions", () => {
   test("a double-click on Draw inspiration draws it once", async () => {
     let release = () => {};

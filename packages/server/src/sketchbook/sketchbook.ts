@@ -57,6 +57,7 @@ import {
   type PromptReference,
   promptWithin,
   revisePrompt,
+  withKeptLook,
 } from "./prompts.ts";
 import { makeReference, referenceId } from "./references.ts";
 
@@ -1233,12 +1234,16 @@ export async function generateSketchbook(
       { focus: body.focus, ask },
       limit,
     );
+    // A layout's words name no colour: the look it keeps goes with them.
+    const drawn = keepsLook(sketchbook)
+      ? withKeptLook(d, themeByName(ctx.folder, keptLook(sketchbook)))
+      : d;
     const fitted = promptWithin(
       brief,
       limit,
-      (b) => kindPrompt(kind, b, d, sent.options) as string,
+      (b) => kindPrompt(kind, b, drawn, sent.options) as string,
     );
-    const prompt = fitted?.prompt ?? (kindPrompt(kind, brief, d, sent.options) as string);
+    const prompt = fitted?.prompt ?? (kindPrompt(kind, brief, drawn, sent.options) as string);
     for (let i = 0; i < times; i++) {
       jobs.push({
         direction: d,

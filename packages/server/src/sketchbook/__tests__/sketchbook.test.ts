@@ -19,6 +19,7 @@ import { buildSketchbook } from "../build.ts";
 import { screensStep } from "../next.ts";
 import {
   kindPrompt,
+  lookInWords,
   MAX_IMAGE_PROMPT,
   PROMPTED_KINDS,
   promptWithin,
@@ -740,6 +741,23 @@ test("a sketchbook that keeps the look builds on its own board and makes no Look
   expect(step).toContain('Every direction keeps the Look "default"');
   expect(step).toContain("Don't change the Look's tokens");
   expect(step).not.toContain("its tokens,");
+});
+
+test("a layout's mock is drawn in the look it keeps: its colours as hex, its type and corners", async () => {
+  expect(lookInWords(t.ctx.folder.theme)).toMatch(
+    /^In the app's own look, unchanged; background #[0-9a-f]{6}, text #[0-9a-f]{6}, primary #[0-9a-f]{6}/,
+  );
+  await updateSketchbook(t.ctx, id, {
+    scope: "layout",
+    brief: BRIEF,
+    directions: [{ id: "split", title: "Split", description: "Plans lead, the FAQ follows" }],
+  });
+  await generateSketchbook(t.ctx, cloud(), id, { kind: "mock", directions: ["split"], count: 1 });
+  const prompt = String(requests[0]?.prompt);
+  expect(prompt).toContain("Plans lead, the FAQ follows. In the app's own look, unchanged;");
+  // The sketchbook keeps the direction's own words.
+  const { sketchbook } = await read();
+  expect(sketchbook.directions[0]?.description).toBe("Plans lead, the FAQ follows");
 });
 
 test("images are recorded as each lands, not when the last one does", async () => {

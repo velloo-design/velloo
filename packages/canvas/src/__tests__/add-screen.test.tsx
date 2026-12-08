@@ -238,7 +238,9 @@ domSuite("adding a screen to a board", () => {
     await way("sketchbook");
     await interact(() => ($('[data-sketchbook-flow="page"]') as HTMLElement).click());
     await settle(10);
-    expect(explored).toEqual([{ kind: "page", page: { label: "home", screenId: "home" } }]);
+    expect(explored).toEqual([
+      { kind: "page", board: "main", page: { label: "home", screenId: "home" } },
+    ]);
   });
 });
 

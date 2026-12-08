@@ -1,6 +1,8 @@
 import {
   designDirections,
   inUse,
+  keepsLook,
+  keptLook,
   latestOf,
   PAGE_IMAGE_KINDS,
   type SketchbookDirection,
@@ -38,6 +40,7 @@ import { Field, FieldLabel } from "../ui/field.tsx";
 import { Spinner } from "../ui/spinner.tsx";
 import { Textarea } from "../ui/textarea.tsx";
 import { ChoiceCards } from "./ChoiceCards.tsx";
+import { ScreenPreview } from "./LayoutSketch.tsx";
 import { designFromDirections } from "./prompts.ts";
 import {
   ImageTile,
@@ -80,6 +83,15 @@ function DirectionCard({
   const board = useCanvas((s) => (boardId ? s.boards[boardId] : undefined));
   const show = useCanvas((s) => s.showSketchbookBuild);
   const update = useCanvas((s) => s.updateSketchbook);
+  const look = useCanvas((s) => {
+    const file = s.sketchbook?.sketchbook;
+    return file && keepsLook(file) ? keptLook(file) : null;
+  });
+  const sketch = useCanvas((s) =>
+    direction.sketch && s.design?.screens.some((x) => x.id === direction.sketch)
+      ? direction.sketch
+      : null,
+  );
   const kept = direction.toDesign;
   const images = setImages(direction);
   const sent = images.filter((i) => !i.excluded).length;
@@ -96,7 +108,7 @@ function DirectionCard({
         </CardTitle>
         <CardDescription className="line-clamp-2">{direction.description}</CardDescription>
         <CardAction className="flex items-center gap-1">
-          <MakeLookButton direction={direction} />
+          {look === null ? <MakeLookButton direction={direction} /> : null}
           {board && boardId ? (
             <Button
               variant="outline"
@@ -113,7 +125,17 @@ function DirectionCard({
         </CardAction>
       </CardHeader>
       <CardContent className={kept ? undefined : "opacity-60"}>
-        {images.length === 0 || sent === 0 ? (
+        {look !== null ? (
+          <div className="mb-3 flex max-w-xl flex-col gap-2">
+            {sketch ? (
+              <ScreenPreview screenId={sketch} look={look} label="Its layout sketch" />
+            ) : null}
+            <p className="text-sm text-muted-foreground">
+              Its screens are finished from {sketch ? "this sketch" : "its words"}, in the look
+              you're keeping{images.length > 0 && sent > 0 ? ", and from these images" : ""}.
+            </p>
+          </div>
+        ) : images.length === 0 || sent === 0 ? (
           <p className="mb-3 text-sm text-muted-foreground">
             Nothing in its set: its screens are designed from its words and tokens.
           </p>
@@ -136,6 +158,12 @@ function DirectionCard({
       </CardFooter>
     </Card>
   );
+}
+
+/** The board a layout sketchbook builds on, as the dialog names it. */
+function boardWords(board: string | null, boards: { id: string; name: string }[] | undefined) {
+  const name = board ? boards?.find((b) => b.id === board)?.name : undefined;
+  return name ? `“${name}”, beside the page` : "a board on that look";
 }
 
 /** "3 screens from 2 directions". */
@@ -208,6 +236,7 @@ export function ScreensStep() {
 function DesignDialog({ onClose }: { onClose: () => void }) {
   const build = useCanvas((s) => s.buildSketchbook);
   const sketchbook = useCanvas((s) => s.sketchbook?.sketchbook);
+  const boards = useCanvas((s) => s.design?.boards);
   const [images, setImages] = useState<boolean>(sketchbook?.generateImages ?? true);
   const [instructions, setInstructions] = useState(sketchbook?.buildNotes ?? "");
   // A picture's live price, in credits like every other price; none shown until the cloud says.
@@ -249,10 +278,9 @@ function DesignDialog({ onClose }: { onClose: () => void }) {
         <DialogHeader>
           <DialogTitle>Design {screensWords(n, directions.length)}</DialogTitle>
           <DialogDescription>
-            Each kept direction becomes a theme look with its tokens, and gets a board of its own
-            pinned to it. Your agent designs {count === 1 ? "a screen" : `${count} different takes`}{" "}
-            for each there, from your components and your design's rules, and you can watch them
-            land.
+            {keepsLook(sketchbook)
+              ? `The look stays as it is: no theme look is made. Your agent finishes ${count === 1 ? "a screen" : `${count} different takes`} for each kept layout on ${boardWords(sketchbook.board, boards)}, from your components and your design's rules, and you can watch them land.`
+              : `Each kept direction becomes a theme look with its tokens, and gets a board of its own pinned to it. Your agent designs ${count === 1 ? "a screen" : `${count} different takes`} for each there, from your components and your design's rules, and you can watch them land.`}
           </DialogDescription>
         </DialogHeader>
         <ChoiceCards
