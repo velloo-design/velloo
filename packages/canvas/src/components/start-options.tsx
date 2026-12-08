@@ -3,7 +3,9 @@ import { LayoutTemplate } from "lucide-react";
 import { type Choice, Choices } from "./Choices.tsx";
 import { SketchbookMark } from "./Sketchbook/SketchbookMark.tsx";
 import { existingThing, type StartThing } from "./start-kinds.ts";
+import { themeLabel } from "./theme-label.ts";
 import { Field, FieldLabel, FieldLegend, FieldSet } from "./ui/field.tsx";
+import { NativeSelect, NativeSelectOption } from "./ui/native-select.tsx";
 import { Textarea } from "./ui/textarea.tsx";
 
 /** The way to do the start on a board instead: recreate what exists, or design what doesn't. */
@@ -59,9 +61,18 @@ function HowChoice({
   );
 }
 
+/** The board a sketchbook can follow, and the others it could follow instead. */
+export interface FollowOption {
+  board: { id: string; name: string; look: string };
+  boards: { id: string; name: string }[];
+  onBoard(id: string): void;
+}
+
 /**
- * What the directions may change, for something the app already has:
- * everything, the layout alone, or what the person says.
+ * What the directions may change: everything, the layout alone, or what the
+ * person says. With a board to follow, the layout alone reads as following
+ * that board's look, and the board can be swapped. Something new (`fresh`)
+ * has nothing of its own to change in part: it follows a board or doesn't.
  */
 export function ScopeChoice({
   id,
@@ -69,6 +80,8 @@ export function ScopeChoice({
   onScope,
   changes,
   onChanges,
+  follow,
+  fresh = false,
 }: {
   /** Names the box for the person's words, unique on the page. */
   id: string;
@@ -76,29 +89,65 @@ export function ScopeChoice({
   onScope(scope: SketchbookScope): void;
   changes: string;
   onChanges(changes: string): void;
+  follow?: FollowOption | undefined;
+  fresh?: boolean;
 }) {
-  return (
-    <FieldSet data-start-scope>
-      <FieldLegend variant="label">What can change</FieldLegend>
-      <Choices<SketchbookScope>
-        label="What can change"
-        columns={2}
-        value={scope}
-        onChange={onScope}
-        choices={[
-          { value: "all", label: "Everything", hint: "Layout, palette and type — a fresh look" },
+  const choices: Choice<SketchbookScope>[] = [
+    follow
+      ? {
+          value: "layout",
+          label: `Follow “${follow.board.name}”`,
+          hint: `Keep its look (${themeLabel(follow.board.look)}): palette, type and shape stay; directions are layouts`,
+          icon: <LayoutTemplate />,
+        }
+      : {
+          value: "layout",
+          label: "Layout only",
+          hint: "Keep your palette and type; rethink composition and hierarchy",
+        },
+    fresh
+      ? { value: "all", label: "A new look", hint: "Directions propose their own palette and type" }
+      : { value: "all", label: "Everything", hint: "Layout, palette and type — a fresh look" },
+    ...(fresh
+      ? []
+      : [
           {
-            value: "layout",
-            label: "Layout only",
-            hint: "Keep your palette and type; rethink composition and hierarchy",
-          },
-          {
-            value: "custom",
+            value: "custom" as const,
             label: "Something specific",
             hint: "Say what to change, and the rest stays",
           },
-        ]}
+        ]),
+  ];
+  return (
+    <FieldSet data-start-scope>
+      <FieldLegend variant="label">{fresh ? "Its look" : "What can change"}</FieldLegend>
+      <Choices<SketchbookScope>
+        label={fresh ? "Its look" : "What can change"}
+        columns={2}
+        value={scope}
+        onChange={onScope}
+        choices={choices}
       />
+      {follow && scope === "layout" && follow.boards.length > 1 ? (
+        <Field orientation="horizontal" className="w-auto">
+          <FieldLabel htmlFor={`${id}-board`} className="text-xs font-normal text-muted-foreground">
+            Board to follow
+          </FieldLabel>
+          <NativeSelect
+            id={`${id}-board`}
+            size="sm"
+            value={follow.board.id}
+            onChange={(e) => follow.onBoard(e.target.value)}
+            data-start-follow
+          >
+            {follow.boards.map((b) => (
+              <NativeSelectOption key={b.id} value={b.id}>
+                {b.name}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Field>
+      ) : null}
       {scope === "custom" ? (
         <Field>
           <FieldLabel htmlFor={id} className="sr-only">

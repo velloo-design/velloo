@@ -1,6 +1,13 @@
 import type { BuildSketchbookBody } from "@velloo/protocol";
 import { err, ok, type Result } from "@velloo/result";
-import { designDirections, type SketchbookDirection, sketchbookName } from "@velloo/schema";
+import {
+  designDirections,
+  keepsLook,
+  keptLook,
+  type SketchbookDirection,
+  type SketchbookFile,
+  sketchbookName,
+} from "@velloo/schema";
 import { addBoard } from "../mutations/api/boards.ts";
 import { badRequest, type MutationError } from "../mutations/errors.ts";
 import type { MutationContext } from "../mutations/index.ts";
@@ -29,11 +36,33 @@ async function lookOf(
 }
 
 /**
+ * Where a sketchbook that keeps the look builds: the board it was started
+ * from, else the one an earlier build made, else a new board on the kept Look,
+ * one for every direction since they share a look.
+ */
+async function keptBoard(
+  ctx: MutationContext,
+  sketchbook: SketchbookFile,
+  name: string,
+): Promise<Result<string, MutationError>> {
+  if (sketchbook.board && ctx.folder.boards.has(sketchbook.board)) return ok(sketchbook.board);
+  const held = Object.values(sketchbook.buildBoards).find((b) => ctx.folder.boards.has(b));
+  if (held) return ok(held);
+  const look = keptLook(sketchbook);
+  const made = await addBoard(ctx, {
+    name: name.length > 60 ? `${name.slice(0, 59)}…` : name,
+    ...(look === "default" ? {} : { theme: look }),
+  });
+  return made.ok ? ok(made.value.boardId) : made;
+}
+
+/**
  * Hand the directions kept on the screens step to the agent to design screens
  * from: record how many and what the person said, keep each direction as a Look (the one made from it
  * before, or a new one from its proposal) and give it a board pinned to that
  * Look (again, if theirs was deleted), so the canvas can show the boards while
- * the agent works.
+ * the agent works. A sketchbook that keeps the look makes no Look: its
+ * screens go on its own board ({@link keptBoard}).
  */
 export async function buildSketchbook(
   ctx: MutationContext,
@@ -64,6 +93,19 @@ export async function buildSketchbook(
         "No direction is kept for screens; keep one (update_sketchbook { directions: [{ id, toDesign: true }] }).",
       ),
     );
+  }
+  if (keepsLook(sketchbook)) {
+    // Every direction keeps one Look: no Look is made, and the screens go
+    // beside the page they redesign.
+    const board = await keptBoard(ctx, sketchbook, name);
+    if (!board.ok) return board;
+    for (const d of directions) {
+      boards[d.id] = board.value;
+      looks[d.id] = keptLook(sketchbook);
+    }
+    const recorded = await recordBuild(ctx, id, { boards, notes: body.instructions });
+    if (!recorded.ok) return recorded;
+    return ok({ boardId: board.value, boards, looks });
   }
   for (const d of directions) {
     const look = await lookOf(ctx, id, d.id);

@@ -187,6 +187,14 @@ export const SketchbookDirectionSchema = z.object({
   proposal: SketchbookProposalSchema.nullable().default(null),
   /** The sketchbook's references it is drawn from, by id: each goes to the image model. */
   references: z.array(z.string()).default([]),
+  /**
+   * A screen the agent composed to show the direction's layout: the brief's
+   * page as rough sections from the app's own components, in the Look the
+   * sketchbook keeps. How a direction is shown when only the layout changes,
+   * where a specimen of the same tokens would look alike for every one; null
+   * until composed.
+   */
+  sketch: z.string().nullable().default(null),
 });
 export type SketchbookDirection = z.infer<typeof SketchbookDirectionSchema>;
 
@@ -273,6 +281,22 @@ export const SketchbookFileSchema = z.object({
   scope: SketchbookScopeSchema.default("all"),
   /** For `custom` scope: what the person wants changed, in their words. */
   changes: z.string().max(2000).default(""),
+  /**
+   * The board the sketchbook was started from, or the one holding the page it
+   * redesigns. A sketchbook that keeps the look builds its screens there.
+   */
+  board: z.string().nullable().default(null),
+  /**
+   * For `layout` scope: the Look whose palette, type and shape every direction
+   * keeps — its board's, when it has one. Null is the design's default theme.
+   */
+  look: z.string().nullable().default(null),
+  /**
+   * The board the layout sketches are composed on, pinned to the kept Look:
+   * made with the first directions of a sketchbook that keeps the look, so
+   * the sketches stay off the person's own boards.
+   */
+  sketchBoard: z.string().nullable().default(null),
   /** Something new for the app, in the person's words, when that is what the sketchbook is for. */
   request: z.string().max(10_000).default(""),
   /** A component or region of the page to redesign, the rest of the page kept. */
@@ -326,6 +350,19 @@ export const SketchbookFileSchema = z.object({
   retired: z.array(z.string().max(300)).max(2000).default([]),
 });
 export type SketchbookFile = z.infer<typeof SketchbookFileSchema>;
+
+/**
+ * Whether only the layout may change: every direction keeps one Look's
+ * palette, type and shape, so a direction is a layout sketch rather than a
+ * proposal of tokens, and the images that show a look (mood boards, palettes,
+ * type posters) have nothing to show.
+ */
+export const keepsLook = (sketchbook: Pick<SketchbookFile, "subject" | "scope">): boolean =>
+  sketchbook.subject === "page" && sketchbook.scope === "layout";
+
+/** The Look a sketchbook that keeps the look keeps: its own, else the default theme. */
+export const keptLook = (sketchbook: Pick<SketchbookFile, "look">): string =>
+  sketchbook.look ?? "default";
 
 export const EMPTY_SKETCHBOOK: SketchbookFile = SketchbookFileSchema.parse({ version: 1 });
 

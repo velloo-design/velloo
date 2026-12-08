@@ -116,13 +116,18 @@ export async function boardPage(boardId: string): Promise<SketchbookPage | null>
   return { label: screen.name, screenId: screen.id, ...(route ? { route } : {}) };
 }
 
-/** A sketchbook start from a board: a page or component start opens on the board's page (from `boardPage`). */
+/**
+ * A sketchbook start from a board: a page or component start opens on the
+ * board's page (from `boardPage`), and every start follows the board's look
+ * unless the person says otherwise.
+ */
 export async function sketchbookFromBoard(
   kind: StartKind,
   page: SketchbookPage | null,
+  board: string,
 ): Promise<void> {
   const known = kind === "page" || kind === "component" ? page : null;
-  await useCanvas.getState().startSketchbook({ kind, ...(known ? { page: known } : {}) });
+  await useCanvas.getState().startSketchbook({ kind, board, ...(known ? { page: known } : {}) });
 }
 
 /** The Looks to start from: those with imagery first, since a picture is what they offer over tokens. */
