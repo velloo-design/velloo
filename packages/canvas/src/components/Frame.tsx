@@ -217,6 +217,7 @@ export const Frame = memo(function Frame({
             onAddSibling={actions.onAddSibling}
             onSchemeChange={actions.onSchemeChange}
             onFitChange={actions.onFitChange}
+            onRename={actions.onRename}
             moveTargets={actions.moveTargets}
             onMoveToBoard={actions.onMoveToBoard}
             onMoveToNewBoard={() => actions.setNewBoardName(frameLabel)}

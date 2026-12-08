@@ -1,6 +1,6 @@
 import { expect, mock, test } from "bun:test";
 import type { FrameScheme } from "@velloo/schema";
-import { domSuite, interact, mount } from "../../../__tests__/dom.ts";
+import { domSuite, interact, mount, press, typeInto } from "../../../__tests__/dom.ts";
 
 /**
  * The header counter-scales against the board zoom, so its layout box is
@@ -26,6 +26,7 @@ function header(
   scheme?: FrameScheme,
   fit?: boolean,
   sketchbook?: React.ComponentProps<typeof FrameHeader>["sketchbook"],
+  onRename: (name: string) => Promise<boolean> = async () => true,
 ) {
   return (
     <FrameHeader
@@ -47,6 +48,7 @@ function header(
       onAddSibling={noop}
       onSchemeChange={noop}
       onFitChange={noop}
+      onRename={onRename}
       moveTargets={[]}
       onMoveToBoard={noop}
       onMoveToNewBoard={noop}
@@ -188,6 +190,37 @@ domSuite("the frame header", () => {
       header(390, undefined, false, { ...actions, inspiration: { ...inspiration, stale: false } }),
     );
     expect(host.querySelector("[data-stale-screen]")).toBeNull();
+    await unmount();
+  });
+
+  // The rename fails here, so the name shown while it was in flight goes back.
+  test("renames in place: Enter commits a new name, Esc keeps the old one", async () => {
+    const rename = mock(async (_name: string) => false);
+    const { host, unmount } = await mount(header(390, undefined, false, undefined, rename));
+    const nameInput = () => host.querySelector<HTMLInputElement>('input[aria-label="frame name"]');
+    const label = () => host.querySelector("span.font-medium") as HTMLElement;
+
+    await interact(() => {
+      label().dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    });
+    expect(nameInput()?.value).toBe("Baseline — today");
+    await interact(() => {
+      typeInto(nameInput() as HTMLInputElement, "  Checkout  ");
+      press(nameInput() as HTMLInputElement, "Enter");
+    });
+    expect(rename).toHaveBeenCalledWith("Checkout");
+    expect(nameInput()).toBeNull();
+
+    await interact(() => {
+      label().dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    });
+    await interact(() => {
+      typeInto(nameInput() as HTMLInputElement, "Something else");
+      press(nameInput() as HTMLInputElement, "Escape");
+    });
+    expect(rename).toHaveBeenCalledTimes(1);
+    expect(nameInput()).toBeNull();
+    expect(label().textContent).toBe("Baseline — today");
     await unmount();
   });
 });

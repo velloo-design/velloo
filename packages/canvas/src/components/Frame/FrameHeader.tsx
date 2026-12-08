@@ -14,12 +14,13 @@ import {
   MoreHorizontal,
   MoveVertical,
   Paintbrush,
+  Pencil,
   Plus,
   RefreshCw,
   Sun,
   Trash2,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ICON_MENU_WIDTH } from "../../lib/utils.ts";
 import { SketchbookMark } from "../Sketchbook/SketchbookMark.tsx";
 import {
@@ -72,6 +73,9 @@ interface FrameHeaderProps {
   onSchemeChange: (scheme: FrameScheme | null) => void;
   /** Start or stop the height following the screen's content. */
   onFitChange: (fit: boolean) => void;
+  /** Commit a new name for what the header shows: the frame's label, else its screen's name. */
+  /** Resolves false when the rename didn't happen. */
+  onRename: (name: string) => Promise<boolean>;
   /** Live boards this frame can move to — every board but the one it's on. */
   moveTargets: { id: string; name: string }[];
   onMoveToBoard: (boardId: string) => void;
@@ -133,11 +137,23 @@ export function FrameHeader({
   onAddSibling,
   onSchemeChange,
   onFitChange,
+  onRename,
   moveTargets,
   onMoveToBoard,
   onMoveToNewBoard,
   sketchbook,
 }: FrameHeaderProps) {
+  const [renaming, setRenaming] = useState(false);
+  // The committed name, shown until the saved one arrives as `label` — without
+  // it the old name flashes back for the length of the round trip.
+  const [pendingName, setPendingName] = useState<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new label is what ends the wait
+  useEffect(() => setPendingName(null), [label]);
+  const shownLabel = pendingName ?? label;
+  // Set by the Rename item so the menu, on closing, leaves focus with the
+  // name input instead of handing it back to its trigger.
+  const renameFromMenu = useRef(false);
+  const nameInput = useRef<HTMLInputElement>(null);
   const compact = chromeWidth < COMPACT_WIDTH;
   const stale = sketchbook?.inspiration?.stale ? sketchbook.inspiration : undefined;
   return (
@@ -151,9 +167,30 @@ export function FrameHeader({
         >
           <GripVertical size={12} strokeWidth={2} />
         </div>
-        <span className="font-medium truncate" title={label}>
-          {label}
-        </span>
+        {renaming ? (
+          <NameInput
+            ref={nameInput}
+            focusOnMount={!renameFromMenu.current}
+            value={label}
+            onCommit={(name) => {
+              setRenaming(false);
+              setPendingName(name);
+              void onRename(name).then((ok) => {
+                if (!ok) setPendingName(null);
+              });
+            }}
+            onCancel={() => setRenaming(false)}
+          />
+        ) : (
+          // biome-ignore lint/a11y/noStaticElementInteractions: a mouse shortcut for the menu's Rename, which is the keyboard path
+          <span
+            className="font-medium truncate"
+            title={shownLabel}
+            onDoubleClick={() => setRenaming(true)}
+          >
+            {shownLabel}
+          </span>
+        )}
         {compact ? null : (
           <span className="inline-flex shrink-0 items-center gap-0.5 opacity-60 tabular-nums">
             <SizeInput
@@ -237,7 +274,36 @@ export function FrameHeader({
           </DropdownMenuTrigger>
           {/* Radix portals this to document.body — outside the board's
               pan/zoom transform, so the menu always renders at chrome size. */}
-          <DropdownMenuContent align="end" className={ICON_MENU_WIDTH}>
+          <DropdownMenuContent
+            align="end"
+            className={ICON_MENU_WIDTH}
+            onCloseAutoFocus={(e) => {
+              if (!renameFromMenu.current) return;
+              renameFromMenu.current = false;
+              e.preventDefault();
+              // The menu's focus trap took focus back from the input while it
+              // was closing, so hand it over once the trap is gone — a frame
+              // later if the input hasn't mounted yet, since an input that is
+              // never focused can't be left with Enter, Esc or a click away.
+              const focusName = (retry: boolean) => {
+                const input = nameInput.current;
+                if (input) {
+                  input.focus();
+                  input.select();
+                } else if (retry) requestAnimationFrame(() => focusName(false));
+              };
+              focusName(true);
+            }}
+          >
+            <DropdownMenuItem
+              onSelect={() => {
+                renameFromMenu.current = true;
+                setRenaming(true);
+              }}
+            >
+              <Pencil />
+              Rename
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={onPreview}>
               <Maximize2 />
               Full-screen preview
@@ -332,6 +398,63 @@ export function FrameHeader({
         </DropdownMenu>
       </div>
     </div>
+  );
+}
+
+/**
+ * The frame's name, editable in place. Enter or blur commits, Esc cancels; an
+ * empty or unchanged name commits nothing.
+ */
+function NameInput({
+  ref,
+  focusOnMount,
+  value,
+  onCommit,
+  onCancel,
+}: {
+  ref: React.RefObject<HTMLInputElement | null>;
+  /** False when a closing menu will hand focus over instead. */
+  focusOnMount: boolean;
+  value: string;
+  onCommit: (next: string) => void;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  const cancelled = useRef(false);
+  useEffect(() => {
+    if (!focusOnMount) return;
+    ref.current?.focus();
+    ref.current?.select();
+  }, [focusOnMount, ref]);
+
+  return (
+    <input
+      ref={ref}
+      value={draft}
+      aria-label="frame name"
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => {
+        if (cancelled.current) return onCancel();
+        const next = draft.trim();
+        if (next && next !== value) onCommit(next);
+        else onCancel();
+      }}
+      onKeyDown={(e) => {
+        // Keep the canvas's own shortcuts (delete, undo, tools) out of the field.
+        e.stopPropagation();
+        if (e.key === "Enter") {
+          e.preventDefault();
+          e.currentTarget.blur();
+        }
+        if (e.key === "Escape") {
+          e.preventDefault();
+          cancelled.current = true;
+          e.currentTarget.blur();
+        }
+      }}
+      onPointerDown={(e) => e.stopPropagation()}
+      className="min-w-0 w-40 font-medium text-foreground bg-card outline-none ring-1 ring-ring rounded-sm px-1"
+    />
   );
 }
 
