@@ -25,6 +25,7 @@ import { InspirationPicker } from "./InspirationPicker.tsx";
 import { ProposalPanel } from "./ProposalPanel.tsx";
 import { proposeMore, reviseDirection } from "./prompts.ts";
 import { DirectionReferences } from "./References.tsx";
+import { SketchbookMark } from "./SketchbookMark.tsx";
 import { KeepToggle, StepFrame } from "./stage-parts.tsx";
 
 /** Edit a direction's words: its name, its look, and its page. */
@@ -298,7 +299,7 @@ export function DirectionsStep() {
         <EmptyState
           title="Your agent is proposing directions"
           hint="Theme looks that differ from each other and from what you have, each with its tokens. They show here as they land."
-          icon={Sparkles}
+          media={<SketchbookMark animated className="size-20" />}
         />
       ) : (
         <div className="flex flex-col gap-4">
