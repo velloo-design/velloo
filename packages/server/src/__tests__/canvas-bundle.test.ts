@@ -28,14 +28,9 @@ const MUI_SPEC: CanvasBundleSpec = {
 };
 
 describe("buildCanvasBundle", () => {
-  // Skipped under VELLOO_E2E: canvas-mount.e2e.test.ts performs this exact
-  // full-spec build in its beforeAll (throwing on any error), and a Bun
-  // test-runner bug poisons Bun.build across test files — after one large
-  // build in another file, the next build fails with spurious
-  // EISDIR/"Unexpected reading file" on real node_modules files (repro:
-  // full-MUI-spec build in file A, any build in file B, `bun test A B`).
-  // Coverage is identical either way; this dodges the double-build.
-  test.skipIf(process.env.VELLOO_E2E === "1")(
+  // Previously skipped under VELLOO_E2E due to a Bun resolver-cache fd bug
+  // (oven-sh/bun#11123, fixed in oven-sh/bun#33102, included in Bun 1.4.5).
+  test(
     "bundles the host's real MUI + emotion into a mountScreen module",
     async () => {
       const ids = ["Box", "Paper", "Card", "CardContent", "Button", "Typography", "DialogTitle"];
