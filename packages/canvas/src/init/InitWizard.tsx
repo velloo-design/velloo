@@ -746,6 +746,7 @@ function StartStep({
   const routes = state.app.routes;
   // Typing a name and switching back to the list returns to the page picked before.
   const lastRoute = useRef<string | null>(null);
+  const thing = thingOf(form);
   return (
     <>
       <Heading
@@ -862,9 +863,9 @@ function StartStep({
           </Field>
         ) : null}
 
-        {thingOf(form) ? (
+        {thing ? (
           <ExploreOptions
-            thing={thingOf(form) ?? { kind: "new" }}
+            thing={thing}
             sketchbook={form.sketchbook}
             onSketchbook={(sketchbook) => patch({ sketchbook })}
             scope={form.scope}

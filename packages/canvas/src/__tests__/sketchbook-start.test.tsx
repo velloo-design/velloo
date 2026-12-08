@@ -12,8 +12,9 @@ mock.module("../toast.ts", () => ({
   pushToast: () => "toast",
   toastError: () => "toast",
 }));
+let hasApp = true;
 mock.module("../api/sketchbook.ts", () => ({
-  sketchbook: { pages: async () => ({ pages: [], hasApp: true }) },
+  sketchbook: { pages: async () => ({ pages: [], hasApp }) },
   proposalSpecimenSrc: () => "",
 }));
 
@@ -43,6 +44,7 @@ let begun: {
 }[];
 
 beforeEach(() => {
+  hasApp = true;
   opened = [];
   started = [];
   begun = [];
@@ -284,6 +286,37 @@ domSuite("sketchbook entry points", () => {
       ($$("button").find((b) => text(b).trim() === "Sketchbook") as HTMLElement).click(),
     );
     expect(opened).toEqual([null]);
+  });
+
+  test("a known page is not shown where the start can't use it", async () => {
+    const page = { label: "Pricing", screenId: "pricing" };
+    startAt({ kind: "new", page });
+    views.push(await mount(<SketchbookView />));
+    await settle(10);
+    expect($("[data-start-known-page]")).toBeNull();
+    // A capture start needs a captured page, not a screen.
+    startAt({ kind: "capture", page });
+    await settle(10);
+    expect($("[data-start-known-page]")).toBeNull();
+    expect(text($("[data-sketchbook-blocked]"))).toContain("captured page");
+  });
+
+  test("switching starts carries what the person typed", async () => {
+    startAt({ kind: "component" });
+    views.push(await mount(<SketchbookView />));
+    await settle(10);
+    await interact(() => typeInto($("#sketchbook-component") as HTMLInputElement, "the sidebar"));
+    await interact(() => ($('[data-start-kind="new"]') as HTMLElement).click());
+    expect(started).toEqual([{ kind: "new", component: "the sidebar" }]);
+  });
+
+  test("the start an entry point opened stays in the toggle, even where it needs an app", async () => {
+    hasApp = false;
+    startAt({ kind: "component", component: "Card" });
+    views.push(await mount(<SketchbookView />));
+    await settle(10);
+    expect($('[data-start-kind="component"]')).not.toBeNull();
+    expect($('[data-start-kind="page"]')).toBeNull();
   });
 
   test("the Agent tab offers one Sketchbook entry with the starts beneath it, titles only", async () => {

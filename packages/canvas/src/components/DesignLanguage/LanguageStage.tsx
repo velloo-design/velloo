@@ -340,7 +340,9 @@ export function LanguageStage() {
             <ArrowLeft />
             Back
           </Button>
-          <SketchbookStartMenu className="ml-auto" />
+          {/* Leaving for a sketchbook keeps the stage's edits as Done does: never
+              for a new theme still being defined, which only Done may pin. */}
+          {isNew ? null : <SketchbookStartMenu className="ml-auto" />}
           {next ? (
             <Button size="sm" onClick={() => goTo(index + 1)}>
               Next: {next.label}

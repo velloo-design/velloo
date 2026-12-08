@@ -6,6 +6,7 @@ import { toastError } from "../../toast.ts";
 import {
   changesSaid,
   existingThing,
+  START_KINDS,
   type StartKind,
   type StartRequest,
   startKindsFor,
@@ -90,8 +91,16 @@ const CAPTURE_TYPING = {
   placeholder: "http://localhost:3000/pricing",
   hint: "Your agent opens it in a browser and captures it before writing the brief.",
   as: (text: string): SketchbookPage | null =>
-    /^https?:\/\/\S+$/.test(text) ? { label: text.slice(0, 200), captureUrl: text } : null,
+    /^https?:\/\/\S+$/.test(text) && text.length <= 2000
+      ? { label: text.slice(0, 200), captureUrl: text }
+      : null,
 };
+
+/** Whether an entry point's page is one this start can use: a capture start needs a captured page. */
+const usesPage = (kind: StartKind, page: SketchbookPage): boolean =>
+  kind === "page" ||
+  kind === "component" ||
+  (kind === "capture" && Boolean(page.captureId || page.captureUrl));
 
 /** A page an entry point already picked: shown as picked, with a way to pick another. */
 function KnownPage({ page, onClear }: { page: SketchbookPage; onClear: () => void }) {
@@ -143,7 +152,9 @@ export function StartPage({ start }: { start: StartRequest }) {
   const restart = useCanvas((s) => s.startSketchbook);
   const kind = start.kind;
   const hasApp = useHasApp();
-  const [known, setKnown] = useState<SketchbookPage | null>(start.page ?? null);
+  const [known, setKnown] = useState<SketchbookPage | null>(
+    start.page && usesPage(kind, start.page) ? start.page : null,
+  );
   const [picked, setPicked] = useState<SketchbookPage | null>(null);
   const [newPage, setNewPage] = useState(false);
   const [lookOrigin, setLookOrigin] = useState<Origin>("existing");
@@ -201,13 +212,19 @@ export function StartPage({ start }: { start: StartRequest }) {
           value={kind}
           onValueChange={(next) =>
             next && next !== kind
-              ? void restart({ ...start, kind: next as StartKind }).catch((err) =>
-                  toastError(err, "Could not start a sketchbook"),
-                )
+              ? void restart({
+                  ...start,
+                  kind: next as StartKind,
+                  ...(page && !page.new ? { page } : {}),
+                  ...(component.trim() ? { component } : {}),
+                  ...(request.trim() ? { request } : {}),
+                }).catch((err) => toastError(err, "Could not start a sketchbook"))
               : null
           }
         >
-          {startKindsFor(hasApp).map((s) => (
+          {START_KINDS.filter(
+            (s) => s.kind === kind || startKindsFor(hasApp).some((k) => k.kind === s.kind),
+          ).map((s) => (
             <ToggleGroupItem key={s.kind} value={s.kind} data-start-kind={s.kind}>
               <s.Icon />
               {s.title}
