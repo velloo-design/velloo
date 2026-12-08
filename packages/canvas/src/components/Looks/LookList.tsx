@@ -19,7 +19,7 @@ import {
 } from "../ui/item.tsx";
 
 /** A Look's face: its first image, else its colours. */
-export function LookCover({ look }: { look: LookSummary }) {
+function LookCover({ look }: { look: LookSummary }) {
   const cover = look.look?.images[0];
   if (cover) return <img src={`/${cover.path}`} alt="" loading="lazy" />;
   return (

@@ -42,12 +42,15 @@ export function AgentChoices({
   prompt,
   onPick,
   blocked,
+  elsewhere,
 }: {
   prompt: string;
   /** Null is the session already open. */
   onPick: (start: AgentLaunch | null) => Promise<void>;
   /** What is still to fill in before an agent can start, said in place of starting one. */
   blocked?: string | null | undefined;
+  /** For work that isn't a sketchbook's: what the copied prompt adds, and what happens once pasted. */
+  elsewhere?: { suffix: string; then: string } | undefined;
 }) {
   const providers = useCanvas((s) => s.agentProviders);
   const sessions = useCanvas((s) => s.agentSessions);
@@ -87,8 +90,8 @@ export function AgentChoices({
     return (
       <div className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
         <p>
-          No coding agent is installed on this computer. Paste the prompt into the agent you use;
-          this page moves on as soon as it writes the brief.
+          No coding agent is installed on this computer. Paste the prompt into the agent you use;{" "}
+          {elsewhere?.then ?? "this page moves on as soon as it writes the brief."}
         </p>
         <Button
           size="sm"
@@ -96,7 +99,7 @@ export function AgentChoices({
           className="self-start"
           onClick={() =>
             void navigator.clipboard
-              .writeText(`${prompt} ${ELSEWHERE}`)
+              .writeText(`${prompt} ${elsewhere?.suffix ?? ELSEWHERE}`)
               .then(() => pushToast({ kind: "success", message: "Prompt copied." }))
               .catch(() => pushToast({ kind: "info", message: "Copy failed." }))
           }

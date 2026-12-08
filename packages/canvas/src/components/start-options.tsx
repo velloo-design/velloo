@@ -28,7 +28,7 @@ function boardChoice(thing: StartThing): Choice<"board"> {
 }
 
 /** A sketchbook, or the board. */
-export function HowChoice({
+function HowChoice({
   thing,
   sketchbook,
   onSketchbook,

@@ -118,6 +118,8 @@ export interface SketchbookSlice {
    * the Agent tab, else the person picks one. The card carries the work; the text is the person's one line.
    */
   askAgentAbout(text: string, card: AgentContextCard): Promise<void>;
+  /** Ask with `card` on the agent already picked: a new session, or null for the one open. */
+  askAgentWith(text: string, card: AgentContextCard, start: AgentLaunch | null): Promise<void>;
   /** What each screen and board came from; null until read. */
   sketchbookLinks: SketchbookLinks | null;
   loadSketchbookLinks(): Promise<void>;
@@ -468,6 +470,13 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
         await get().selectAgentSession(session, { follow: false });
       }
       await get().askSketchbookAgent(text, [card]);
+    },
+
+    async askAgentWith(text, card, start) {
+      if (!start) return get().askAgentAbout(text, card);
+      set({ sketchbookAskCards: [card] });
+      // A start that failed sent nothing: its card must not ride on a later message.
+      if (!(await get().runSketchbookAgent(start, text))) set({ sketchbookAskCards: null });
     },
 
     async loadSketchbookLinks() {
