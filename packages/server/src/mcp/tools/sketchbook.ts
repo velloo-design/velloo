@@ -208,7 +208,7 @@ export function registerSketchbookTools(
     "update_sketchbook",
     {
       description:
-        "Write the sketchbook, starting one if there is none: the `brief` (product, page, its real copy top to bottom), `directions` (a new one needs `title`, `description` — the look in words an image model can draw, palette in hex — and `layout`), `stage`, and `references` the person likes (`{ url | path, note }`). Each direction's `proposal` (set_theme's tokens + fonts) is answered with its pairs under AA.",
+        "Write the sketchbook, starting one if there is none: the `brief` (product, page, its real copy top to bottom), `directions` (a new one needs `title`, `description` — the look in words an image model can draw, palette in hex — and `layout`), `stage`, and `references` the person likes (`{ url | path, note }`). Each direction's `proposal` (set_theme's tokens + fonts) is answered with its pairs under AA. Under `scope: \"layout\"` a direction has no proposal; its `sketch` is a screen you compose.",
       inputSchema: {
         id: ID_ARG,
         ...AGENT_UPDATE,

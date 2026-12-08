@@ -126,7 +126,7 @@ export const DirectionPatchSchema = z.object({
   proposal: SketchbookProposalSchema.nullable().optional(),
   /** The sketchbook's references it is drawn from, by id, replacing the list; [] clears it. */
   references: z.array(z.string()).max(3).optional(),
-  /** The screen composed to show its layout, when the sketchbook keeps the look; null clears it. */
+  /** The screen showing its layout when the look is kept. */
   sketch: z.string().min(1).max(200).nullable().optional(),
 });
 export type DirectionPatch = z.infer<typeof DirectionPatchSchema>;
@@ -184,9 +184,9 @@ export const UpdateSketchbookBodySchema = z.object({
   /** `layout` keeps the app's palette and type; `custom` changes what `changes` says. */
   scope: SketchbookScopeSchema.optional(),
   changes: z.string().max(2000).optional(),
-  /** The board it was started from, where a sketchbook that keeps the look builds; null clears it. */
+  /** The board it follows. */
   board: z.string().min(1).max(200).nullable().optional(),
-  /** The Look a `layout` sketchbook keeps; null is the default theme. */
+  /** The Look a `layout` sketchbook keeps. */
   look: z.string().min(1).max(200).nullable().optional(),
   /** The Agent-tab session running the sketchbook (the canvas sets it). */
   agentSession: z.string().max(200).nullable().optional(),
