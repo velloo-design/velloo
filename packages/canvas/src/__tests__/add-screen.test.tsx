@@ -196,6 +196,26 @@ domSuite("adding a screen to a board", () => {
     ]);
   });
 
+  test("without an app, a board's own screen can still be redesigned in a sketchbook", async () => {
+    useCanvas.setState({
+      boards: {
+        main: {
+          ...(server.boards as Record<string, Board>).main,
+          frames: [{ id: "f1", screen: "home", x: 0, y: 0, w: 1280, h: 800 }],
+        } as Board,
+      },
+    });
+    await emptyBoard();
+    await interact(() => button("Sketchbook")?.click());
+    await settle(20);
+    expect(
+      $$("[data-add-screen-sketchbook] [data-sketchbook-flow]").map((el) =>
+        el.getAttribute("data-sketchbook-flow"),
+      ),
+    ).toEqual(["page", "new", "capture", "look"]);
+    expect(text($('[data-sketchbook-flow="page"]'))).toContain("“home”");
+  });
+
   test("the sketchbook way lists the starts, and a page start opens on the board's page", async () => {
     useCanvas.setState({
       boards: {

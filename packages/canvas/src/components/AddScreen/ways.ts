@@ -106,7 +106,7 @@ export async function designNewScreen(
 }
 
 /** The page a board shows, for a sketchbook redesigning it: the screen its first frame shows. */
-async function boardPage(boardId: string): Promise<SketchbookPage | null> {
+export async function boardPage(boardId: string): Promise<SketchbookPage | null> {
   const s = useCanvas.getState();
   const board = s.boards[boardId] ?? (await fetchBoard(boardId));
   const screenId = board.frames[0]?.screen;
@@ -116,10 +116,13 @@ async function boardPage(boardId: string): Promise<SketchbookPage | null> {
   return { label: screen.name, screenId: screen.id, ...(route ? { route } : {}) };
 }
 
-/** A sketchbook start from a board: a page or component start opens on the board's page. */
-export async function sketchbookFromBoard(boardId: string, kind: StartKind): Promise<void> {
-  const page = kind === "page" || kind === "component" ? await boardPage(boardId) : null;
-  await useCanvas.getState().startSketchbook({ kind, ...(page ? { page } : {}) });
+/** A sketchbook start from a board: a page or component start opens on the board's page (from `boardPage`). */
+export async function sketchbookFromBoard(
+  kind: StartKind,
+  page: SketchbookPage | null,
+): Promise<void> {
+  const known = kind === "page" || kind === "component" ? page : null;
+  await useCanvas.getState().startSketchbook({ kind, ...(known ? { page: known } : {}) });
 }
 
 /** The Looks to start from: those with imagery first, since a picture is what they offer over tokens. */

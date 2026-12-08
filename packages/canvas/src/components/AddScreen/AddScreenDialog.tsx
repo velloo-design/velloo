@@ -10,7 +10,7 @@ import { AgentChoices } from "../Sketchbook/AgentChoices.tsx";
 import { StartRow } from "../Sketchbook/flows.tsx";
 import { PagePicker, useHasApp } from "../Sketchbook/PagePicker.tsx";
 import { SketchbookMark } from "../Sketchbook/SketchbookMark.tsx";
-import { startKindsFor } from "../start-kinds.ts";
+import { START_KINDS, startKindsFor } from "../start-kinds.ts";
 import { themeLabel } from "../theme-label.ts";
 import { Button } from "../ui/button.tsx";
 import {
@@ -27,6 +27,7 @@ import { Textarea } from "../ui/textarea.tsx";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group.tsx";
 import {
   boardLook,
+  boardPage,
   designNewScreen,
   looksToStartFrom,
   newScreenAsk,
@@ -324,16 +325,35 @@ function NewScreen({ boardId, onClose }: { boardId: string; onClose: () => void 
 /** The sketchbook's starts; one for a page or component opens on the board's page. */
 function FromSketchbook({ boardId, onClose }: { boardId: string; onClose: () => void }) {
   const hasApp = useHasApp();
+  const [page, setPage] = useState<SketchbookPage | null>(null);
+  useEffect(() => {
+    let alive = true;
+    boardPage(boardId)
+      .then((found) => alive && setPage(found))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [boardId]);
+  // A screen on the board can be redesigned whether or not the design has an app.
+  const starts = START_KINDS.filter(
+    (s) => (s.kind === "page" && page) || startKindsFor(hasApp).some((k) => k.kind === s.kind),
+  );
   return (
     <>
       <div className="grid gap-2" data-add-screen-sketchbook>
-        {startKindsFor(hasApp).map((s) => (
+        {starts.map((s) => (
           <StartRow
             key={s.kind}
             kind={s.kind}
+            body={
+              page && (s.kind === "page" || s.kind === "component")
+                ? `${s.kind === "page" ? "Starts" : "One part of it, starting"} from “${page.label}”, on this board.`
+                : undefined
+            }
             onPick={(kind) => {
               onClose();
-              void sketchbookFromBoard(boardId, kind).catch((err) =>
+              void sketchbookFromBoard(kind, page).catch((err) =>
                 toastError(err, "Could not start a sketchbook"),
               );
             }}
