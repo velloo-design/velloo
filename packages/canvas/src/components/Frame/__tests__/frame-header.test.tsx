@@ -26,7 +26,7 @@ function header(
   scheme?: FrameScheme,
   fit?: boolean,
   sketchbook?: React.ComponentProps<typeof FrameHeader>["sketchbook"],
-  onRename: (name: string) => void = noop,
+  onRename: (name: string) => Promise<boolean> = async () => true,
 ) {
   return (
     <FrameHeader
@@ -193,8 +193,9 @@ domSuite("the frame header", () => {
     await unmount();
   });
 
+  // The rename fails here, so the name shown while it was in flight goes back.
   test("renames in place: Enter commits a new name, Esc keeps the old one", async () => {
-    const rename = mock((_name: string) => {});
+    const rename = mock(async (_name: string) => false);
     const { host, unmount } = await mount(header(390, undefined, false, undefined, rename));
     const nameInput = () => host.querySelector<HTMLInputElement>('input[aria-label="frame name"]');
     const label = () => host.querySelector("span.font-medium") as HTMLElement;

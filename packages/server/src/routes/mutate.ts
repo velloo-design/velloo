@@ -145,7 +145,7 @@ export function createMutateRouter(ctxFor: () => MutationContext): Hono {
     route(UpdateFeedbackBody, (a, ctx) => updateFeedback(ctx, a)),
   );
 
-  // Screens — the canvas renames one from its frame menu.
+  // Screens
   r.post(
     "/update_screen",
     route(UpdateScreenBody, (a, ctx) => updateScreen(ctx, a)),

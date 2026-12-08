@@ -74,7 +74,8 @@ interface FrameHeaderProps {
   /** Start or stop the height following the screen's content. */
   onFitChange: (fit: boolean) => void;
   /** Commit a new name for what the header shows: the frame's label, else its screen's name. */
-  onRename: (name: string) => void;
+  /** Resolves false when the rename didn't happen. */
+  onRename: (name: string) => Promise<boolean>;
   /** Live boards this frame can move to — every board but the one it's on. */
   moveTargets: { id: string; name: string }[];
   onMoveToBoard: (boardId: string) => void;
@@ -143,6 +144,12 @@ export function FrameHeader({
   sketchbook,
 }: FrameHeaderProps) {
   const [renaming, setRenaming] = useState(false);
+  // The committed name, shown until the saved one arrives as `label` — without
+  // it the old name flashes back for the length of the round trip.
+  const [pendingName, setPendingName] = useState<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new label is what ends the wait
+  useEffect(() => setPendingName(null), [label]);
+  const shownLabel = pendingName ?? label;
   // Set by the Rename item so the menu, on closing, leaves focus with the
   // name input instead of handing it back to its trigger.
   const renameFromMenu = useRef(false);
@@ -167,7 +174,10 @@ export function FrameHeader({
             value={label}
             onCommit={(name) => {
               setRenaming(false);
-              onRename(name);
+              setPendingName(name);
+              void onRename(name).then((ok) => {
+                if (!ok) setPendingName(null);
+              });
             }}
             onCancel={() => setRenaming(false)}
           />
@@ -175,10 +185,10 @@ export function FrameHeader({
           // biome-ignore lint/a11y/noStaticElementInteractions: a mouse shortcut for the menu's Rename, which is the keyboard path
           <span
             className="font-medium truncate"
-            title={label}
+            title={shownLabel}
             onDoubleClick={() => setRenaming(true)}
           >
-            {label}
+            {shownLabel}
           </span>
         )}
         {compact ? null : (
@@ -272,9 +282,17 @@ export function FrameHeader({
               renameFromMenu.current = false;
               e.preventDefault();
               // The menu's focus trap took focus back from the input while it
-              // was closing, so hand it over once the trap is gone.
-              nameInput.current?.focus();
-              nameInput.current?.select();
+              // was closing, so hand it over once the trap is gone — a frame
+              // later if the input hasn't mounted yet, since an input that is
+              // never focused can't be left with Enter, Esc or a click away.
+              const focusName = (retry: boolean) => {
+                const input = nameInput.current;
+                if (input) {
+                  input.focus();
+                  input.select();
+                } else if (retry) requestAnimationFrame(() => focusName(false));
+              };
+              focusName(true);
             }}
           >
             <DropdownMenuItem
