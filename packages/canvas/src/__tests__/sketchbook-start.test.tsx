@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
-import type { ReferencePatch, SketchbookSummary, UpdateSketchbookBody } from "@velloo/protocol";
-import type { SketchbookSubject } from "@velloo/schema";
+import type { CreateSketchbookBody, ReferencePatch, SketchbookSummary } from "@velloo/protocol";
+import type { StartKind, StartRequest } from "../components/start-kinds.ts";
 import { $, $$, domSuite, interact, mount, settle, text, typeInto } from "./dom.ts";
 
 /**
- * The ways into a sketchbook: the home (no sketchbook open), each flow's
+ * The ways into a sketchbook: the home (no sketchbook open), each start's
  * start page, and the Agent tab's one Sketchbook entry.
  */
 
@@ -12,8 +12,9 @@ mock.module("../toast.ts", () => ({
   pushToast: () => "toast",
   toastError: () => "toast",
 }));
+let hasApp = true;
 mock.module("../api/sketchbook.ts", () => ({
-  sketchbook: { pages: async () => ({ pages: [], hasApp: true }) },
+  sketchbook: { pages: async () => ({ pages: [], hasApp }) },
   proposalSpecimenSrc: () => "",
 }));
 
@@ -35,14 +36,15 @@ const book = (over: Partial<SketchbookSummary>): SketchbookSummary => ({
 
 const views: { unmount(): Promise<void> }[] = [];
 let opened: (string | null)[];
-let started: SketchbookSubject[];
+let started: StartRequest[];
 let begun: {
-  body: Pick<UpdateSketchbookBody, "origin" | "page" | "subject">;
+  body: CreateSketchbookBody;
   text: string;
   references: ReferencePatch[] | undefined;
 }[];
 
 beforeEach(() => {
+  hasApp = true;
   opened = [];
   started = [];
   begun = [];
@@ -70,9 +72,10 @@ beforeEach(() => {
     openSketchbook: async (id?: string | null) => {
       opened.push(id ?? null);
     },
-    startSketchbook: async (subject: SketchbookSubject) => {
-      started.push(subject);
-      useCanvas.setState({ sketchbookStart: subject });
+    startSketchbook: async (start: StartKind | StartRequest) => {
+      const request = typeof start === "string" ? { kind: start } : start;
+      started.push(request);
+      useCanvas.setState({ sketchbookStart: request });
     },
     beginSketchbook: async (body, text, _start, references) => {
       begun.push({ body, text, references });
@@ -84,56 +87,64 @@ afterEach(async () => {
   for (const view of views.splice(0)) await view.unmount();
 });
 
+const startAt = (start: StartRequest) => useCanvas.setState({ sketchbookStart: start });
+const pickAgent = async () => {
+  await interact(() => ($('[data-agent-choice="codex"]') as HTMLElement).click());
+  await settle(10);
+};
+const scopeCard = (label: string) =>
+  $$("[data-start-scope] label")
+    .find((l) => text(l).includes(label))
+    ?.querySelector("input") as HTMLElement | undefined;
+
 domSuite("sketchbook entry points", () => {
-  test("the home asks which flow, then lists the sketchbooks newest first with their stage", async () => {
+  test("the home lists init's starts in its order, then the sketchbooks newest first", async () => {
     views.push(await mount(<SketchbookView />));
     await settle(10);
     expect(
       $$("[data-sketchbook-flow]").map((el) => el.getAttribute("data-sketchbook-flow")),
-    ).toEqual(["page", "look"]);
+    ).toEqual(["page", "new", "component", "capture", "look"]);
     const rows = $$("[data-sketchbook-item]");
     expect(rows.map((r) => r.getAttribute("data-sketchbook-item"))).toEqual(["new", "old"]);
-    expect(text(rows[0] ?? null)).toContain("Explore palettes & type · Directions");
-    expect(text(rows[1] ?? null)).toContain("Find a theme look · Mocks");
+    expect(text(rows[0] ?? null)).toContain("Palettes & type · Directions");
+    expect(text(rows[1] ?? null)).toContain("Mocks");
+    expect(text(rows[1] ?? null)).not.toContain("Palettes");
     // Only the one whose Agent-tab session is up says so.
     expect(rows[0]?.querySelector("[data-sketchbook-running]")).not.toBeNull();
     expect(rows[1]?.querySelector("[data-sketchbook-running]")).toBeNull();
     await interact(() => rows[1]?.click());
     expect(opened).toEqual(["old"]);
-    await interact(() => ($('[data-sketchbook-flow="look"]') as HTMLElement).click());
-    expect(started).toEqual(["look"]);
+    await interact(() => ($('[data-sketchbook-flow="component"]') as HTMLElement).click());
+    expect(started).toEqual([{ kind: "component" }]);
   });
 
   test("a look's start page takes the goal and references, and starts only once an agent is picked", async () => {
-    useCanvas.setState({ sketchbookStart: "look" });
+    startAt({ kind: "look" });
     views.push(await mount(<SketchbookView />));
     await settle(10);
     expect($('[data-sketchbook-start="look"]')).not.toBeNull();
-    // A look has no page to pick.
+    // A look has no page to pick, and nothing of the app's to keep.
     expect($("#sketchbook-page")).toBeNull();
+    expect($("[data-start-scope]")).toBeNull();
     expect($$("[data-sketchbook-goal]").map((g) => text(g))).toEqual([
       "Calmer and more refined",
       "Warmer and more human",
       "Bolder and more distinctive",
       "Something else…",
     ]);
-    // The box for the person's own words is there only once they ask for it.
     expect($("#sketchbook-goal")).toBeNull();
     await interact(() => ($('[data-sketchbook-goal="other"]') as HTMLElement).click());
     await interact(() =>
       typeInto($("#sketchbook-goal") as HTMLTextAreaElement, "Warm and editorial"),
     );
-    expect(text($("[data-sketchbook-references] h2"))).toBe("References (optional)");
     const address = $('input[aria-label="A page\'s address"]') as HTMLInputElement;
     await interact(() => typeInto(address, "linear.app"));
     await interact(() =>
       ($$("button").find((b) => text(b).trim() === "Add page") as HTMLElement).click(),
     );
     await settle(10);
-    expect($$("[data-draft-reference]")).toHaveLength(1);
     expect(begun).toEqual([]);
-    await interact(() => ($('[data-agent-choice="codex"]') as HTMLElement).click());
-    await settle(10);
+    await pickAgent();
     expect(begun).toEqual([
       {
         body: { subject: "look", origin: "existing", page: null },
@@ -143,62 +154,187 @@ domSuite("sketchbook entry points", () => {
     ]);
   });
 
-  test("a page's start page picks the page, and goes back to the home", async () => {
-    useCanvas.setState({ sketchbookStart: "page" });
+  test("a page asks what can change, and Something specific waits for the person's words", async () => {
+    startAt({ kind: "page" });
     views.push(await mount(<SketchbookView />));
     await settle(10);
     expect($("#sketchbook-page")).not.toBeNull();
+    expect($("[data-start-scope]")).not.toBeNull();
+    expect($("#sketchbook-changes")).toBeNull();
+    await interact(() => scopeCard("Something specific")?.click());
+    expect($("#sketchbook-changes")).not.toBeNull();
+    expect(text($("[data-sketchbook-blocked]"))).toBe("Say what should change first.");
+    await pickAgent();
+    expect(begun).toEqual([]);
+    await interact(() =>
+      typeInto($("#sketchbook-changes") as HTMLTextAreaElement, "a bolder hero"),
+    );
+    expect($("[data-sketchbook-blocked]")).toBeNull();
+    await interact(() => typeInto($("#sketchbook-page") as HTMLInputElement, "/pricing"));
+    await pickAgent();
+    expect(begun[0]?.body).toEqual({
+      subject: "page",
+      origin: "existing",
+      page: { label: "/pricing" },
+      scope: "custom",
+      changes: "a bolder hero",
+    });
+    expect(begun[0]?.text).toBe("Start a Velloo sketchbook for this app.");
+  });
+
+  test("a new page has nothing to keep, so it isn't asked what can change", async () => {
+    startAt({ kind: "page" });
+    views.push(await mount(<SketchbookView />));
+    await settle(10);
+    await interact(() =>
+      ($$("button").find((b) => text(b).trim() === "New page") as HTMLElement).click(),
+    );
+    expect($("[data-start-scope]")).toBeNull();
+    await interact(() => typeInto($("#sketchbook-page") as HTMLInputElement, "Changelog"));
+    await pickAgent();
+    expect(begun[0]?.body).toEqual({
+      subject: "page",
+      origin: "existing",
+      page: { label: "Changelog", new: true },
+    });
+  });
+
+  test("something new needs its request, and writes it", async () => {
+    startAt({ kind: "new", request: "a pricing page" });
+    views.push(await mount(<SketchbookView />));
+    await settle(10);
+    expect(($("#sketchbook-request") as HTMLTextAreaElement).value).toBe("a pricing page");
+    expect($("[data-start-scope]")).toBeNull();
+    await interact(() => typeInto($("#sketchbook-request") as HTMLTextAreaElement, ""));
+    expect(text($("[data-sketchbook-blocked]"))).toBe("Say what it should design first.");
+    await interact(() =>
+      typeInto($("#sketchbook-request") as HTMLTextAreaElement, "a changelog page"),
+    );
+    await pickAgent();
+    expect(begun[0]?.body).toEqual({
+      subject: "page",
+      origin: "existing",
+      page: null,
+      request: "a changelog page",
+    });
+  });
+
+  test("a component needs its name, and asks what can change", async () => {
+    startAt({ kind: "component" });
+    views.push(await mount(<SketchbookView />));
+    await settle(10);
+    expect(text($("[data-sketchbook-blocked]"))).toBe("Name the component first.");
+    expect($("[data-start-scope]")).not.toBeNull();
+    await interact(() => typeInto($("#sketchbook-component") as HTMLInputElement, "the sidebar"));
+    await interact(() => scopeCard("Layout only")?.click());
+    await pickAgent();
+    expect(begun[0]?.body).toEqual({
+      subject: "page",
+      origin: "existing",
+      page: null,
+      scope: "layout",
+      component: "the sidebar",
+    });
+  });
+
+  test("a capture takes a URL to capture, which becomes the page", async () => {
+    startAt({ kind: "capture" });
+    views.push(await mount(<SketchbookView />));
+    await settle(10);
+    expect(text($("[data-sketchbook-blocked]"))).toBe(
+      "Pick a captured page or enter its URL first.",
+    );
+    await interact(() => typeInto($("#sketchbook-page") as HTMLInputElement, "not a url"));
+    expect($("[data-sketchbook-blocked]")).not.toBeNull();
+    await interact(() =>
+      typeInto($("#sketchbook-page") as HTMLInputElement, "http://localhost:3000/pricing"),
+    );
+    await pickAgent();
+    expect(begun[0]?.body).toEqual({
+      subject: "page",
+      origin: "existing",
+      page: { label: "http://localhost:3000/pricing", captureUrl: "http://localhost:3000/pricing" },
+      scope: "all",
+    });
+  });
+
+  test("a page an entry point knows is shown as picked, and can be swapped for another", async () => {
+    startAt({ kind: "page", page: { label: "Pricing", screenId: "pricing", route: "/pricing" } });
+    views.push(await mount(<SketchbookView />));
+    await settle(10);
+    expect(text($("[data-start-known-page]"))).toContain("Pricing");
+    expect($("#sketchbook-page")).toBeNull();
+    await pickAgent();
+    expect(begun[0]?.body.page).toEqual({
+      label: "Pricing",
+      screenId: "pricing",
+      route: "/pricing",
+    });
+    await interact(() =>
+      ($$("button").find((b) => text(b).includes("Pick another")) as HTMLElement).click(),
+    );
+    expect($("#sketchbook-page")).not.toBeNull();
+  });
+
+  test("switching starts keeps what the entry point knew, and the back button goes home", async () => {
+    startAt({ kind: "page", page: { label: "Pricing" } });
+    views.push(await mount(<SketchbookView />));
+    await settle(10);
+    await interact(() => ($('[data-start-kind="component"]') as HTMLElement).click());
+    expect(started).toEqual([{ kind: "component", page: { label: "Pricing" } }]);
     await interact(() =>
       ($$("button").find((b) => text(b).trim() === "Sketchbook") as HTMLElement).click(),
     );
     expect(opened).toEqual([null]);
   });
 
-  test("a picked goal is the first message's goal, and each origin offers its own", async () => {
-    useCanvas.setState({ sketchbookStart: "page" });
+  test("a known page is not shown where the start can't use it", async () => {
+    const page = { label: "Pricing", screenId: "pricing" };
+    startAt({ kind: "new", page });
     views.push(await mount(<SketchbookView />));
     await settle(10);
-    const goals = () => $$("[data-sketchbook-goal]").map((g) => text(g));
-    expect(goals()).toEqual([
-      "Make it clearer what we do",
-      "Make it feel more premium",
-      "Get more people to sign up",
-      "Something else…",
-    ]);
-    await interact(() =>
-      ($('[data-sketchbook-goal="Get more people to sign up"]') as HTMLElement).click(),
-    );
-    expect($("#sketchbook-goal")).toBeNull();
-    await interact(() => ($('[data-agent-choice="codex"]') as HTMLElement).click());
+    expect($("[data-start-known-page]")).toBeNull();
+    // A capture start needs a captured page, not a screen.
+    startAt({ kind: "capture", page });
     await settle(10);
-    expect(begun[0]?.text).toBe(
-      "Start a Velloo sketchbook for this app. What I want: Get more people to sign up",
-    );
-    const fresh = $$("label").find((l) => text(l).includes("Start something new"));
-    await interact(() => (fresh?.querySelector("input") as HTMLElement | undefined)?.click());
-    expect(goals()).toEqual([
-      "Explain the product at a glance",
-      "Look trustworthy from day one",
-      "Turn visitors into sign-ups",
-      "Something else…",
-    ]);
-    // A goal of the other origin isn't carried over.
-    expect($$("[data-sketchbook-goal][data-state='on']")).toHaveLength(0);
+    expect($("[data-start-known-page]")).toBeNull();
+    expect(text($("[data-sketchbook-blocked]"))).toContain("captured page");
   });
 
-  test("the Agent tab offers one Sketchbook entry with its two flows beneath it", async () => {
+  test("switching starts carries what the person typed", async () => {
+    startAt({ kind: "component" });
+    views.push(await mount(<SketchbookView />));
+    await settle(10);
+    await interact(() => typeInto($("#sketchbook-component") as HTMLInputElement, "the sidebar"));
+    await interact(() => ($('[data-start-kind="new"]') as HTMLElement).click());
+    expect(started).toEqual([{ kind: "new", component: "the sidebar" }]);
+  });
+
+  test("the start an entry point opened stays in the toggle, even where it needs an app", async () => {
+    hasApp = false;
+    startAt({ kind: "component", component: "Card" });
+    views.push(await mount(<SketchbookView />));
+    await settle(10);
+    expect($('[data-start-kind="component"]')).not.toBeNull();
+    expect($('[data-start-kind="page"]')).toBeNull();
+  });
+
+  test("the Agent tab offers one Sketchbook entry with the starts beneath it, titles only", async () => {
     useCanvas.setState({ view: "boards" });
     views.push(await mount(<SketchbookNudge />));
     await settle(10);
     const entry = $('[data-sketchbook-nudge="sketchbook"]') as HTMLElement;
     expect(text(entry)).toContain("Sketchbook");
     expect([...entry.querySelectorAll("[data-sketchbook-flow]")].map((el) => text(el))).toEqual([
-      expect.stringContaining("Find a theme look"),
-      expect.stringContaining("Explore palettes & type"),
+      "Redesign a page",
+      "Design something new",
+      "Redesign a component",
+      "Capture a page",
+      "Explore palettes & type",
     ]);
     await interact(() =>
       (entry.querySelector('[data-sketchbook-flow="page"]') as HTMLElement).click(),
     );
-    expect(started).toEqual(["page"]);
+    expect(started).toEqual([{ kind: "page" }]);
   });
 });

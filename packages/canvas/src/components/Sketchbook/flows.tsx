@@ -1,5 +1,6 @@
 import type { SketchbookSubject } from "@velloo/schema";
-import { ChevronRight, Images, type LucideIcon, Palette } from "lucide-react";
+import { ChevronRight } from "lucide-react";
+import { START_KINDS, type StartKind } from "../start-kinds.ts";
 import {
   Item,
   ItemActions,
@@ -9,43 +10,28 @@ import {
   ItemTitle,
 } from "../ui/item.tsx";
 
-/** The two ways to start a sketchbook, as every entry point names them. */
-export const SKETCHBOOK_FLOWS: {
-  subject: SketchbookSubject;
-  title: string;
-  body: string;
-  Icon: LucideIcon;
-}[] = [
-  {
-    subject: "page",
-    title: "Find a theme look",
-    body: "See a page as mood boards and mocks before designing it.",
-    Icon: Images,
-  },
-  {
-    subject: "look",
-    title: "Explore palettes & type",
-    body: "Try colours and fonts side by side, then keep one as a theme look.",
-    Icon: Palette,
-  },
-];
+/** What a sketchbook is beside its name, when that isn't a page: a Look explored on its own. */
+export const subjectNote = (subject: SketchbookSubject): string | null =>
+  subject === "look" ? "Palettes & type" : null;
 
-/** What a sketchbook's subject is called beside it: the flow it was started from. */
-export const flowTitle = (subject: SketchbookSubject): string =>
-  SKETCHBOOK_FLOWS.find((f) => f.subject === subject)?.title ?? subject;
-
-/** One flow as a row to click: what it does, said plainly. */
-export function FlowRow({
-  subject,
+/** One start as a row to click: what it does, said plainly. */
+export function StartRow({
+  kind,
   onPick,
   className,
+  compact = false,
+  body,
 }: {
-  subject: SketchbookSubject;
-  onPick: (subject: SketchbookSubject) => void;
+  kind: StartKind;
+  onPick: (kind: StartKind) => void;
   className?: string;
+  /** The title alone, for a narrow panel. */
+  compact?: boolean;
+  /** Said in place of the start's own description, when the entry point knows more. */
+  body?: string | undefined;
 }) {
-  const flow = SKETCHBOOK_FLOWS.find((f) => f.subject === subject);
-  if (!flow) return null;
+  const start = START_KINDS.find((s) => s.kind === kind);
+  if (!start) return null;
   return (
     <Item
       asChild
@@ -53,13 +39,15 @@ export function FlowRow({
       size="sm"
       className={`cursor-pointer bg-background text-left hover:bg-muted/50 ${className ?? ""}`}
     >
-      <button type="button" onClick={() => onPick(subject)} data-sketchbook-flow={subject}>
+      <button type="button" onClick={() => onPick(kind)} data-sketchbook-flow={kind}>
         <ItemMedia variant="icon">
-          <flow.Icon className="size-[18px]" />
+          <start.Icon className="size-[18px]" />
         </ItemMedia>
         <ItemContent className="min-w-0">
-          <ItemTitle>{flow.title}</ItemTitle>
-          <ItemDescription className="text-xs">{flow.body}</ItemDescription>
+          <ItemTitle>{start.title}</ItemTitle>
+          {compact ? null : (
+            <ItemDescription className="text-xs">{body ?? start.body}</ItemDescription>
+          )}
         </ItemContent>
         <ItemActions>
           <ChevronRight className="size-4 text-muted-foreground" aria-hidden />

@@ -119,6 +119,7 @@ beforeEach(() => {
   routes = {
     "GET /api/agent/providers": { providers: [codex, claude] },
     "GET /api/agent/sessions": { sessions: [] },
+    "GET /api/sketchbook/pages": { pages: [], hasApp: true },
   };
   setApiConnected(true);
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -1254,7 +1255,7 @@ domSuite("starting and switching sessions", () => {
       ).map(
         (el) => el.getAttribute("data-sketchbook-nudge") ?? el.getAttribute("data-sketchbook-flow"),
       );
-    expect(rows()).toEqual(["sketchbook", "page", "look"]);
+    expect(rows()).toEqual(["sketchbook", "page", "new", "component", "capture", "look"]);
     // A Look made in a sketchbook brings that sketchbook back as the first way in.
     await interact(() =>
       useCanvas.setState({
@@ -1280,7 +1281,15 @@ domSuite("starting and switching sessions", () => {
         ],
       }),
     );
-    expect(rows()).toEqual(["continue", "sketchbook", "page", "look"]);
+    expect(rows()).toEqual([
+      "continue",
+      "sketchbook",
+      "page",
+      "new",
+      "component",
+      "capture",
+      "look",
+    ]);
     expect(text($('[data-sketchbook-nudge="continue"]'))).toContain("Continue “Trailhead”");
     await interact(() => useCanvas.setState({ view: "sketchbook" }));
     expect($('[aria-label="Start from a theme look"]')).toBeNull();

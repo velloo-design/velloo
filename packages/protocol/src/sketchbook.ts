@@ -223,6 +223,27 @@ export const UpdateSketchbookBodySchema = z.object({
 });
 export type UpdateSketchbookBody = z.infer<typeof UpdateSketchbookBodySchema>;
 
+/**
+ * A sketchbook as a start sets it up, before any agent reads it: what it is
+ * for (a page, a new page, something new in the person's words, a component)
+ * and what the directions may change. The count of directions is not here:
+ * it is picked once the brief is written.
+ */
+export const CreateSketchbookBodySchema = UpdateSketchbookBodySchema.pick({
+  origin: true,
+  page: true,
+  name: true,
+  subject: true,
+  scope: true,
+  changes: true,
+}).extend({
+  /** Something new for the app, in the person's words. */
+  request: z.string().max(10_000).optional(),
+  /** A component or region of the page to redesign, the rest of the page kept. */
+  component: z.string().max(2000).optional(),
+});
+export type CreateSketchbookBody = z.infer<typeof CreateSketchbookBodySchema>;
+
 const kindArg = z.string().min(1).max(40);
 
 export const GenerateSketchbookBodySchema = z.object({

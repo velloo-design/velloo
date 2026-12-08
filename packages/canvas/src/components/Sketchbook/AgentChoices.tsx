@@ -41,10 +41,16 @@ const ELSEWHERE =
 export function AgentChoices({
   prompt,
   onPick,
+  blocked,
+  elsewhere,
 }: {
   prompt: string;
   /** Null is the session already open. */
   onPick: (start: AgentLaunch | null) => Promise<void>;
+  /** What is still to fill in before an agent can start, said in place of starting one. */
+  blocked?: string | null | undefined;
+  /** For work that isn't a sketchbook's: what the copied prompt adds, and what happens once pasted. */
+  elsewhere?: { suffix: string; then: string } | undefined;
 }) {
   const providers = useCanvas((s) => s.agentProviders);
   const sessions = useCanvas((s) => s.agentSessions);
@@ -77,14 +83,15 @@ export function AgentChoices({
   };
 
   const ready = (providers ?? []).filter((p) => p.status === "ready");
+  const off = busy || Boolean(blocked);
   const label = (id: string) => providers?.find((p) => p.id === id)?.label ?? id;
 
   if (providers !== null && ready.length === 0 && !liveSession) {
     return (
       <div className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
         <p>
-          No coding agent is installed on this computer. Paste the prompt into the agent you use;
-          this page moves on as soon as it writes the brief.
+          No coding agent is installed on this computer. Paste the prompt into the agent you use;{" "}
+          {elsewhere?.then ?? "this page moves on as soon as it writes the brief."}
         </p>
         <Button
           size="sm"
@@ -92,7 +99,7 @@ export function AgentChoices({
           className="self-start"
           onClick={() =>
             void navigator.clipboard
-              .writeText(`${prompt} ${ELSEWHERE}`)
+              .writeText(`${prompt} ${elsewhere?.suffix ?? ELSEWHERE}`)
               .then(() => pushToast({ kind: "success", message: "Prompt copied." }))
               .catch(() => pushToast({ kind: "info", message: "Copy failed." }))
           }
@@ -106,9 +113,19 @@ export function AgentChoices({
 
   return (
     <div className="flex flex-col gap-1.5" data-sketchbook-agents>
+      {blocked ? (
+        <p className="text-xs text-muted-foreground" data-sketchbook-blocked>
+          {blocked}
+        </p>
+      ) : null}
       {liveSession ? (
-        <Item asChild variant="outline" size="sm" className="cursor-pointer hover:bg-muted/50">
-          <button type="button" disabled={busy} onClick={() => go(() => null)}>
+        <Item
+          asChild
+          variant="outline"
+          size="sm"
+          className="cursor-pointer hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <button type="button" disabled={off} onClick={() => go(() => null)}>
             <ItemMedia>
               <ProviderLogo provider={liveSession.provider} size={18} />
             </ItemMedia>
@@ -125,8 +142,8 @@ export function AgentChoices({
           <Item key={p.id} variant="outline" size="sm" className="hover:bg-muted/50">
             <button
               type="button"
-              className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              disabled={busy || prep?.state === "loading"}
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
+              disabled={off || prep?.state === "loading"}
               onClick={() => go(() => launch(p.id))}
               data-agent-choice={p.id}
             >

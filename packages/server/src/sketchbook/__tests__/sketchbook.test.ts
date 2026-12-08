@@ -394,6 +394,28 @@ test("deleting a sketchbook takes its images and leaves the others", async () =>
   expect((await listSketchbooks(t.root)).map((a) => a.id)).toEqual([other.value.id]);
 });
 
+test("a start's scope, changes, request and component are written when it is created", async () => {
+  const made = await createSketchbook(t.ctx, {
+    origin: "existing",
+    page: { label: "/pricing" },
+    scope: "custom",
+    changes: "  a bolder hero  ",
+    component: "the plan cards",
+  });
+  if (!made.ok) throw new Error("could not begin");
+  const book = (await readSketchbook(t.root, made.value.id))?.sketchbook;
+  expect(book?.scope).toBe("custom");
+  expect(book?.changes).toBe("a bolder hero");
+  expect(book?.component).toBe("the plan cards");
+  expect(book?.directionCount).toBe(2);
+
+  const fresh = await createSketchbook(t.ctx, { origin: "new", request: "a changelog page" });
+  if (!fresh.ok) throw new Error("could not begin");
+  const other = (await readSketchbook(t.root, fresh.value.id))?.sketchbook;
+  expect(other?.request).toBe("a changelog page");
+  expect(other?.scope).toBe("all");
+});
+
 test("a cloud that sends JPEG gets .jpg files, sized from the JPEG", async () => {
   await updateSketchbook(t.ctx, id, { brief: BRIEF, directions: DIRECTIONS.slice(0, 1) });
   jpeg = true;

@@ -1,5 +1,6 @@
 import type {
   BuildSketchbookBody,
+  CreateSketchbookBody,
   GenerateSketchbookBody,
   ImageModels,
   IntentPrice,
@@ -48,9 +49,7 @@ export const sketchbook = {
     if (!res.ok) throw await toApiError(res, "sketchbook");
     return (await res.json()) as SketchbookState;
   },
-  create(
-    body: Pick<UpdateSketchbookBody, "origin" | "page" | "name" | "subject">,
-  ): Promise<SketchbookState> {
+  create(body: CreateSketchbookBody): Promise<SketchbookState> {
     return postJson("/api/sketchbook/create", body);
   },
   /** A direction's proposed tokens over `theme`, scored for contrast. */
