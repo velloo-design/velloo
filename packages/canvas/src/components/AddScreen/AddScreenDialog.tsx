@@ -1,6 +1,6 @@
 import type { SketchbookPage } from "@velloo/schema";
 import { Copy, LayoutTemplate, PenLine } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { mutate } from "../../api.ts";
 import { useCanvas } from "../../store.ts";
 import { toastError } from "../../toast.ts";
@@ -26,6 +26,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from ".
 import { Textarea } from "../ui/textarea.tsx";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group.tsx";
 import {
+  boardLook,
   designNewScreen,
   looksToStartFrom,
   newScreenAsk,
@@ -74,10 +75,13 @@ export function AddScreenDialog({ boardId, start, onClose }: Props) {
   const hasScreens = useCanvas((s) => (s.design?.screens.length ?? 0) > 0);
   const opening = start ?? (hasScreens ? "existing" : "new");
   const [way, setWay] = useState<ScreenStart>(opening);
+  const openingRef = useRef(opening);
+  openingRef.current = opening;
 
+  // Only on opening: a screen landing while it is open must not switch the tab under the person.
   useEffect(() => {
-    if (boardId !== null) setWay(opening);
-  }, [boardId, opening]);
+    if (boardId !== null) setWay(openingRef.current);
+  }, [boardId]);
 
   return (
     <Dialog open={boardId !== null} onOpenChange={(open) => !open && onClose()}>
@@ -193,7 +197,7 @@ function NewScreen({ boardId, onClose }: { boardId: string; onClose: () => void 
   const hasApp = useHasApp();
   const looks = useCanvas((s) => s.looks);
   const refreshLooks = useCanvas((s) => s.refreshLooks);
-  const boardLook = useCanvas((s) => s.boards[boardId]?.theme) ?? "default";
+  const [boardLookName, setBoardLookName] = useState<string | null>(null);
   const [from, setFrom] = useState<From>("describe");
   const [what, setWhat] = useState("");
   const [page, setPage] = useState<SketchbookPage | null>(null);
@@ -202,9 +206,19 @@ function NewScreen({ boardId, onClose }: { boardId: string; onClose: () => void 
   useEffect(() => {
     void refreshLooks().catch(() => {});
   }, [refreshLooks]);
+  useEffect(() => {
+    let alive = true;
+    boardLook(boardId)
+      .then((name) => alive && setBoardLookName(name))
+      .catch(() => alive && setBoardLookName("default"));
+    return () => {
+      alive = false;
+    };
+  }, [boardId]);
+  const currentLook = boardLookName ?? "default";
 
   const recreate = hasApp === true && from === "page";
-  const screen = { what, page: recreate ? page : null, look: look ?? boardLook };
+  const screen = { what, page: recreate ? page : null, look: look ?? currentLook };
   const names = looksToStartFrom(looks).map((l) => l.name);
   const lookNames = names.includes(screen.look) ? names : [screen.look, ...names];
   const blocked = recreate
@@ -278,7 +292,7 @@ function NewScreen({ boardId, onClose }: { boardId: string; onClose: () => void 
           </SelectContent>
         </Select>
         <FieldDescription>
-          {screen.look === boardLook
+          {screen.look === currentLook
             ? "The board's look."
             : "The board is put on it, so its other screens show in it too."}
         </FieldDescription>
@@ -287,7 +301,7 @@ function NewScreen({ boardId, onClose }: { boardId: string; onClose: () => void 
         <h3 className="text-sm font-medium">Design it with</h3>
         <AgentChoices
           prompt={newScreenAsk(boardId, screen).text}
-          blocked={blocked}
+          blocked={boardLookName === null ? "Reading the board…" : blocked}
           elsewhere={{
             suffix: `Use the velloo MCP server, on board ${boardId}.`,
             then: "the screen shows on this board as soon as it composes.",

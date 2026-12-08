@@ -139,6 +139,22 @@ domSuite("adding a screen to a board", () => {
     expect(server.mutations).toEqual([]);
   });
 
+  test("a board not opened yet keeps its own look, read from the board", async () => {
+    (server.boards as Record<string, Board>).main = {
+      ...(server.boards as Record<string, Board>).main,
+      theme: "Poster",
+    } as Board;
+    useCanvas.setState({ boards: {} });
+    await emptyBoard();
+    await interact(() => button("New screen")?.click());
+    await settle(20);
+    expect(text($("#add-screen-look"))).toContain("Poster");
+    await interact(() => typeInto($("#add-screen-what") as HTMLTextAreaElement, "A pricing page"));
+    await pickCodex();
+    expect(designed[0]?.text).toBe("Design this screen in the “Poster” look: A pricing page");
+    expect(server.mutations).toEqual([]);
+  });
+
   test("with an app, a new screen can recreate one of its pages, with the page on a card", async () => {
     server.sketchbookPages = {
       hasApp: true,

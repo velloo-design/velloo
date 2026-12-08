@@ -76,9 +76,16 @@ export function newScreenAsk(
   };
 }
 
+/** A board's Look, from the board itself: one not opened yet isn't in the store. */
+export async function boardLook(boardId: string): Promise<string> {
+  const board = useCanvas.getState().boards[boardId] ?? (await fetchBoard(boardId));
+  return board.theme ?? "default";
+}
+
 /**
  * Put the board on the screen's Look, then start the agent picked (null: the
- * session already open) on the ask, with the board beside the conversation.
+ * session already open) on the ask, with the board on screen beside the
+ * conversation.
  */
 export async function designNewScreen(
   boardId: string,
@@ -86,13 +93,14 @@ export async function designNewScreen(
   start: AgentLaunch | null,
 ): Promise<void> {
   const s = useCanvas.getState();
-  const current = s.boards[boardId]?.theme ?? "default";
-  if (current !== screen.look) {
+  if ((await boardLook(boardId)) !== screen.look) {
     await mutate.updateBoard({
       boardId,
       patch: { theme: screen.look === "default" ? null : screen.look },
     });
+    s.focusLook(null);
   }
+  if (s.currentBoardId !== boardId) await s.selectBoard(boardId);
   const { text, card } = newScreenAsk(boardId, screen);
   await s.askAgentWith(text, card, start);
 }

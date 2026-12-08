@@ -475,8 +475,13 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
     async askAgentWith(text, card, start) {
       if (!start) return get().askAgentAbout(text, card);
       set({ sketchbookAskCards: [card] });
-      // A start that failed sent nothing: its card must not ride on a later message.
-      if (!(await get().runSketchbookAgent(start, text))) set({ sketchbookAskCards: null });
+      let sent = false;
+      try {
+        sent = await get().runSketchbookAgent(start, text);
+      } finally {
+        // A start that failed sent nothing: its card must not ride on a later message.
+        if (!sent) set({ sketchbookAskCards: null });
+      }
     },
 
     async loadSketchbookLinks() {
