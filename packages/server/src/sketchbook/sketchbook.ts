@@ -47,7 +47,7 @@ import { writeJsonAtomic } from "../fs.ts";
 import { hostHasApp } from "../host-app.ts";
 import { addBoard, removeBoard } from "../mutations/api/boards.ts";
 import { removeScreen } from "../mutations/api/screens.ts";
-import { badRequest, type MutationError } from "../mutations/errors.ts";
+import { badRequest, type MutationError, sketchbookNotFound } from "../mutations/errors.ts";
 import type { MutationContext } from "../mutations/index.ts";
 import { applyProposal, describeProposalError } from "../theme/proposal.ts";
 import {
@@ -251,11 +251,6 @@ export async function listSketchbooks(root: string): Promise<SketchbookSummary[]
   return out.sort((a, b) => (b.updatedAt ?? b.id).localeCompare(a.updatedAt ?? a.id));
 }
 
-const missing = (id: string) =>
-  badRequest(
-    `There's no sketchbook "${id}"; read get_sketchbook without an id for the latest, and its \`others\` for the rest.`,
-  );
-
 /** Read, change and write under the folder's chain; broadcast when it lands. */
 async function change<T>(
   ctx: MutationContext,
@@ -265,9 +260,9 @@ async function change<T>(
   const root = ctx.folder.root;
   await settled(root);
   const result = await serialize(root, async () => {
-    if (!ID.test(id)) return err(missing(id));
+    if (!ID.test(id)) return err(sketchbookNotFound(id));
     const read = await readFileOf(root, id);
-    if (!read) return err(missing(id));
+    if (!read) return err(sketchbookNotFound(id));
     if (read.problem) return err(badRequest(`${read.problem}; fix or delete the file.`));
     const r = fn(read.sketchbook);
     if (!r.ok) return r;
@@ -603,7 +598,7 @@ export async function updateSketchbook(
   const additions = body.references?.filter((p) => !p.remove) ?? [];
   if (additions.length > 0) {
     const read = await readSketchbook(root, id);
-    if (!read) return err(missing(id));
+    if (!read) return err(sketchbookNotFound(id));
     const taken = read.sketchbook.references.map((r) => r.id);
     const fresh = additions.filter((p) => !(p.id && taken.includes(p.id)));
     if (fresh.length > 0) {
@@ -1004,7 +999,7 @@ export async function deleteSketchbook(
 ): Promise<Result<{ deleted: true }, MutationError>> {
   const root = ctx.folder.root;
   const read = await readSketchbook(root, id);
-  if (!read) return err(missing(id));
+  if (!read) return err(sketchbookNotFound(id));
   if (!read.problem) {
     await dropSketches(
       ctx,
@@ -1158,7 +1153,7 @@ export async function generateSketchbook(
     );
   }
   const read = await readSketchbook(ctx.folder.root, id);
-  if (!read) return err(missing(id));
+  if (!read) return err(sketchbookNotFound(id));
   if (read.problem) return err(badRequest(`${read.problem}; fix or delete the file.`));
   const sketchbook = read.sketchbook;
   const brief = sketchbook.brief;
@@ -1296,7 +1291,7 @@ export async function generateSketchbook(
   const model = body.model ?? sketchbook.models[kind];
   // Deleted while this was being checked: nothing has been sent, and from
   // here to the run being registered there is no await for a delete to slip into.
-  if (deleted.has(keyOf(ctx.folder.root, id))) return err(missing(id));
+  if (deleted.has(keyOf(ctx.folder.root, id))) return err(sketchbookNotFound(id));
   const left = new Map(
     wanted.map((d) => [d.id, jobs.filter((j) => j.direction.id === d.id).length]),
   );

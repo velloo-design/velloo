@@ -274,6 +274,13 @@ export const extensionNotFound = (
   message: `Extension "${extensionId}" doesn't exist.`,
   extensionId,
 });
+export const sketchbookNotFound = (
+  sketchbookId: string,
+): ErrorOf<MutationError, "SketchbookNotFound"> => ({
+  kind: "SketchbookNotFound",
+  message: `There's no sketchbook "${sketchbookId}"; read get_sketchbook without an id for the latest, and its \`others\` for the rest.`,
+  sketchbookId,
+});
 export const extensionInUse = (
   extensionId: string,
   references: { screenId: string; path: string }[],

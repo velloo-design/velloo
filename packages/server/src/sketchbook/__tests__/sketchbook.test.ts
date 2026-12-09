@@ -13,6 +13,7 @@ import { expandPrompt } from "../../agent/context.ts";
 import { addBoard } from "../../mutations/api/boards.ts";
 import { addFrame } from "../../mutations/api/frames.ts";
 import { addScreen } from "../../mutations/api/screens.ts";
+import { createSketchbookRouter } from "../../routes/sketchbook.ts";
 import { type TestContext, testContext } from "../../testing/design-folder.ts";
 import { lookFromSketchbook } from "../../theme/looks.ts";
 import { buildSketchbook } from "../build.ts";
@@ -1394,4 +1395,22 @@ test("a removed direction's image names are retired with it", async () => {
   const r = await generateSketchbook(t.ctx, cloud(), id, { kind: "moodboard" });
   if (!r.ok) throw new Error(refusal(r));
   expect(r.value.made.map((m) => m.path)).toEqual([`assets/sketchbook/${id}/poster/board-2.png`]);
+});
+
+test("a sketchbook that isn't there is not found, whether read, changed, built or deleted", async () => {
+  const router = createSketchbookRouter(() => t.ctx, cloud());
+  const post = (path: string, body: object) =>
+    router.request(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  expect((await router.request("/state?id=gone")).status).toBe(404);
+  const updated = await post("/update", { id: "gone", brief: BRIEF });
+  expect(updated.status).toBe(404);
+  expect(await updated.text()).toContain('There\'s no sketchbook \\"gone\\"');
+  expect(
+    (await post("/build", { id: "gone", generateImages: false, instructions: "" })).status,
+  ).toBe(404);
+  expect((await post("/delete", { id: "gone" })).status).toBe(404);
 });

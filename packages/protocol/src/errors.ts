@@ -52,6 +52,7 @@ export type MutationError =
   | { kind: "CanvasNoteNotFound"; noteId: string }
   | { kind: "ExtensionIdConflict"; extensionId: string; message: string }
   | { kind: "ExtensionNotFound"; extensionId: string; message: string }
+  | { kind: "SketchbookNotFound"; sketchbookId: string; message: string }
   | {
       kind: "ExtensionInUse";
       extensionId: string;

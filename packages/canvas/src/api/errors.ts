@@ -118,6 +118,7 @@ function baseMessage(error: ApiError): string {
       ])} — remove those first.`;
     case "ExtensionIdConflict":
     case "ExtensionNotFound":
+    case "SketchbookNotFound":
     case "ExtensionInUse":
       return error.message;
 

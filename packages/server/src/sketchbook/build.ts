@@ -9,7 +9,7 @@ import {
   sketchbookName,
 } from "@velloo/schema";
 import { addBoard } from "../mutations/api/boards.ts";
-import { badRequest, type MutationError } from "../mutations/errors.ts";
+import { badRequest, type MutationError, sketchbookNotFound } from "../mutations/errors.ts";
 import type { MutationContext } from "../mutations/index.ts";
 import { lookFromSketchbook } from "../theme/looks.ts";
 import { readSketchbook, recordBuild, updateSketchbook } from "./sketchbook.ts";
@@ -80,8 +80,8 @@ export async function buildSketchbook(
   });
   if (!updated.ok) return updated;
   const read = await readSketchbook(ctx.folder.root, id);
-  if (!read || read.problem)
-    return err(badRequest(read?.problem ?? `There's no sketchbook "${id}".`));
+  if (!read) return err(sketchbookNotFound(id));
+  if (read.problem) return err(badRequest(read.problem));
   const sketchbook = read.sketchbook;
   const name = sketchbookName(sketchbook);
   const boards: Record<string, string> = {};

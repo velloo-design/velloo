@@ -21,6 +21,7 @@ const MUTATION_STATUS: Record<MutationError["kind"], ErrorStatus> = {
   AnnotationNotFound: 404,
   CanvasNoteNotFound: 404,
   ExtensionNotFound: 404,
+  SketchbookNotFound: 404,
   UnknownComponent: 422,
   SnippetParamMismatch: 422,
   SnippetCycle: 422,
