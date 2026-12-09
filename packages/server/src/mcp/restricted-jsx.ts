@@ -895,11 +895,21 @@ async function prepareCompile(
       }
     }
   }
+  // The screen's own components under their dotted export (`Typography.Text`
+  // is antd's `TypographyText`), claimed before the app's install is asked:
+  // that would answer for the same package and draw a labelled frame instead.
+  const nativeIds = new Map(
+    manifest.flatMap((descriptor) =>
+      descriptor.nativeExport && components.has(descriptor.id)
+        ? [[descriptor.nativeExport, descriptor.id] as const]
+        : [],
+    ),
+  );
   // A tag nothing claims may still be an export of a package the app renders
   // from (an icon it picks from data); ask before calling it unknown.
   if (ctx.repo) {
     for (const tag of tagsIn(root)) {
-      if (components.has(tag) || snippets.has(tag) || repo.has(tag)) continue;
+      if (components.has(tag) || snippets.has(tag) || repo.has(tag) || nativeIds.has(tag)) continue;
       const entry = await ctx.repo.resolveName(tag).catch(() => null);
       if (entry)
         repo.set(tag, { name: entry.name, identity: entry.identity, styleProps: entry.styleProps });
@@ -930,13 +940,6 @@ async function prepareCompile(
       }
     }
   }
-  const nativeIds = new Map(
-    manifest.flatMap((descriptor) =>
-      descriptor.nativeExport && components.has(descriptor.id)
-        ? [[descriptor.nativeExport, descriptor.id] as const]
-        : [],
-    ),
-  );
   if (nativeIds.size > 0) {
     const renamed = new Map<string, string>();
     renameNativeTags(root, (tag) => {

@@ -1651,4 +1651,40 @@ describe("a library component written as its dotted export", () => {
       await cleanup();
     }
   });
+
+  test("antd: the adapter's Typography.Title wins over the app's own install of antd", async () => {
+    const { ctx: antd, cleanup } = await libraryContext("antd");
+    try {
+      // An antd app has antd installed, so asking its install about
+      // `Typography.Title` answers too — and its copy drew a labelled frame.
+      const asked: string[] = [];
+      const withInstall = {
+        ...antd,
+        repo: {
+          catalog: () => Promise.resolve({ entries: [], byId: new Map(), byKey: new Map() }),
+          resolveName: (name: string) => {
+            asked.push(name);
+            return Promise.resolve({
+              name,
+              identity: { importPath: "antd", exportName: "Typography", member: "Title" },
+            });
+          },
+          host: () => undefined,
+          preview: () => undefined,
+          recipes: () => [],
+        },
+      } as never;
+      const result = await compileRestrictedJsx(
+        withInstall,
+        designScreen("home"),
+        "<Typography.Title level={2}>Hi</Typography.Title>",
+      );
+      if (!result.ok) throw new Error(JSON.stringify(result.issues));
+      expect(result.node).toMatchObject({ $ref: "TypographyTitle" });
+      expect(result.node).not.toHaveProperty("$repo");
+      expect(asked).not.toContain("Typography.Title");
+    } finally {
+      await cleanup();
+    }
+  });
 });
