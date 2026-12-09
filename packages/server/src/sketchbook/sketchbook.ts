@@ -46,6 +46,7 @@ import { readLooks, themeByName } from "../design-folder.ts";
 import { writeJsonAtomic } from "../fs.ts";
 import { hostHasApp } from "../host-app.ts";
 import { addBoard, removeBoard } from "../mutations/api/boards.ts";
+import { addFrame, moveFrame } from "../mutations/api/frames.ts";
 import { removeScreen } from "../mutations/api/screens.ts";
 import { badRequest, type MutationError, sketchbookNotFound } from "../mutations/errors.ts";
 import type { MutationContext } from "../mutations/index.ts";
@@ -930,6 +931,56 @@ const sketchBoardName = (sketchbook: SketchbookFile): string => {
  * deleted it).
  */
 async function withSketchBoard(
+  ctx: MutationContext,
+  id: string,
+  sketchbook: SketchbookFile,
+): Promise<Result<SketchbookFile, MutationError>> {
+  const r = await ensureSketchBoard(ctx, id, sketchbook);
+  if (r.ok) await placeSketches(ctx, r.value);
+  return r;
+}
+
+/**
+ * Every recorded sketch framed on the layouts board. An agent may compose its
+ * sketches before it writes the directions that make the board, and compose
+ * then places each on a board of its own making; a board that holds nothing
+ * but this sketchbook's sketches gives them up, and goes once it is empty. A
+ * sketch the person framed on a board of theirs keeps that frame too.
+ */
+async function placeSketches(ctx: MutationContext, sketchbook: SketchbookFile): Promise<void> {
+  const boardId = sketchbook.sketchBoard;
+  if (!boardId || !ctx.folder.boards.has(boardId)) return;
+  const sketches = new Set(
+    activeDirections(sketchbook).flatMap((d) =>
+      d.sketch && ctx.folder.screens.has(d.sketch) ? [d.sketch] : [],
+    ),
+  );
+  const onBoard = () => new Set(ctx.folder.boards.get(boardId)?.frames.map((f) => f.screen) ?? []);
+  for (const screenId of sketches) {
+    if (onBoard().has(screenId)) continue;
+    const stray = [...ctx.folder.boards.values()].find(
+      (b) =>
+        b.id !== boardId &&
+        b.frames.some((f) => f.screen === screenId) &&
+        b.frames.every((f) => sketches.has(f.screen)),
+    );
+    const frame = stray?.frames.find((f) => f.screen === screenId);
+    const placed =
+      stray && frame
+        ? await moveFrame(ctx, { boardId: stray.id, frameId: frame.id, toBoardId: boardId })
+        : await addFrame(ctx, { boardId, screenId, w: 1440, h: 900, fit: "content" });
+    if (!placed.ok) {
+      console.error(`velloo: could not place sketch ${screenId}`, placed.error);
+      continue;
+    }
+    if (stray && ctx.folder.boards.get(stray.id)?.frames.length === 0) {
+      const removed = await removeBoard(ctx, { boardId: stray.id });
+      if (!removed.ok) console.error(`velloo: could not remove board ${stray.id}`, removed.error);
+    }
+  }
+}
+
+async function ensureSketchBoard(
   ctx: MutationContext,
   id: string,
   sketchbook: SketchbookFile,
