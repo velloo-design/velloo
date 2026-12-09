@@ -106,9 +106,12 @@ function describe(
       // One branch's errors per entry; the shapes they expected are the useful part.
       const shapes = [...new Set(unionExpectations(issue))];
       const detail = branchDetail(issue);
-      return `\`${at || "the arguments"}\` doesn't match any accepted shape — it takes ${list(
-        shapes.length > 0 ? shapes : ["one of the documented shapes"],
-      )}.${detail ? ` ${detail}` : ""}`;
+      const takes = shapes.length > 0 ? either(shapes) : "one of the documented shapes";
+      // Missing outright reads better as missing than as a shape mismatch.
+      if (args !== undefined && issue.path.length > 0 && valueAt(args, issue.path) === undefined) {
+        return `\`${at}\` is required: it takes ${takes}.`;
+      }
+      return `\`${at || "the arguments"}\` doesn't match any accepted shape — it takes ${takes}.${detail ? ` ${detail}` : ""}`;
     }
     case "invalid_type":
       return `\`${at || "the arguments"}\` expects ${issue.expected}, got ${received(issue)}.`;
@@ -140,8 +143,9 @@ function unionExpectations(issue: z.core.$ZodIssueInvalidUnion): string[] {
   for (const branch of issue.errors) {
     for (const inner of branch) {
       if (inner.path.length > 0) continue;
-      if (inner.code === "invalid_type") out.push(String(inner.expected));
-      else if (inner.code === "invalid_value") out.push(...inner.values.map(String));
+      if (inner.code === "invalid_type") out.push(article(String(inner.expected)));
+      else if (inner.code === "invalid_value")
+        out.push(...inner.values.map((v) => JSON.stringify(v)));
     }
   }
   return out;
@@ -178,6 +182,16 @@ function list(values: readonly string[]): string {
   const quoted = values.map((v) => `\`${v}\``);
   if (quoted.length <= 1) return quoted.join("");
   return `${quoted.slice(0, -1).join(", ")} and ${quoted.at(-1)}`;
+}
+
+/** `"source" or an object`: the shapes a union takes, as a sentence says them. */
+function either(shapes: readonly string[]): string {
+  if (shapes.length <= 1) return shapes.join("");
+  return `${shapes.slice(0, -1).join(", ")} or ${shapes.at(-1)}`;
+}
+
+function article(type: string): string {
+  return /^[aeiou]/.test(type) ? `an ${type}` : `a ${type}`;
 }
 
 function plural(count: number, word: string): string {
