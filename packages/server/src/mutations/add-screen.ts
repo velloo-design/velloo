@@ -1,6 +1,7 @@
 import { type StyleChannelKind, styleChannelOf } from "@velloo/provider";
 import { $, DoAsync, err, type Result } from "@velloo/result";
 import type { Node, Screen } from "@velloo/schema";
+import { surfaceComponent } from "../surface-component.ts";
 import { cloneNode, cloneScreen } from "./clone.ts";
 import { resolveComponentRefs } from "./component-refs.ts";
 import type { MutationContext } from "./context.ts";
@@ -12,7 +13,9 @@ import { slugify } from "./slugify.ts";
 /** The empty screen's padding in each style channel — a Tailwind class means nothing without Tailwind. */
 const EMPTY_SCREEN_PADDING: Record<StyleChannelKind, unknown> = {
   "tailwind-classname": "p-6",
-  sx: { p: 3 },
+  // A length, not a spacing step: MUI's step is 8px and Chakra's (same kind,
+  // under `css`) is 4px.
+  sx: { padding: "24px" },
   style: { padding: "24px" },
 };
 
@@ -64,7 +67,10 @@ export async function addScreen(
       tree = cloneNode(yield* $(await resolveComponentRefs(ctx, args.tree, null)));
     } else {
       const channel = styleChannelOf(ctx.defaultProvider, ctx.folder.config.styling?.framework);
-      tree = { $ref: "Card", props: { [channel.prop]: EMPTY_SCREEN_PADDING[channel.kind] } };
+      tree = {
+        $ref: surfaceComponent(ctx.defaultProvider),
+        props: { [channel.prop]: EMPTY_SCREEN_PADDING[channel.kind] },
+      };
     }
 
     const screen: Screen = {

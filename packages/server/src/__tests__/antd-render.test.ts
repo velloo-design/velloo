@@ -212,7 +212,7 @@ describe("antd adapter SSR", () => {
     // Same tokens that reach the rendered components reach the artifact:
     expect(out).toContain('colorPrimary: "#4f46e5"');
     expect(out).toContain("borderRadius: 12");
-    expect(out).toContain("cssVar: true");
+    expect(out).toContain('cssVar: { prefix: "ant" }');
     // Idiomatic JS literal (bare identifier keys), not JSON.
     expect(out).not.toContain('"colorPrimary":');
   });

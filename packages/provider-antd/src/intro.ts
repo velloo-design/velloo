@@ -4,7 +4,7 @@
  * over with its index (`mcpNotes`).
  */
 export const ANTD_INTRO =
-  "**This folder targets Ant Design v5**: real antd, `TypographyTitle`/`TypographyText` for ALL text. **Style through the inline `style` object**; tokens are CSS variables (`var(--ant-color-primary)`).";
+  "**This folder targets Ant Design v6**: real antd, `TypographyTitle`/`TypographyText` for ALL text. **Style through the inline `style` object**; tokens are CSS variables (`var(--ant-color-primary)`).";
 
 export const ANTD_NOTES: readonly string[] = [
   "Components are real antd: `Flex`/`Space`/`Row`+`Col` for layout, `Card`, `TypographyTitle`/`TypographyText`/`TypographyParagraph` (antd's `Typography.Title/Text/Paragraph` under flat ids, since a `$ref` can't carry a dot; they emit as the dotted exports), `Button`, `Input`/`Select`/`Checkbox`/`Radio`/`Switch`/`Segmented`/`Slider`/`Rate`, `Tag`/`Badge`/`Avatar`/`Alert`/`Statistic`/`Progress`/`Skeleton`/`Empty`, `Table`/`List`+`ListItem`/`Tabs`/`Steps`/`Breadcrumb`/`Pagination`/`Menu` (data components take `items`/`columns` arrays — no render functions), and the overlays `Modal`/`Drawer`/`Popover`/`Tooltip`/`Dropdown` (rendered open and inline in design mode). `mode: \"full\"` gives per-component `example` props.",

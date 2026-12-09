@@ -114,7 +114,7 @@ export interface InstallCtx {
   folderRoot: string;
   hostAppRoot?: string;
   target: InstallTarget;
-  /** Major version selected at init (e.g. "6" for MUI v6). */
+  /** Major version selected at init (e.g. "9" for MUI v9). */
   majorVersion?: string;
 }
 
@@ -156,6 +156,8 @@ export interface ThemeModuleSpec {
   importLines: string[];
   /** Factory wrapping the serialized options (`createTheme(...)`); null ⇒ a bare object literal. */
   factory: string | null;
+  /** Identifiers the factory takes before the options (`createSystem(defaultConfig, {…})`). */
+  leadingArgs?: readonly string[] | undefined;
   /** Default artifact path relative to the output dir, e.g. `theme.ts`. */
   defaultPath: string;
 }
@@ -395,9 +397,13 @@ export function styleChannelOf(
   const adapter = p as FrameworkAdapter;
   const allowed = adapter.styleChannels ?? [adapter.styleChannel?.kind ?? "tailwind-classname"];
   const fallback = allowed[0] ?? "tailwind-classname";
+  // A provider's own channel can carry its kind under another prop (Chakra 3's
+  // style object is `css`, not `sx`).
+  const channel = (kind: StyleChannelKind): StyleChannel =>
+    adapter.styleChannel?.kind === kind ? adapter.styleChannel : STYLE_CHANNELS[kind];
   if (folderCss) {
     const wanted = CSS_FRAMEWORK_CHANNEL[folderCss];
-    if (allowed.includes(wanted)) return STYLE_CHANNELS[wanted];
+    if (allowed.includes(wanted)) return channel(wanted);
   }
-  return STYLE_CHANNELS[fallback];
+  return channel(fallback);
 }

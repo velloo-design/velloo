@@ -16,7 +16,7 @@ import { makeRenderPass } from "./render-pass.ts";
 import { muiThemeOptions } from "./theme.ts";
 
 /**
- * Material UI v6 provider — a first-class FrameworkAdapter. MUI ships as a
+ * Material UI v9 provider — a first-class FrameworkAdapter. MUI ships as a
  * velloo dependency (pre-bundle), so its components SSR in-process against the shared monorepo
  * React; the adapter's emotion `renderPass` extracts the critical CSS. Styling
  * is the `sx` prop (not Tailwind), and the theme projects velloo tokens onto a
@@ -41,7 +41,7 @@ export function createProvider(): FrameworkAdapter {
   return {
     id: "mui",
     version: MUI_VERSION,
-    label: "Material UI v6",
+    label: `Material UI v${MUI_VERSION}`,
     componentsDir: srcDir,
     styleEntryPath: join(srcDir, "tailwind-entry.css"),
     registry,

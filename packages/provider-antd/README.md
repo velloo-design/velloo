@@ -1,6 +1,6 @@
 # @velloo/provider-antd
 
-Ant Design v5 provider for Velloo — a first-class `FrameworkAdapter`.
+Ant Design v6 provider for Velloo — a first-class `FrameworkAdapter`.
 
 - **Real antd components**, SSR'd in-process via a per-render `@ant-design/cssinjs`
   cache (`renderPass`); no client bundle needed.

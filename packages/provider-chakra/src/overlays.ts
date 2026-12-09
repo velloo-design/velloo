@@ -1,29 +1,23 @@
-import {
-  Box,
-  Button as ChakraButton,
-  Divider as ChakraDivider,
-  CloseButton,
-} from "@chakra-ui/react";
+import { Box, CloseButton, Separator } from "@chakra-ui/react";
 import { createElement, Fragment, type ReactElement, type ReactNode } from "react";
 
 /**
- * Canvas-safe chakra overlays. Chakra's Modal/Drawer portal to `document.body`
- * and render NOTHING in SSR (their Portal is client-only), and every overlay
- * sub-part (ModalHeader, MenuList, PopoverContent, …) reads a context the real
- * parent provides — standalone they throw. Unlike MUI (whose Dialog parts are
- * context-free and re-exported real), chakra needs the WHOLE composition
- * shimmed. The shims keep chakra's composition ids so `emit_code` output is
- * idiomatic chakra (`<Modal><ModalContent>…`), but render everything **open +
- * inline** (in normal flow, no escaping portal, no fixed backdrop) so a
- * screenshot shows the surface; the open/anchor/transition machinery is
- * dropped and the pure-chrome parts (overlay backdrops, popover arrow) render
- * nothing.
+ * Canvas-safe chakra overlays. Chakra's Dialog/Drawer/Popover/Menu/Tooltip
+ * portal out and render NOTHING in SSR until a client opens them, and every
+ * part (Dialog.Content, Menu.Item, Popover.Body, …) reads the context its
+ * Root provides — standalone they throw. So the WHOLE composition is shimmed:
+ * the shims keep chakra's part ids, so `emit_code` writes idiomatic chakra
+ * (`<Dialog.Root><Dialog.Positioner><Dialog.Content>…`), but render everything
+ * **open + inline** (in normal flow, no escaping portal, no fixed backdrop) so
+ * a screenshot shows the surface; the open/anchor/transition machinery is
+ * dropped and the pure-chrome parts (backdrops, arrows) render nothing.
  *
  * Mirrors the MUI/antd adapters' overlays and the shadcn snapshot's
  * pinned-open overlay stance.
  */
 
 type Props = Record<string, unknown> & { children?: ReactNode };
+type Css = Record<string, unknown>;
 
 /** Pass-through props every node carries — className for styling, data-node-path for canvas selection. */
 function chrome(props: Props): { className?: string; "data-node-path"?: string } {
@@ -38,15 +32,19 @@ function chrome(props: Props): { className?: string; "data-node-path"?: string }
   };
 }
 
-/** Merge the node's authored `sx` (this provider's style channel) over the shim's base. */
-function mergeSx(baseSx: Record<string, unknown>, sx: unknown): Record<string, unknown> {
-  return sx && typeof sx === "object" && !Array.isArray(sx)
-    ? { ...baseSx, ...(sx as Record<string, unknown>) }
-    : baseSx;
+/** Merge the node's authored `css` (this provider's style channel) over the shim's base. */
+function mergeCss(baseCss: Css, css: unknown): Css {
+  return css && typeof css === "object" && !Array.isArray(css)
+    ? { ...baseCss, ...(css as Css) }
+    : baseCss;
 }
 
-function surface(props: Props, baseSx: Record<string, unknown>): ReactElement {
-  return createElement(Box, { ...chrome(props), sx: mergeSx(baseSx, props.sx) }, props.children);
+function surface(props: Props, baseCss: Css): ReactElement {
+  return createElement(
+    Box,
+    { ...chrome(props), css: mergeCss(baseCss, props.css) },
+    props.children,
+  );
 }
 
 /** A part that exists only for chakra-composition compatibility (backdrops, arrows) — renders nothing. */
@@ -54,193 +52,215 @@ function nothing(): null {
   return null;
 }
 
-// --- Modal ---
+/** A part whose job is placement (positioners, triggers) — its children render as-is. */
+function passThrough(props: Props): ReactElement {
+  return createElement(Fragment, null, props.children);
+}
 
-/** Chakra's modal `size` → a maxW token for the inline surface. */
-const MODAL_MAX_W: Record<string, string> = {
-  xs: "xs",
-  sm: "sm",
-  md: "md",
-  lg: "lg",
-  xl: "xl",
-  "2xl": "2xl",
+const PANEL: Css = {
+  bg: "bg.panel",
+  borderWidth: "1px",
+  borderColor: "border",
+  borderRadius: "l3",
+  boxShadow: "lg",
+};
+
+const HEADER: Css = { px: 6, pt: 6, pb: 4, display: "flex", alignItems: "center", gap: 2 };
+const TITLE: Css = { textStyle: "lg", fontWeight: "semibold" };
+const BODY: Css = { px: 6, pb: 6, flex: "1" };
+const FOOTER: Css = { display: "flex", justifyContent: "flex-end", gap: 3, px: 6, pb: 6 };
+
+/** Chakra's dialog `size` → a maxW token for the inline surface. */
+const DIALOG_MAX_W: Record<string, string> = {
+  xs: "sm",
+  sm: "md",
+  md: "lg",
+  lg: "2xl",
+  xl: "4xl",
+  cover: "100%",
   full: "100%",
 };
 
-/** The modal positioning wrapper, rendered inline (open, no portal). */
-export function Modal(props: Props): ReactElement {
-  const maxW = typeof props.size === "string" ? (MODAL_MAX_W[props.size] ?? "md") : "md";
+// --- Dialog ---
+
+/** The dialog, rendered inline (open, no portal or backdrop). */
+export function DialogRoot(props: Props): ReactElement {
+  const maxW = typeof props.size === "string" ? (DIALOG_MAX_W[props.size] ?? "lg") : "lg";
   return surface(props, { w: "100%", maxW, mx: "auto", my: 4 });
 }
 
-export const ModalOverlay = nothing;
+export const DialogBackdrop = nothing;
+export const DialogPositioner = passThrough;
+export const DialogTrigger = passThrough;
 
-/** The modal surface card. */
-export function ModalContent(props: Props): ReactElement {
+/** The dialog surface. */
+export function DialogContent(props: Props): ReactElement {
   return surface(props, {
-    bg: "chakra-body-bg",
-    borderRadius: "md",
-    boxShadow: "lg",
-    overflow: "hidden",
+    ...PANEL,
     position: "relative",
+    display: "flex",
+    flexDirection: "column",
   });
 }
 
-export function ModalHeader(props: Props): ReactElement {
-  return surface(props, { px: 6, py: 4, fontSize: "xl", fontWeight: "semibold" });
+export function DialogHeader(props: Props): ReactElement {
+  return surface(props, HEADER);
 }
 
-export function ModalBody(props: Props): ReactElement {
-  return surface(props, { px: 6, py: 2 });
+export function DialogTitle(props: Props): ReactElement {
+  return surface(props, TITLE);
 }
 
-export function ModalFooter(props: Props): ReactElement {
-  return surface(props, { display: "flex", justifyContent: "flex-end", gap: 3, px: 6, py: 4 });
+export function DialogBody(props: Props): ReactElement {
+  return surface(props, BODY);
 }
 
-/** Chakra's real CloseButton is context-free — pin it where the modal puts it. */
-export function ModalCloseButton(props: Props): ReactElement {
+export function DialogFooter(props: Props): ReactElement {
+  return surface(props, FOOTER);
+}
+
+/** Chakra's own CloseButton is context-free — pin it where the dialog puts it. */
+export function DialogCloseTrigger(props: Props): ReactElement {
   return createElement(CloseButton, {
     ...chrome(props),
-    sx: mergeSx({ position: "absolute", top: 2, insetEnd: 3 }, props.sx),
+    size: "sm",
+    css: mergeCss({ position: "absolute", top: 2, insetEnd: 2 }, props.css),
   });
 }
 
 // --- Drawer ---
 
 /** A side-drawer panel, rendered inline as a fixed-width column. */
-export function Drawer(props: Props): ReactElement {
+export function DrawerRoot(props: Props): ReactElement {
   return surface(props, { w: "320px", maxW: "100%", h: "100%" });
 }
 
-export const DrawerOverlay = nothing;
+export const DrawerBackdrop = nothing;
+export const DrawerPositioner = passThrough;
+export const DrawerTrigger = passThrough;
 
 export function DrawerContent(props: Props): ReactElement {
   return surface(props, {
-    bg: "chakra-body-bg",
+    bg: "bg.panel",
     h: "100%",
     boxShadow: "lg",
+    position: "relative",
     display: "flex",
     flexDirection: "column",
   });
 }
 
 export function DrawerHeader(props: Props): ReactElement {
-  return surface(props, { px: 6, py: 4, fontSize: "xl", fontWeight: "semibold" });
+  return surface(props, HEADER);
+}
+
+export function DrawerTitle(props: Props): ReactElement {
+  return surface(props, TITLE);
 }
 
 export function DrawerBody(props: Props): ReactElement {
-  return surface(props, { px: 6, py: 2, flex: "1" });
+  return surface(props, BODY);
 }
 
 export function DrawerFooter(props: Props): ReactElement {
-  return surface(props, { display: "flex", justifyContent: "flex-end", gap: 3, px: 6, py: 4 });
+  return surface(props, FOOTER);
+}
+
+export function DrawerCloseTrigger(props: Props): ReactElement {
+  return DialogCloseTrigger(props);
 }
 
 // --- Popover ---
 
 /** The trigger renders inline, the content pinned open below it. */
-export function Popover(props: Props): ReactElement {
+export function PopoverRoot(props: Props): ReactElement {
   return surface(props, { display: "inline-block" });
 }
 
-/** The trigger child as-is (selection lands on the child). */
-export function PopoverTrigger(props: Props): ReactElement {
-  return createElement(Fragment, null, props.children);
-}
+export const PopoverTrigger = passThrough;
+export const PopoverPositioner = passThrough;
+export const PopoverArrow = nothing;
 
 export function PopoverContent(props: Props): ReactElement {
-  return surface(props, {
-    w: "xs",
-    mt: 2,
-    bg: "chakra-body-bg",
-    borderWidth: "1px",
-    borderColor: "chakra-border-color",
-    borderRadius: "md",
-    boxShadow: "lg",
-  });
+  return surface(props, { ...PANEL, w: "xs", mt: 2, borderRadius: "l2" });
 }
 
 export function PopoverHeader(props: Props): ReactElement {
-  return surface(props, { px: 3, py: 2, borderBottomWidth: "1px", fontWeight: "medium" });
+  return surface(props, { px: 4, pt: 4, pb: 2 });
+}
+
+export function PopoverTitle(props: Props): ReactElement {
+  return surface(props, { fontWeight: "medium" });
 }
 
 export function PopoverBody(props: Props): ReactElement {
-  return surface(props, { px: 3, py: 2 });
+  return surface(props, { px: 4, py: 3 });
 }
 
-export const PopoverArrow = nothing;
+export function PopoverFooter(props: Props): ReactElement {
+  return surface(props, { px: 4, pb: 4 });
+}
 
 // --- Menu ---
 
 /** The trigger renders inline with the menu surface pinned open below it. */
-export function Menu(props: Props): ReactElement {
+export function MenuRoot(props: Props): ReactElement {
   return surface(props, { display: "inline-block" });
 }
 
-/** Chakra's real MenuButton needs menu context — a chakra Button stands in. */
-export function MenuButton(props: Props): ReactElement {
-  return createElement(
-    ChakraButton,
-    { ...chrome(props), variant: "outline", sx: mergeSx({}, props.sx) },
-    props.children,
-  );
-}
+export const MenuTrigger = passThrough;
+export const MenuPositioner = passThrough;
 
-export function MenuList(props: Props): ReactElement {
-  return surface(props, {
-    minW: "3xs",
-    mt: 2,
-    py: 2,
-    bg: "chakra-body-bg",
-    borderWidth: "1px",
-    borderColor: "chakra-border-color",
-    borderRadius: "md",
-    boxShadow: "lg",
-  });
+export function MenuContent(props: Props): ReactElement {
+  return surface(props, { ...PANEL, minW: "8rem", mt: 2, p: 1, borderRadius: "l2" });
 }
 
 export function MenuItem(props: Props): ReactElement {
-  return surface(props, { display: "flex", alignItems: "center", gap: 2, px: 3, py: 1.5 });
+  return surface(props, {
+    display: "flex",
+    alignItems: "center",
+    gap: 2,
+    px: 2,
+    py: 1.5,
+    textStyle: "sm",
+    borderRadius: "l1",
+  });
 }
 
-export function MenuDivider(props: Props): ReactElement {
-  return createElement(ChakraDivider, { ...chrome(props), sx: mergeSx({ my: 2 }, props.sx) });
+export function MenuSeparator(props: Props): ReactElement {
+  return createElement(Separator, { ...chrome(props), css: mergeCss({ my: 1 }, props.css) });
 }
 
 // --- Tooltip ---
 
-/** The trigger child inline; `label` renders beside it as a dark tooltip pill. */
-export function Tooltip(props: Props): ReactElement {
-  const label = props.label as ReactNode | undefined;
+/** The trigger inline, followed by its content pinned open beside it. */
+export const TooltipRoot = passThrough;
+export const TooltipTrigger = passThrough;
+export const TooltipPositioner = passThrough;
+export const TooltipArrow = nothing;
+
+/** The tooltip as a dark pill beside its trigger. */
+export function TooltipContent(props: Props): ReactElement {
   return createElement(
-    Fragment,
-    null,
+    Box,
+    {
+      as: "span",
+      ...chrome(props),
+      css: mergeCss(
+        {
+          display: "inline-block",
+          bg: "bg.inverted",
+          color: "fg.inverted",
+          borderRadius: "l2",
+          px: 2.5,
+          py: 1,
+          textStyle: "xs",
+          ml: 2,
+          verticalAlign: "middle",
+        },
+        props.css,
+      ),
+    },
     props.children,
-    label == null
-      ? null
-      : createElement(
-          Box,
-          {
-            as: "span",
-            ...chrome(props),
-            sx: mergeSx(
-              {
-                display: "inline-block",
-                bg: "gray.700",
-                color: "white",
-                borderRadius: "sm",
-                px: 2,
-                py: 1,
-                fontSize: "sm",
-                lineHeight: "shorter",
-                ml: 2,
-                verticalAlign: "middle",
-              },
-              props.sx,
-            ),
-          },
-          label,
-        ),
   );
 }

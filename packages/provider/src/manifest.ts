@@ -103,9 +103,9 @@ export interface ComponentDescriptor {
   allowUnknownProps?: boolean | undefined;
   /**
    * Prop names the component takes beyond `props`, which aren't listed for
-   * browsing or the inspector — MUI's system props (`alignItems` on Stack) and
-   * the DOM attributes a component forwards (`href` on Link). Compose doesn't
-   * warn on them.
+   * browsing or the inspector — props no design sets by value (`component`,
+   * callbacks) and the DOM attributes a component forwards (`href` on Link).
+   * Compose doesn't warn on them.
    */
   accepts?: readonly string[] | undefined;
   /**

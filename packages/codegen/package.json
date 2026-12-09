@@ -4,7 +4,7 @@
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
-  "description": "Velloo codegen \u2014 design JSON \u2192 the screen framework's native idiom + theme artifacts",
+  "description": "Velloo codegen — design JSON → the screen framework's native idiom + theme artifacts",
   "exports": {
     ".": "./src/index.ts"
   },
@@ -20,7 +20,7 @@
   "devDependencies": {
     "@types/culori": "4.0.1",
     "@types/diff": "8.0.0",
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.3",
     "@velloo/provider-html": "workspace:*",
     "@velloo/provider-none": "workspace:*",
     "@velloo/shadcn-snapshot": "workspace:*"

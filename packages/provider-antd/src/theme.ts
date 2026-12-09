@@ -121,14 +121,23 @@ function antdTypography(theme: VellooTheme): NonNullable<ThemeConfig["token"]> {
 }
 
 /**
+ * antd 6 always publishes tokens as CSS variables and takes only an object
+ * here; antd 5 publishes them only when `cssVar` is set, and takes an object
+ * too. The emitted theme lands in apps on either, and the inline styles a
+ * design emits read `--ant-*`, so the prefix is pinned rather than left to
+ * a `prefixCls`.
+ */
+const CSS_VARS = { prefix: "ant" } as const;
+
+/**
  * The runtime `ThemeConfig` for the render pass — carries the REAL algorithm
- * function (antd derives its map tokens by calling it). `cssVar: true` also
- * publishes every token as an `--ant-*` CSS variable, so inline `style`
- * objects (this provider's style channel) can reference theme values.
+ * function (antd derives its map tokens by calling it). Every token is
+ * published as an `--ant-*` CSS variable, so inline `style` objects (this
+ * provider's style channel) can reference theme values.
  */
 export function antdThemeConfig(theme: VellooTheme, dark = false): ThemeConfig {
   return {
-    cssVar: true,
+    cssVar: CSS_VARS,
     algorithm: dark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
     token: antdTokens(theme, dark),
   };
@@ -137,7 +146,7 @@ export function antdThemeConfig(theme: VellooTheme, dark = false): ThemeConfig {
 /**
  * The document rules an antd frame renders on, after antd's own `reset.css`
  * (which a real antd app imports, and which sets box-sizing and margins but
- * no type or color). antd v5 styles only its own components, so a plain
+ * no type or color). antd styles only its own components, so a plain
  * element — a `Box`, a `Flex` container's own text — inherits from `<body>`,
  * and the `style` channel skips the JIT that gives other providers a themed
  * body. So `<body>` takes antd's resolved tokens for this theme, the values
@@ -168,7 +177,7 @@ export function antdDocumentCss(theme: VellooTheme, dark = false): string {
  */
 export function antdThemeOptions(theme: VellooTheme, dark = false): unknown {
   return {
-    cssVar: true,
+    cssVar: CSS_VARS,
     algorithm: identifierRef(dark ? "antdTheme.darkAlgorithm" : "antdTheme.defaultAlgorithm"),
     token: antdTokens(theme, dark),
   };
