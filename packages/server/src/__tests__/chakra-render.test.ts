@@ -142,6 +142,25 @@ describe("chakra adapter SSR", () => {
     expect(image?.props.some((prop) => prop.name === "sx")).toBe(false);
   });
 
+  test("helper props named like CSS properties reach the helper, not the style system", async () => {
+    const render = async (tree: Screen["tree"]) =>
+      (
+        await renderScreen({ id: "h", name: "H", tree }, theme, {
+          viewport: { w: 400, h: 200 },
+          snapshotCss: "",
+          registry: chakra.registry,
+          renderPass: chakra.renderPass?.(theme),
+        })
+      ).bodyHtml;
+    const svg = await render({
+      $ref: "SVG",
+      props: { content: "<circle cx='5' cy='5' r='4'/>", viewBox: "0 0 10 10" },
+    });
+    expect(svg).toContain("<circle");
+    const image = await render({ $ref: "Image", props: { src: "/a.png", alt: "a", fill: false } });
+    expect(image).not.toContain("image-wrapper");
+  });
+
   test("catalog() reports every manifest component installed from @chakra-ui/react", async () => {
     const catalog = (await chakra.catalog?.()) ?? [];
     expect(catalog.length).toBeGreaterThan(50);

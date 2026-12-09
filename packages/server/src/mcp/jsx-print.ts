@@ -38,6 +38,8 @@ interface PrintContext {
   components: Set<string>;
   snippetTag(id: string): string | null;
   repoTag(node: Node): string | null;
+  /** The library's own dotted export for a flat id (`CardRoot` ⇒ `Card.Root`). */
+  nativeTags: Map<string, string>;
   /** Print a run of look-alike siblings as one `.map` over their values. */
   fold: boolean;
   notInJsx: string[];
@@ -92,7 +94,9 @@ function literal(value: unknown, ctx: PrintContext): string {
 }
 
 function typeName(type: ComponentTypeRef, ctx: PrintContext): string {
-  return type.$repo ? (ctx.repoTag(type) ?? type.$ref) : type.$ref;
+  return type.$repo
+    ? (ctx.repoTag(type) ?? type.$ref)
+    : (ctx.nativeTags.get(type.$ref) ?? type.$ref);
 }
 
 function element(
@@ -167,6 +171,8 @@ function print(
   ) {
     tag = props.as;
     delete props.as;
+  } else {
+    tag = ctx.nativeTags.get(node.$ref) ?? node.$ref;
   }
   if (node.$emitAs) {
     ctx.notInJsx.push(
@@ -216,6 +222,14 @@ export async function printJsx(
   const provider = providerForScreen(ctx, screen) as FrameworkAdapter;
   const components = new Set(Object.keys(registryForScreen(ctx, screen)));
   const catalog = ctx.repo ? await ctx.repo.catalog().catch(() => null) : null;
+  const manifest = await provider.loadManifest().catch(() => []);
+  const nativeTags = new Map(
+    manifest.flatMap((descriptor) =>
+      descriptor.nativeExport && components.has(descriptor.id)
+        ? [[descriptor.id, descriptor.nativeExport] as const]
+        : [],
+    ),
+  );
   const tags = new Map<string, string>();
   for (const snippet of ctx.folder.snippets.values()) {
     const [tag] = snippetJsxTags(snippet);
@@ -230,6 +244,7 @@ export async function printJsx(
       if (!identity || !catalog) return null;
       return catalog.byKey.get(repoKey(identity))?.id ?? null;
     },
+    nativeTags,
     fold: options.fold === true,
     notInJsx: [],
   };

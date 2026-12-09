@@ -13,7 +13,9 @@ import { slugify } from "./slugify.ts";
 /** The empty screen's padding in each style channel — a Tailwind class means nothing without Tailwind. */
 const EMPTY_SCREEN_PADDING: Record<StyleChannelKind, unknown> = {
   "tailwind-classname": "p-6",
-  sx: { p: 3 },
+  // A length, not a spacing step: MUI's step is 8px and Chakra's (same kind,
+  // under `css`) is 4px.
+  sx: { padding: "24px" },
   style: { padding: "24px" },
 };
 

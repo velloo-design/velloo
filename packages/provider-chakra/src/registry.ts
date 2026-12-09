@@ -49,22 +49,28 @@ import * as overlays from "./overlays.ts";
 
 // `chakra()` makes the `css` channel and style props resolve through the same
 // theme/runtime as native Chakra primitives while preserving each helper's
-// Velloo-specific behavior.
+// Velloo-specific behavior. It treats every prop named like a CSS property as
+// a style, so a helper prop that shares the name (`content`, `fill`, `top`)
+// has to be forwarded or the helper never sees it.
 const helperRegistry: ComponentRegistry = {
   Icon: chakra(VellooIcon),
-  Image: chakra(VellooImage, {
-    // Velloo's fill-mode Image owns a wrapper. Keep layout styles (including
-    // width/height) on that root, and let ordinary Chakra `objectFit` /
-    // `objectPosition` values flow through to the actual child image.
-    base: {
-      objectFit: "cover",
-      objectPosition: "50% 50%",
-      "& > img": { objectFit: "inherit", objectPosition: "inherit" },
+  Image: chakra(
+    VellooImage,
+    {
+      // Velloo's fill-mode Image owns a wrapper. Keep layout styles (including
+      // width/height) on that root, and let ordinary Chakra `objectFit` /
+      // `objectPosition` values flow through to the actual child image.
+      base: {
+        objectFit: "cover",
+        objectPosition: "50% 50%",
+        "& > img": { objectFit: "inherit", objectPosition: "inherit" },
+      },
     },
-  }),
+    { forwardProps: ["fill"] },
+  ),
   Placeholder: chakra(VellooPlaceholder),
-  SVG: chakra(VellooSVG),
-  Layer: chakra(VellooLayer),
+  SVG: chakra(VellooSVG, {}, { forwardProps: ["content", "color"] }),
+  Layer: chakra(VellooLayer, {}, { forwardProps: ["top", "right", "bottom", "left"] }),
   Gradient: chakra(VellooGradient),
   Prose: chakra(VellooProse),
 };

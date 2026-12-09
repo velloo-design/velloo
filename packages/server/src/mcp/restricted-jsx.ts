@@ -938,11 +938,18 @@ async function prepareCompile(
     ),
   );
   if (nativeIds.size > 0) {
-    renameNativeTags(root, (tag) =>
-      components.has(tag) || snippets.has(tag) || repo.has(tag)
-        ? null
-        : (nativeIds.get(tag) ?? null),
-    );
+    const renamed = new Map<string, string>();
+    renameNativeTags(root, (tag) => {
+      if (components.has(tag) || snippets.has(tag) || repo.has(tag)) return null;
+      const id = nativeIds.get(tag);
+      if (id !== undefined) renamed.set(tag, id);
+      return id ?? null;
+    });
+    for (const [tag, id] of renamed) {
+      notes.push(
+        `<${tag}> is stored as ${id} (a \`$ref\` can't carry a dot); emit_code writes <${tag}>.`,
+      );
+    }
   }
   if (catalogFailure !== null) {
     const unresolved = [...tagsIn(root)].filter(

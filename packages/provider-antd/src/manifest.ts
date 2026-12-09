@@ -1,3 +1,4 @@
+import { helperDescriptors } from "@velloo/helpers";
 import type { ComponentDescriptor, Manifest, PropDescriptor } from "@velloo/provider";
 
 /**
@@ -846,8 +847,8 @@ export const ANTD_MANIFEST: Manifest = [
   helper("Layer", [children], "An absolutely-positioned overlay layer for stacked composition."),
   helper(
     "Gradient",
-    [{ name: "from", type: "string", optional: true, control: "color" }],
-    "A gradient fill block.",
+    helperDescriptors(["Gradient"])[0]?.props ?? [],
+    "A gradient fill block — `preset` picks the colors, `direction` the angle.",
   ),
   helper(
     "Prose",

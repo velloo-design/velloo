@@ -456,7 +456,6 @@ export function nativeElsewhere(
     } else if (original === "Switch") {
       if (library === "chakra") {
         ref = "SwitchRoot";
-        p.defaultChecked = true;
         children = [
           node("SwitchHiddenInput", {}),
           node("SwitchControl", {}, [node("SwitchThumb", {})]),

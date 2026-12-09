@@ -1611,6 +1611,14 @@ describe("a library component written as its dotted export", () => {
         props: { variant: "outline" },
         children: [{ $ref: "CardBody", children: [{ $ref: "Heading" }] }],
       });
+      expect(result.notes.join("\n")).toContain("<Card.Root> is stored as CardRoot");
+
+      // get_screen prints the dotted name back, and it composes to the same nodes.
+      const printed = await printJsx(chakra, screen, result.node);
+      expect(printed.jsx).toContain('<Card.Root variant="outline">');
+      const again = await compileRestrictedJsx(chakra, screen, printed.jsx);
+      if (!again.ok) throw new Error(JSON.stringify(again.issues));
+      expect(again.node).toEqual(result.node);
 
       const emitted = { ...screen, tree: result.node };
       const context = await emitFrameworkContextFor(
