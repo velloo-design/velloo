@@ -142,9 +142,13 @@ async function scanNextPages(pagesDir: string): Promise<ScannedRoute[]> {
  * Vite-with-filesystem-router all follow this convention closely
  * enough to share one implementation.
  */
-async function scanGenericPagesDir(dir: string): Promise<ScannedRoute[]> {
+async function scanGenericPagesDir(
+  dir: string,
+  skip: { ts: boolean; js: boolean } = { ts: false, js: false },
+): Promise<ScannedRoute[]> {
   const out: ScannedRoute[] = [];
   for await (const file of walkFiles(dir)) {
+    if ((skip.ts && file.endsWith(".ts")) || (skip.js && file.endsWith(".js"))) continue;
     if (
       !hasExt(file) &&
       !file.endsWith(".astro") &&
@@ -292,6 +296,15 @@ async function readPackageJson(appRoot: string): Promise<Record<string, unknown>
   }
 }
 
+// Gatsby and Create React App are "unknown" here and keep JSX pages in `.js`.
+const UI_LIBRARIES = ["react", "preact", "vue", "svelte", "solid-js"];
+
+async function hasUiLibrary(appRoot: string): Promise<boolean> {
+  const pkg = await readPackageJson(appRoot);
+  const deps = { ...(pkg?.dependencies as object), ...(pkg?.devDependencies as object) };
+  return UI_LIBRARIES.some((name) => name in deps);
+}
+
 async function detectFramework(appRoot: string): Promise<Framework> {
   const pkg = await readPackageJson(appRoot);
   const deps: Record<string, unknown> = {
@@ -403,12 +416,18 @@ export async function scanAppRoutes(appRoot: string): Promise<ScanResult> {
     join(appRoot, "src", "views"),
     join(appRoot, "pages"),
   ]) {
-    if (await dirExists(dir)) {
-      return {
-        framework: framework === "unknown" ? "unknown" : framework,
-        routes: await scanGenericPagesDir(dir),
-        routesRoot: dir,
-      };
+    if (!(await dirExists(dir))) continue;
+    // With no web framework in the package, `src/routes/users.ts` is an API
+    // handler (Express, Hono, Fastify), not a page: only a file that can hold
+    // markup counts — never `.ts`, and `.js` only beside a UI library — and a
+    // folder of handlers leaves the server-route scan below to run.
+    const unknown = framework === "unknown";
+    const routes = await scanGenericPagesDir(dir, {
+      ts: unknown,
+      js: unknown && !(await hasUiLibrary(appRoot)),
+    });
+    if (routes.length > 0 || framework !== "unknown") {
+      return { framework, routes, routesRoot: dir };
     }
   }
 

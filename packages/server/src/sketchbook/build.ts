@@ -9,7 +9,7 @@ import {
   sketchbookName,
 } from "@velloo/schema";
 import { addBoard } from "../mutations/api/boards.ts";
-import { badRequest, type MutationError } from "../mutations/errors.ts";
+import { badRequest, type MutationError, sketchbookNotFound } from "../mutations/errors.ts";
 import type { MutationContext } from "../mutations/index.ts";
 import { lookFromSketchbook } from "../theme/looks.ts";
 import { readSketchbook, recordBuild, updateSketchbook } from "./sketchbook.ts";
@@ -80,8 +80,8 @@ export async function buildSketchbook(
   });
   if (!updated.ok) return updated;
   const read = await readSketchbook(ctx.folder.root, id);
-  if (!read || read.problem)
-    return err(badRequest(read?.problem ?? `There's no sketchbook "${id}".`));
+  if (!read) return err(sketchbookNotFound(id));
+  if (read.problem) return err(badRequest(read.problem));
   const sketchbook = read.sketchbook;
   const name = sketchbookName(sketchbook);
   const boards: Record<string, string> = {};
@@ -107,10 +107,16 @@ export async function buildSketchbook(
     if (!recorded.ok) return recorded;
     return ok({ boardId: board.value, boards, looks });
   }
+  // Every Look before any board: a direction that can't become one yet fails
+  // the build before a board exists that the sketchbook wouldn't record, and
+  // a retry reuses the Looks already made (they are found by their origin).
   for (const d of directions) {
     const look = await lookOf(ctx, id, d.id);
     if (!look.ok) return look;
     looks[d.id] = look.value;
+  }
+  for (const d of directions) {
+    const look = looks[d.id] as string;
     const held = sketchbook.buildBoards[d.id];
     if (held && ctx.folder.boards.has(held)) {
       boards[d.id] = held;
@@ -118,7 +124,7 @@ export async function buildSketchbook(
     }
     const made = await addBoard(ctx, {
       name: boardName(name, d),
-      ...(look.value === "default" ? {} : { theme: look.value }),
+      ...(look === "default" ? {} : { theme: look }),
     });
     if (!made.ok) return made;
     boards[d.id] = made.value.boardId;

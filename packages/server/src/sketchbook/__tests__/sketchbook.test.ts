@@ -13,6 +13,7 @@ import { expandPrompt } from "../../agent/context.ts";
 import { addBoard } from "../../mutations/api/boards.ts";
 import { addFrame } from "../../mutations/api/frames.ts";
 import { addScreen } from "../../mutations/api/screens.ts";
+import { createSketchbookRouter } from "../../routes/sketchbook.ts";
 import { type TestContext, testContext } from "../../testing/design-folder.ts";
 import { lookFromSketchbook } from "../../theme/looks.ts";
 import { buildSketchbook } from "../build.ts";
@@ -658,6 +659,29 @@ test("building keeps each kept direction as a Look with its own board, once, and
   if (!again.ok) throw new Error(JSON.stringify(again.error));
   expect(again.value.boards).toEqual(boards);
   expect(again.value.looks).toEqual(looks);
+});
+
+test("a build a direction isn't ready for makes no board, so the retry makes each one once", async () => {
+  await updateSketchbook(t.ctx, id, { brief: BRIEF, directions: DIRECTIONS.slice(0, 2) });
+  await generateSketchbook(t.ctx, cloud(), id, { kind: "mock", directions: ["poster"], count: 1 });
+  const boardsBefore = t.ctx.folder.boards.size;
+  const refused = await buildSketchbook(t.ctx, id, { generateImages: false, instructions: "" });
+  expect(refused.ok).toBe(false);
+  expect(t.ctx.folder.boards.size).toBe(boardsBefore);
+
+  await updateSketchbook(t.ctx, id, {
+    directions: [
+      {
+        id: "instrument",
+        proposal: { tokens: { "colors.primary.DEFAULT": "#ff5a00" }, fonts: [] },
+      },
+    ],
+  });
+  const built = await buildSketchbook(t.ctx, id, { generateImages: false, instructions: "" });
+  if (!built.ok) throw new Error(JSON.stringify(built.error));
+  expect(t.ctx.folder.boards.size).toBe(boardsBefore + 2);
+  const looksFromHere = [...t.ctx.folder.looks.values()].filter((l) => l.origin?.sketchbook === id);
+  expect(looksFromHere).toHaveLength(2);
 });
 
 /** A board of the design's, holding one screen, on the default theme. */
@@ -1371,4 +1395,22 @@ test("a removed direction's image names are retired with it", async () => {
   const r = await generateSketchbook(t.ctx, cloud(), id, { kind: "moodboard" });
   if (!r.ok) throw new Error(refusal(r));
   expect(r.value.made.map((m) => m.path)).toEqual([`assets/sketchbook/${id}/poster/board-2.png`]);
+});
+
+test("a sketchbook that isn't there is not found, whether read, changed, built or deleted", async () => {
+  const router = createSketchbookRouter(() => t.ctx, cloud());
+  const post = (path: string, body: object) =>
+    router.request(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  expect((await router.request("/state?id=gone")).status).toBe(404);
+  const updated = await post("/update", { id: "gone", brief: BRIEF });
+  expect(updated.status).toBe(404);
+  expect(await updated.text()).toContain('There\'s no sketchbook \\"gone\\"');
+  expect(
+    (await post("/build", { id: "gone", generateImages: false, instructions: "" })).status,
+  ).toBe(404);
+  expect((await post("/delete", { id: "gone" })).status).toBe(404);
 });
