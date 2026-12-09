@@ -199,6 +199,26 @@ export async function settle(ms = 0): Promise<void> {
 }
 
 /**
+ * Settle until `check` passes (returns anything but `false`, without throwing),
+ * or give up after `timeoutMs` with its last failure. A fixed `settle(10)` is
+ * enough on an idle machine and not on a busy one: a parallel suite beside
+ * another lost the fetch a test was about to assert on.
+ */
+export async function until(check: () => unknown, timeoutMs = 5_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    let failure: unknown = new Error("until: the condition never held");
+    try {
+      if (check() !== false) return;
+    } catch (error) {
+      failure = error;
+    }
+    if (Date.now() > deadline) throw failure;
+    await settle(10);
+  }
+}
+
+/**
  * Radix renders overlays into a portal on document.body, so a query scoped to
  * the mount container would miss every dialog. Search the whole document.
  */

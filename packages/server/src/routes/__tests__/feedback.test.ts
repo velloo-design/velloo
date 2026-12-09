@@ -8,6 +8,10 @@ import type { CloudAuth } from "../../cloud.ts";
 import { TOKEN_SCHEME } from "../../feedback-tokens.ts";
 import { createFeedbackRouter } from "../feedback.ts";
 
+// Blinding a batch of tokens is BigInt RSA work: on a machine busy with other
+// test workers it has taken past 20s, so it gets room on top of the default.
+const BLINDING_TIMEOUT = 60_000;
+
 /**
  * The canvas's own feedback button. A stub cloud runs the real blind-signing
  * issuer, so the anonymous path is proven end to end — including that it
@@ -15,9 +19,12 @@ import { createFeedbackRouter } from "../feedback.ts";
  */
 
 const suite = RSABSSA.SHA384.PSS.Randomized();
+// The stub cloud signs in this process, and at 2048 bits a batch of blind
+// signatures outlasted the client's own 15s fetch on a busy machine. The client
+// takes whatever key the cloud publishes, so a smaller one tests the same flow.
 const pair = await suite.generateKey({
   publicExponent: Uint8Array.from([1, 0, 1]),
-  modulusLength: 2048,
+  modulusLength: 1024,
 });
 const spkiB64 = Buffer.from(await crypto.subtle.exportKey("spki", pair.publicKey)).toString(
   "base64",
@@ -108,39 +115,47 @@ describe("feedback route", () => {
     ]);
   });
 
-  test("sends anonymously by spending a blind token, with no credential on the send", async () => {
-    const response = await send(app({ url: cloudUrl, token: "vlk_user" }), {
-      kind: "feedback",
-      body: "Love the board badges.",
-      anonymous: true,
-    });
-    expect(response.status).toBe(200);
-    expect(((await response.json()) as { message: string }).message).toContain("anonymously");
-    const issued = received.find((entry) => entry.path === "/v1/feedback/tokens");
-    expect(issued?.authorization).toBe("Bearer vlk_user");
-    const anonymous = received.find((entry) => entry.path === "/v1/feedback/anonymous");
-    expect(anonymous?.authorization).toBeNull();
-    expect(anonymous?.body).toMatchObject({
-      body: "Love the board badges.",
-      source: "canvas",
-      kind: "feedback",
-      toolVersion: "0.9.0",
-    });
-    expect(received.some((entry) => entry.path === "/v1/feedback")).toBe(false);
-    // Blind-signing a token batch is real RSA work: seconds on a CI runner,
-    // as in feedback-tokens.test.ts.
-  }, 20_000);
+  test(
+    "sends anonymously by spending a blind token, with no credential on the send",
+    async () => {
+      const response = await send(app({ url: cloudUrl, token: "vlk_user" }), {
+        kind: "feedback",
+        body: "Love the board badges.",
+        anonymous: true,
+      });
+      expect(response.status).toBe(200);
+      expect(((await response.json()) as { message: string }).message).toContain("anonymously");
+      const issued = received.find((entry) => entry.path === "/v1/feedback/tokens");
+      expect(issued?.authorization).toBe("Bearer vlk_user");
+      const anonymous = received.find((entry) => entry.path === "/v1/feedback/anonymous");
+      expect(anonymous?.authorization).toBeNull();
+      expect(anonymous?.body).toMatchObject({
+        body: "Love the board badges.",
+        source: "canvas",
+        kind: "feedback",
+        toolVersion: "0.9.0",
+      });
+      expect(received.some((entry) => entry.path === "/v1/feedback")).toBe(false);
+      // Blind-signing a token batch is real RSA work: seconds on a CI runner,
+      // as in feedback-tokens.test.ts.
+    },
+    BLINDING_TIMEOUT,
+  );
 
-  test("uses the live credential, so signing in after the daemon started works", async () => {
-    const response = await send(app({ url: cloudUrl, resolveToken: async () => "vlk_fresh" }), {
-      kind: "feedback",
-      body: "Signed in from the canvas.",
-      anonymous: true,
-    });
-    expect(response.status).toBe(200);
-    const issued = received.find((entry) => entry.path === "/v1/feedback/tokens");
-    expect(issued?.authorization).toBe("Bearer vlk_fresh");
-  }, 20_000);
+  test(
+    "uses the live credential, so signing in after the daemon started works",
+    async () => {
+      const response = await send(app({ url: cloudUrl, resolveToken: async () => "vlk_fresh" }), {
+        kind: "feedback",
+        body: "Signed in from the canvas.",
+        anonymous: true,
+      });
+      expect(response.status).toBe(200);
+      const issued = received.find((entry) => entry.path === "/v1/feedback/tokens");
+      expect(issued?.authorization).toBe("Bearer vlk_fresh");
+    },
+    BLINDING_TIMEOUT,
+  );
 
   test("a signed-out canvas is told to sign in, and nothing is sent", async () => {
     const response = await send(app({ url: cloudUrl }), {

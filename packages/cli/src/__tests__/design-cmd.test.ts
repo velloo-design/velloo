@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,6 +6,10 @@ import { join, resolve } from "node:path";
 import { existingDesignFolder, trySessionDesign } from "../design.ts";
 import { unregisterDesign } from "../manifest.ts";
 import { buildDefaultConfig } from "../scaffold/default-config.ts";
+
+// Each case runs the design command end to end. Under `bun test --parallel` on a busy machine those queue behind
+// every other worker's, and the 5s default starts tripping.
+setDefaultTimeout(30_000);
 
 const cliPath = resolve(import.meta.dir, "../cli.ts");
 let repo: string;

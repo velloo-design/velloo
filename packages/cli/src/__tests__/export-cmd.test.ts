@@ -1,7 +1,11 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+
+// Each case runs the export command end to end. Under `bun test --parallel` on a busy machine those queue behind
+// every other worker's, and the 5s default starts tripping.
+setDefaultTimeout(30_000);
 
 /**
  * `velloo export` e2e: the real command against a scaffolded

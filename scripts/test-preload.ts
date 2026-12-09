@@ -1,4 +1,4 @@
-import { afterAll } from "bun:test";
+import { afterAll, setDefaultTimeout } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +13,11 @@ import { join } from "node:path";
 // runs hit the 5 s test timeout. --parallel runs the preload again for each
 // file, with a fresh environment.
 const scratch = mkdtempSync(join(tmpdir(), "velloo-test-"));
+
+// A worker starved by a busy machine (a suite run beside evals, or beside
+// another suite) once took 5s over a pure function. The default leaves room for
+// that; a file whose cases spawn processes sets more of its own.
+setDefaultTimeout(15_000);
 // os.tmpdir() reads TMPDIR on POSIX and TEMP/TMP on Windows.
 process.env.TMPDIR = scratch;
 process.env.TEMP = scratch;
