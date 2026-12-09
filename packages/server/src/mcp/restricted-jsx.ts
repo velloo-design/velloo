@@ -930,6 +930,20 @@ async function prepareCompile(
       }
     }
   }
+  const nativeIds = new Map(
+    manifest.flatMap((descriptor) =>
+      descriptor.nativeExport && components.has(descriptor.id)
+        ? [[descriptor.nativeExport, descriptor.id] as const]
+        : [],
+    ),
+  );
+  if (nativeIds.size > 0) {
+    renameNativeTags(root, (tag) =>
+      components.has(tag) || snippets.has(tag) || repo.has(tag)
+        ? null
+        : (nativeIds.get(tag) ?? null),
+    );
+  }
   if (catalogFailure !== null) {
     const unresolved = [...tagsIn(root)].filter(
       (tag) => !components.has(tag) && !snippets.has(tag) && !repo.has(tag),
@@ -989,6 +1003,23 @@ function lowerIntrinsics(element: Element, components: Set<string>, target: stri
   }
   for (const child of element.children) {
     if ("tag" in child) lowerIntrinsics(child, components, target);
+  }
+}
+
+/**
+ * `<Card.Root>`, `<Typography.Title>` — a library component whose export is a
+ * dotted path, which is how the library's own docs (and so the agent) write it.
+ * A `$ref` can't carry a dot, so it composes under the flat id the manifest
+ * gives it and emits back as the dotted export.
+ */
+function renameNativeTags(element: Element, idFor: (tag: string) => string | null): void {
+  const id = element.tag === null ? null : idFor(element.tag);
+  if (id !== null) element.tag = id;
+  for (const attr of element.attributes) {
+    if (attr.value instanceof ElementValue) renameNativeTags(attr.value.element, idFor);
+  }
+  for (const child of element.children) {
+    if ("tag" in child) renameNativeTags(child, idFor);
   }
 }
 

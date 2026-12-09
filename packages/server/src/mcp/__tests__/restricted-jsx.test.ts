@@ -1591,3 +1591,56 @@ describe("every library can lower lowercase HTML and hold text beside it", () =>
     });
   }
 });
+
+describe("a library component written as its dotted export", () => {
+  // A model writes `<Card.Root>` and `<Typography.Title>` the way each
+  // library's own docs do; the manifest holds them under the flat id a `$ref`
+  // can carry, and emit writes the dotted name back.
+  test("chakra: <Card.Root> composes as CardRoot and emits as Card.Root", async () => {
+    const { ctx: chakra, cleanup } = await libraryContext("chakra");
+    try {
+      const screen = designScreen("home");
+      const result = await compileRestrictedJsx(
+        chakra,
+        screen,
+        '<Card.Root variant="outline"><Card.Body><Heading>Hi</Heading></Card.Body></Card.Root>',
+      );
+      if (!result.ok) throw new Error(JSON.stringify(result.issues));
+      expect(result.node).toMatchObject({
+        $ref: "CardRoot",
+        props: { variant: "outline" },
+        children: [{ $ref: "CardBody", children: [{ $ref: "Heading" }] }],
+      });
+
+      const emitted = { ...screen, tree: result.node };
+      const context = await emitFrameworkContextFor(
+        emitted,
+        chakra.providers,
+        chakra.defaultProvider,
+      );
+      const code = unwrap(await emitCode(emitted, context.emit));
+      expect(code.jsx).toContain('<Card.Root variant="outline">');
+      expect(code.jsx).toContain("<Card.Body>");
+    } finally {
+      await cleanup();
+    }
+  });
+
+  test("antd: <Typography.Title> composes as TypographyTitle", async () => {
+    const { ctx: antd, cleanup } = await libraryContext("antd");
+    try {
+      const result = await compileRestrictedJsx(
+        antd,
+        designScreen("home"),
+        "<Typography.Title level={2}>Hi</Typography.Title>",
+      );
+      if (!result.ok) throw new Error(JSON.stringify(result.issues));
+      expect(result.node).toMatchObject({
+        $ref: "TypographyTitle",
+        props: { level: 2, children: "Hi" },
+      });
+    } finally {
+      await cleanup();
+    }
+  });
+});

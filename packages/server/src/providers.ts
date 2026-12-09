@@ -36,7 +36,7 @@ export function createServerProviderLoader(folderRoot?: string, hostApp?: HostAp
     // Ant Design v6, same stance: real antd components SSR'd in-process,
     // inline-`style` channel, cssinjs render pass.
     antd: async () => (await import("@velloo/provider-antd")).createProvider(),
-    // Chakra UI v2, same stance: real chakra components SSR'd in-process,
+    // Chakra UI v3, same stance: real chakra components SSR'd in-process,
     // `sx` channel, emotion render pass.
     chakra: async () => (await import("@velloo/provider-chakra")).createProvider(),
     // shadcn-upstream — components fetched from the official

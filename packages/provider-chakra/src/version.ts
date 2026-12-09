@@ -5,4 +5,4 @@
  * The bundled CLI lazy-loads the full provider per folder config; see
  * `packages/server/src/providers.ts`.
  */
-export const CHAKRA_VERSION = "2" as const;
+export const CHAKRA_VERSION = "3" as const;

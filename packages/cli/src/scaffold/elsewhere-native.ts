@@ -65,7 +65,8 @@ export function nativeElsewhere(
     style: Style,
     helper = false,
   ): Record<string, unknown> {
-    if ((library === "mui" || library === "chakra") && !helper) return { ...props, sx: style };
+    if (library === "mui" && !helper) return { ...props, sx: style };
+    if (library === "chakra" && !helper) return { ...props, css: style };
     const plain: Style = {};
     const nested: Style = {};
     for (const [k, val] of Object.entries(style)) {
@@ -188,7 +189,14 @@ export function nativeElsewhere(
       }
       if (library === "none" && variant === "secondary") p.variant = "default";
     } else if (original === "Badge") {
-      ref = library === "mui" ? "Chip" : library === "none" ? layout : "Tag";
+      ref =
+        library === "mui"
+          ? "Chip"
+          : library === "none"
+            ? layout
+            : library === "chakra"
+              ? "Badge"
+              : "Tag";
       const label = p.children;
       delete p.variant;
       if (library === "mui") {
@@ -211,6 +219,7 @@ export function nativeElsewhere(
       };
     } else if (original === "Card") {
       style = { ...surface };
+      if (library === "chakra") ref = "CardRoot";
       if (library === "antd") {
         p.styles = { body: { display: "flex", flexDirection: "column", gap: "20px", padding: 0 } };
       }
@@ -235,8 +244,9 @@ export function nativeElsewhere(
       };
       if (library === "none") ref = layout;
       if (library === "chakra") {
-        p.name = label;
+        ref = "AvatarRoot";
         delete p.children;
+        children = [node("AvatarFallback", { name: label })];
       }
     } else if (original === "Image") {
       p.fill = false;
@@ -279,14 +289,19 @@ export function nativeElsewhere(
           .map((c) => ({ key: c.props?.value, label: c.props?.children }));
         children = undefined;
       } else if (library === "chakra") {
-        p.defaultIndex = triggers.findIndex((c) => isComponentNode(c) && c.props?.value === active);
+        ref = "TabsRoot";
+        p.defaultValue = active;
         children = [
           node(
-            "TabList",
+            "TabsList",
             {},
-            triggers
-              .filter(isComponentNode)
-              .map((c) => node("Tab", { children: c.props?.children, sx: { fontSize: "12px" } })),
+            triggers.filter(isComponentNode).map((c) =>
+              node("TabsTrigger", {
+                value: c.props?.value,
+                children: c.props?.children,
+                css: { fontSize: "12px" },
+              }),
+            ),
           ),
         ];
       } else {
@@ -308,7 +323,7 @@ export function nativeElsewhere(
           }),
         );
       }
-      delete p.defaultValue;
+      if (library !== "chakra") delete p.defaultValue;
     } else if (original === "ToggleGroup") {
       ref = layout;
       style = { display: "flex", justifyContent: "space-between", gap: "8px" };
@@ -341,11 +356,15 @@ export function nativeElsewhere(
         p.options = options;
         children = undefined;
       } else if (library === "chakra") {
-        ref = "Select";
-        p.defaultValue = selected;
-        children = options.map((o) =>
-          node("Box", { as: "option", value: o.value, children: o.label }),
-        );
+        ref = "NativeSelectRoot";
+        children = [
+          node(
+            "NativeSelectField",
+            { defaultValue: selected },
+            options.map((o) => node("Box", { as: "option", value: o.value, children: o.label })),
+          ),
+          node("NativeSelectIndicator", {}),
+        ];
       } else {
         ref = "Input";
         p.defaultValue = options.find((o) => o.value === selected)?.label;
@@ -420,6 +439,9 @@ export function nativeElsewhere(
           }),
         ];
         delete p.value;
+      } else if (library === "chakra") {
+        ref = "ProgressRoot";
+        children = [node("ProgressTrack", {}, [node("ProgressRange", {})])];
       }
       style = {
         width: "100%",
@@ -429,12 +451,16 @@ export function nativeElsewhere(
         backgroundColor: v("muted"),
       };
     } else if (original === "Separator") {
-      ref = library === "none" ? layout : "Divider";
+      ref = library === "none" ? layout : library === "chakra" ? "Separator" : "Divider";
       style = { border: 0, borderTop: `1px solid ${v("border")}`, margin: 0, width: "100%" };
     } else if (original === "Switch") {
       if (library === "chakra") {
-        p.defaultChecked = undefined;
-        p.isChecked = true;
+        ref = "SwitchRoot";
+        p.defaultChecked = true;
+        children = [
+          node("SwitchHiddenInput", {}),
+          node("SwitchControl", {}, [node("SwitchThumb", {})]),
+        ];
       }
       if (library === "none") {
         ref = "Input";
@@ -479,12 +505,12 @@ export function nativeElsewhere(
             }
           : library === "chakra"
             ? {
-                Table: "Table",
-                TableHeader: "Thead",
-                TableHead: "Th",
-                TableBody: "Tbody",
-                TableRow: "Tr",
-                TableCell: "Td",
+                Table: "TableRoot",
+                TableHeader: "TableHeader",
+                TableHead: "TableColumnHeader",
+                TableBody: "TableBody",
+                TableRow: "TableRow",
+                TableCell: "TableCell",
               }
             : {};
       ref = mappings[original] ?? layout;
@@ -521,7 +547,11 @@ export function nativeElsewhere(
         children = undefined;
       }
       if (library === "mui") p.severity = "success";
-      if (library === "chakra") p.status = "success";
+      if (library === "chakra") {
+        ref = "AlertRoot";
+        p.status = "success";
+        children = [node("AlertIndicator", {}), node("AlertContent", {}, children ?? [])];
+      }
       style = {
         padding: "16px",
         border: `1px solid ${v("border")}`,

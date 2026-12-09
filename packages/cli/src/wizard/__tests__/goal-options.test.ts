@@ -92,7 +92,7 @@ describe("start-menu goals", () => {
       {
         value: "chakra",
         label: "Chakra UI",
-        hint: "Real Chakra v2, sx styling.",
+        hint: "Real Chakra v3, css styling.",
       },
       {
         value: "mui",

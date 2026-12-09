@@ -1,6 +1,7 @@
 import { type StyleChannelKind, styleChannelOf } from "@velloo/provider";
 import { $, DoAsync, err, type Result } from "@velloo/result";
 import type { Node, Screen } from "@velloo/schema";
+import { surfaceComponent } from "../surface-component.ts";
 import { cloneNode, cloneScreen } from "./clone.ts";
 import { resolveComponentRefs } from "./component-refs.ts";
 import type { MutationContext } from "./context.ts";
@@ -64,7 +65,10 @@ export async function addScreen(
       tree = cloneNode(yield* $(await resolveComponentRefs(ctx, args.tree, null)));
     } else {
       const channel = styleChannelOf(ctx.defaultProvider, ctx.folder.config.styling?.framework);
-      tree = { $ref: "Card", props: { [channel.prop]: EMPTY_SCREEN_PADDING[channel.kind] } };
+      tree = {
+        $ref: surfaceComponent(ctx.defaultProvider),
+        props: { [channel.prop]: EMPTY_SCREEN_PADDING[channel.kind] },
+      };
     }
 
     const screen: Screen = {

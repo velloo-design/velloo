@@ -158,15 +158,23 @@ describe("emit_code — the framework's own components", () => {
 
   test("chakra: ids import from the package", async () => {
     const result = await emit("chakra", {
-      $ref: "Card",
+      $ref: "CardRoot",
       children: [
-        { $ref: "Heading", props: { size: "lg", children: "Hi" } },
-        { $ref: "Divider" },
-        ...SHARED_HELPERS,
+        {
+          $ref: "CardBody",
+          children: [
+            { $ref: "Heading", props: { size: "lg", children: "Hi" } },
+            { $ref: "Separator" },
+            ...SHARED_HELPERS,
+          ],
+        },
       ],
     });
+    // A compound part's flat id emits as the real dotted export.
+    expect(result.jsx).toContain("<Card.Root>");
+    expect(result.jsx).toContain("<Card.Body>");
     expect(result.jsx).toContain('<Heading size="lg">Hi</Heading>');
-    expect(result.jsx).toContain("<Divider />");
+    expect(result.jsx).toContain("<Separator />");
     expect(result.packagesToImport).toEqual(["@chakra-ui/react"]);
     expect(result.componentsToInstall).toEqual([]);
     expect(result.helpersToMaterialize).toEqual(["Image"]);

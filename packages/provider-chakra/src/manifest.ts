@@ -2,14 +2,15 @@ import type { ComponentDescriptor, Manifest, PropDescriptor } from "@velloo/prov
 
 /**
  * Hand-authored chakra manifest for the shipped registry — curated to the
- * props an agent actually sets (colorScheme/variant/size, the `sx` style
+ * props an agent actually sets (colorPalette/variant/size, the `css` style
  * channel, children), which reads far better than a generated dump of chakra's
  * vast style-prop surface. Mirrors the MUI/antd adapters' curated-manifest
- * stance; this stays the source of truth.
+ * stance; this stays the source of truth. Variant and size lists are the ones
+ * chakra's own recipes define.
  */
 
-const sx: PropDescriptor = {
-  name: "sx",
+const css: PropDescriptor = {
+  name: "css",
   type: "SystemStyleObject | undefined",
   optional: true,
   control: "string",
@@ -46,6 +47,12 @@ const bool = (name: string): PropDescriptor => ({
   optional: true,
   control: "boolean",
 });
+const node = (name: string): PropDescriptor => ({
+  name,
+  type: "ReactNode",
+  optional: true,
+  control: "string",
+});
 const json = (name: string, type: string): PropDescriptor => ({
   name,
   type,
@@ -53,13 +60,14 @@ const json = (name: string, type: string): PropDescriptor => ({
   control: "string",
 });
 
-const colorScheme = enumProp(
-  "colorScheme",
-  ["brand", "gray", "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"],
+const colorPalette = enumProp(
+  "colorPalette",
+  ["brand", "gray", "red", "orange", "yellow", "green", "teal", "blue", "cyan", "purple", "pink"],
   "gray",
 );
-const sizeSmMdLg = (defaultValue = "md") =>
-  enumProp("size", ["xs", "sm", "md", "lg"], defaultValue);
+const sizes = (values: string[], defaultValue = "md") => enumProp("size", values, defaultValue);
+const XS_LG = ["xs", "sm", "md", "lg"];
+const SM_LG = ["sm", "md", "lg"];
 
 function ui(
   id: string,
@@ -71,13 +79,28 @@ function ui(
     id,
     category: "ui",
     source: "chakra",
-    props: [...props, sx],
+    props: [...props, css],
     designModeNotes: notes,
     example,
   };
 }
 
-/** Reused helpers still honor the screen adapter's native sx channel. */
+/**
+ * A part of a chakra compound component, whose real export is a dotted path.
+ * Neither a manifest id nor a `$ref` can carry a dot, so it browses under the
+ * flat id (`Card.Root` ⇒ `CardRoot`); compose reads `<Card.Root>` and emit
+ * writes it back.
+ */
+function part(
+  nativeExport: string,
+  props: PropDescriptor[],
+  notes?: string,
+  example?: Record<string, unknown>,
+): ComponentDescriptor {
+  return { ...ui(nativeExport.replaceAll(".", ""), props, notes, example), nativeExport };
+}
+
+/** Reused helpers still honor the screen adapter's native style channel. */
 function helper(
   id: string,
   props: PropDescriptor[],
@@ -88,7 +111,7 @@ function helper(
     id,
     category: "ui",
     source: "velloo",
-    props: [...props, sx],
+    props: [...props, css],
     designModeNotes: notes,
     example,
   };
@@ -99,23 +122,31 @@ export const CHAKRA_MANIFEST: Manifest = [
   ui(
     "Box",
     [children, str("as")],
-    'Generic layout primitive; style via sx. `as` renders another HTML tag ("span", "section").',
+    'Generic layout primitive; style via `css` or style props. `as` renders another HTML tag ("span", "section").',
   ),
   ui(
     "Flex",
     [children, json("gap", "number | string"), str("align"), str("justify"), str("direction")],
-    "Flex row/column wrapper — `direction`/`align`/`justify`/`gap` are shortcuts; anything else via sx.",
+    "Flex row/column wrapper — `direction`/`align`/`justify`/`gap` are shortcuts; anything else via `css`.",
     { gap: 4, align: "center" },
   ),
   ui(
     "Stack",
-    [children, num("spacing"), enumProp("direction", ["row", "column"], "column")],
-    "Spaced flex layout; `spacing` is the chakra scale (4 = 1rem).",
-    { spacing: 4 },
+    [
+      children,
+      json("gap", "number | string"),
+      enumProp("direction", ["row", "column"], "column"),
+      str("align"),
+      node("separator"),
+    ],
+    "Spaced flex layout; `gap` is the chakra spacing scale (4 = 1rem).",
+    { gap: 4 },
   ),
-  ui("HStack", [children, num("spacing")], "Horizontal Stack.", { spacing: 3 }),
-  ui("VStack", [children, num("spacing"), str("align")], "Vertical Stack.", {
-    spacing: 4,
+  ui("HStack", [children, json("gap", "number | string"), str("align")], "Horizontal Stack.", {
+    gap: 3,
+  }),
+  ui("VStack", [children, json("gap", "number | string"), str("align")], "Vertical Stack.", {
+    gap: 4,
     align: "stretch",
   }),
   ui(
@@ -127,82 +158,127 @@ export const CHAKRA_MANIFEST: Manifest = [
   ui("GridItem", [children, num("colSpan")], "One cell inside a Grid.", { colSpan: 1 }),
   ui(
     "Container",
-    [children, str("maxW"), bool("centerContent")],
-    'Centers + max-widths content. `maxW` takes a size token ("md", "3xl", "container.lg").',
+    [children, str("maxW"), bool("centerContent"), bool("fluid")],
+    'Centers + max-widths content. `maxW` takes a size token ("md", "3xl", "6xl").',
     { maxW: "3xl" },
   ),
   ui("Spacer", [], "Flexible gap inside a Flex/HStack — pushes siblings apart."),
 
   // --- surfaces + data display ---
-  ui(
-    "Card",
-    [children, enumProp("variant", ["elevated", "outline", "filled"], "elevated")],
-    "Card surface — compose with CardHeader/CardBody/CardFooter children.",
+  part(
+    "Card.Root",
+    [children, enumProp("variant", ["elevated", "outline", "subtle"], "outline"), sizes(SM_LG)],
+    "Card surface — compose Card.Header (Card.Title, Card.Description) / Card.Body / Card.Footer.",
     { variant: "outline" },
   ),
-  ui("CardHeader", [children], "Card title area — put a Heading inside."),
-  ui("CardBody", [children]),
-  ui("CardFooter", [children], "Card action row."),
-  ui(
-    "Alert",
-    [children, enumProp("status", ["info", "success", "warning", "error"], "info")],
-    "Inline alert banner — compose with AlertIcon + AlertTitle + AlertDescription children.",
-    { status: "info" },
-  ),
-  ui("AlertIcon", [], "The status icon inside an Alert."),
-  ui("AlertTitle", [children], undefined, { children: "Workspace synced" }),
-  ui("AlertDescription", [children], undefined, { children: "All changes are saved." }),
-  ui(
-    "Badge",
-    [children, colorScheme, enumProp("variant", ["subtle", "solid", "outline"], "subtle")],
-    "Small status label.",
-    { colorScheme: "green", children: "Active" },
-  ),
-  ui(
-    "Tag",
+  part("Card.Header", [children], "Card title area — put Card.Title and Card.Description inside."),
+  part("Card.Title", [children], undefined, { children: "Team" }),
+  part("Card.Description", [children], undefined, { children: "Who can edit this project." }),
+  part("Card.Body", [children]),
+  part("Card.Footer", [children], "Card action row."),
+  part(
+    "Alert.Root",
     [
       children,
-      colorScheme,
-      enumProp("variant", ["subtle", "solid", "outline"], "subtle"),
-      sizeSmMdLg(),
+      enumProp("status", ["info", "warning", "success", "error", "neutral"], "info"),
+      enumProp("variant", ["subtle", "surface", "outline", "solid"], "subtle"),
+      sizes(SM_LG),
     ],
-    "Label chip — larger than Badge.",
-    { colorScheme: "brand", children: "Design" },
+    "Inline alert banner — compose Alert.Indicator + Alert.Content > Alert.Title + Alert.Description.",
+    { status: "info" },
   ),
+  part("Alert.Indicator", [], "The status icon."),
+  part("Alert.Content", [children], "Wraps the title and description."),
+  part("Alert.Title", [children], undefined, { children: "Workspace synced" }),
+  part("Alert.Description", [children], undefined, { children: "All changes are saved." }),
   ui(
-    "Avatar",
-    [str("name"), str("src"), enumProp("size", ["2xs", "xs", "sm", "md", "lg", "xl", "2xl"], "md")],
-    "Avatar — `src` image or initials derived from `name`.",
-    { name: "Ada Lovelace" },
+    "Badge",
+    [
+      children,
+      colorPalette,
+      enumProp("variant", ["solid", "subtle", "outline", "surface", "plain"], "subtle"),
+      sizes(XS_LG, "sm"),
+    ],
+    "Small status label.",
+    { colorPalette: "green", children: "Active" },
   ),
-  ui("Divider", [enumProp("orientation", ["horizontal", "vertical"], "horizontal")]),
-  ui("Skeleton", [children, json("height", "number | string")], "Loading placeholder block.", {
-    height: "20px",
-  }),
-  ui("Progress", [num("value"), colorScheme, sizeSmMdLg(), bool("hasStripe")], undefined, {
-    value: 62,
-    colorScheme: "brand",
-  }),
+  part(
+    "Tag.Root",
+    [
+      children,
+      colorPalette,
+      enumProp("variant", ["subtle", "solid", "outline", "surface"], "surface"),
+      sizes(["sm", "md", "lg", "xl"]),
+    ],
+    "Label chip — larger than Badge. Put the text in a Tag.Label.",
+    { colorPalette: "brand" },
+  ),
+  part("Tag.Label", [children], undefined, { children: "Design" }),
+  part(
+    "Avatar.Root",
+    [
+      children,
+      sizes(["2xs", "xs", "sm", "md", "lg", "xl", "2xl", "full"]),
+      enumProp("variant", ["solid", "subtle", "outline"], "subtle"),
+      enumProp("shape", ["square", "rounded", "full"], "full"),
+      colorPalette,
+    ],
+    "Avatar — compose Avatar.Fallback (initials from `name`) and, for a photo, Avatar.Image.",
+  ),
+  part("Avatar.Image", [str("src"), str("alt")]),
+  part("Avatar.Fallback", [str("name"), children], undefined, { name: "Ada Lovelace" }),
+  ui("Separator", [
+    enumProp("orientation", ["horizontal", "vertical"], "horizontal"),
+    enumProp("variant", ["solid", "dashed", "dotted"], "solid"),
+  ]),
   ui(
-    "Stat",
-    [children],
-    "A KPI block — compose with StatLabel + StatNumber + StatHelpText children.",
+    "Skeleton",
+    [children, json("height", "number | string"), bool("loading")],
+    "Loading placeholder block; `loading={false}` shows its children instead.",
+    { height: "20px" },
   ),
-  ui("StatLabel", [children], undefined, { children: "Active users" }),
-  ui("StatNumber", [children], undefined, { children: "112,893" }),
-  ui("StatHelpText", [children], "Secondary line — put a StatArrow inside for a delta.", {
+  part(
+    "Progress.Root",
+    [
+      children,
+      num("value"),
+      num("max"),
+      colorPalette,
+      sizes(["xs", "sm", "md", "lg", "xl"]),
+      enumProp("variant", ["outline", "subtle"], "outline"),
+      enumProp("shape", ["square", "rounded", "full"], "rounded"),
+      bool("striped"),
+    ],
+    "Compose Progress.Track > Progress.Range (+ Progress.Label / Progress.ValueText).",
+    { value: 62, colorPalette: "brand" },
+  ),
+  part("Progress.Track", [children], "The rail — put Progress.Range inside."),
+  part("Progress.Range", [], "The filled part."),
+  part("Progress.Label", [children], undefined, { children: "Storage" }),
+  part("Progress.ValueText", [], "The value as text (62%)."),
+  part(
+    "Stat.Root",
+    [children, sizes(SM_LG)],
+    "A KPI block — compose Stat.Label + Stat.ValueText + Stat.HelpText.",
+  ),
+  part("Stat.Label", [children], undefined, { children: "Active users" }),
+  part("Stat.ValueText", [children], undefined, { children: "112,893" }),
+  part("Stat.HelpText", [children], "Secondary line — put a Stat.UpIndicator inside for a delta.", {
     children: "23% more than last week",
   }),
-  ui("StatArrow", [enumProp("type", ["increase", "decrease"], "increase")], undefined, {
-    type: "increase",
-  }),
+  part("Stat.UpIndicator", [], "Green up-arrow for a gain."),
+  part("Stat.DownIndicator", [], "Red down-arrow for a loss."),
 
   // --- typography ---
   ui(
     "Heading",
     [
       children,
-      enumProp("size", ["xs", "sm", "md", "lg", "xl", "2xl", "3xl", "4xl"], "xl"),
+      enumProp(
+        "size",
+        ["xs", "sm", "md", "lg", "xl", "2xl", "3xl", "4xl", "5xl", "6xl", "7xl"],
+        "xl",
+      ),
       str("as"),
     ],
     "A heading — pick `size` for the scale (`as` sets the tag, default h2).",
@@ -210,9 +286,9 @@ export const CHAKRA_MANIFEST: Manifest = [
   ),
   ui(
     "Text",
-    [children, str("fontSize"), str("color"), str("as")],
-    'ALL body text. Tone via sx/props: `color: "chakra-subtle-text"` for muted, theme tokens like "brand.600" work.',
-    { fontSize: "sm", color: "chakra-subtle-text", children: "Updated 2 hours ago" },
+    [children, str("textStyle"), str("fontSize"), str("color"), num("lineClamp"), str("as")],
+    'ALL body text. Tone via props or `css`: `color: "fg.muted"` for muted; theme tokens like "brand.600" work.',
+    { textStyle: "sm", color: "fg.muted", children: "Updated 2 hours ago" },
   ),
 
   // --- controls ---
@@ -220,22 +296,23 @@ export const CHAKRA_MANIFEST: Manifest = [
     "Button",
     [
       children,
-      enumProp("variant", ["solid", "outline", "ghost", "link"], "solid"),
-      colorScheme,
-      sizeSmMdLg(),
-      bool("isDisabled"),
+      enumProp("variant", ["solid", "subtle", "surface", "outline", "ghost", "plain"], "solid"),
+      colorPalette,
+      sizes(["2xs", "xs", "sm", "md", "lg", "xl", "2xl"]),
+      bool("disabled"),
+      bool("loading"),
     ],
-    'Action button. `colorScheme="brand"` is the theme\'s primary.',
-    { colorScheme: "brand", children: "Submit" },
+    'Action button. `colorPalette="brand"` is the theme\'s primary. Icons go in as children.',
+    { colorPalette: "brand", children: "Submit" },
   ),
   ui(
     "IconButton",
     [
       str("aria-label", false),
       children,
-      enumProp("variant", ["solid", "outline", "ghost"], "solid"),
-      colorScheme,
-      sizeSmMdLg(),
+      enumProp("variant", ["solid", "subtle", "surface", "outline", "ghost", "plain"], "solid"),
+      colorPalette,
+      sizes(["2xs", "xs", "sm", "md", "lg", "xl", "2xl"]),
     ],
     "Icon-only button — give it a velloo `Icon` child + an aria-label.",
     { "aria-label": "Settings", variant: "ghost" },
@@ -245,136 +322,255 @@ export const CHAKRA_MANIFEST: Manifest = [
     [
       str("placeholder"),
       str("value"),
-      sizeSmMdLg(),
-      enumProp("variant", ["outline", "filled", "flushed"], "outline"),
+      sizes(["2xs", "xs", "sm", "md", "lg", "xl", "2xl"]),
+      enumProp("variant", ["outline", "subtle", "flushed"], "outline"),
     ],
-    undefined,
+    "A text field. Wrap it in a Field.Root with a Field.Label for a labelled one.",
     { placeholder: "Email address" },
   ),
-  ui("Textarea", [str("placeholder"), str("value")], undefined, {
-    placeholder: "Tell us more…",
-  }),
   ui(
-    "Select",
-    [str("placeholder"), sizeSmMdLg()],
-    "Closed select field in design mode — use `placeholder` for the visible value (option children don't fit design JSON).",
-    { placeholder: "Pick a role" },
+    "Textarea",
+    [str("placeholder"), str("value"), enumProp("variant", ["outline", "subtle", "flushed"])],
+    undefined,
+    { placeholder: "Tell us more…" },
   ),
-  ui("Checkbox", [children, bool("isChecked"), colorScheme], undefined, {
-    isChecked: true,
-    children: "Remember me",
-  }),
-  ui("Radio", [children, bool("isChecked"), colorScheme], undefined, {
-    isChecked: true,
-    children: "Monthly",
-  }),
-  ui("Switch", [bool("isChecked"), colorScheme, sizeSmMdLg()], undefined, {
-    isChecked: true,
-    colorScheme: "brand",
-  }),
-  ui(
-    "Slider",
-    [children, num("value"), num("min"), num("max"), colorScheme],
-    "Compose: Slider > SliderTrack > SliderFilledTrack, + SliderThumb.",
-    { value: 30, colorScheme: "brand" },
+  part(
+    "Field.Root",
+    [children, bool("invalid"), bool("required"), bool("disabled")],
+    "A labelled form field — compose Field.Label + an Input/Textarea/NativeSelect + Field.HelperText or Field.ErrorText.",
   ),
-  ui("SliderTrack", [children], "The rail — put SliderFilledTrack inside."),
-  ui("SliderFilledTrack", []),
-  ui("SliderThumb", []),
-
-  // --- data ---
-  ui("TableContainer", [children], "Overflow wrapper — put the Table inside."),
-  ui(
-    "Table",
-    [children, enumProp("variant", ["simple", "striped", "unstyled"], "simple"), sizeSmMdLg()],
-    "Data table — compose Thead > Tr > Th and Tbody > Tr > Td children (no data props).",
-    { variant: "simple" },
-  ),
-  ui("Thead", [children]),
-  ui("Tbody", [children]),
-  ui("Tr", [children]),
-  ui("Th", [children, bool("isNumeric")], undefined, { children: "Name" }),
-  ui("Td", [children, bool("isNumeric")], undefined, { children: "Ada Lovelace" }),
-  ui(
-    "Tabs",
+  part("Field.Label", [children], undefined, { children: "Email" }),
+  part("Field.HelperText", [children], undefined, { children: "We'll never share it." }),
+  part("Field.ErrorText", [children], "Shows only when Field.Root is `invalid`."),
+  part(
+    "NativeSelect.Root",
     [
       children,
-      num("defaultIndex"),
-      enumProp("variant", ["line", "enclosed", "soft-rounded", "solid-rounded"], "line"),
-      colorScheme,
+      sizes(["xs", "sm", "md", "lg", "xl"]),
+      enumProp("variant", ["outline", "subtle", "plain", "ghost"]),
     ],
-    "Compose: Tabs > TabList (Tab children) + TabPanels (TabPanel children). Set `defaultIndex` to pick the visible pane.",
-    { defaultIndex: 0, colorScheme: "brand" },
+    "A closed select — compose NativeSelect.Field (option children or `placeholder`) + NativeSelect.Indicator.",
   ),
-  ui("TabList", [children]),
-  ui("Tab", [children], undefined, { children: "Overview" }),
-  ui("TabPanels", [children]),
-  ui("TabPanel", [children]),
-  ui("List", [children, num("spacing")], "Compose with ListItem children.", { spacing: 2 }),
-  ui("ListItem", [children], undefined, { children: "Deploy finished" }),
-  ui("Breadcrumb", [children, str("separator")], "Compose: BreadcrumbItem > BreadcrumbLink."),
-  ui("BreadcrumbItem", [children, bool("isCurrentPage")]),
-  ui("BreadcrumbLink", [children, str("href")], undefined, { href: "#", children: "Home" }),
+  part("NativeSelect.Field", [str("placeholder"), children], undefined, {
+    placeholder: "Pick a role",
+  }),
+  part("NativeSelect.Indicator", [], "The chevron."),
+  part(
+    "Checkbox.Root",
+    [
+      children,
+      json("checked", 'boolean | "indeterminate"'),
+      bool("defaultChecked"),
+      colorPalette,
+      sizes(XS_LG),
+      enumProp("variant", ["outline", "solid", "subtle"], "solid"),
+    ],
+    "Compose Checkbox.HiddenInput + Checkbox.Control > Checkbox.Indicator + Checkbox.Label.",
+    { defaultChecked: true },
+  ),
+  part("Checkbox.HiddenInput", []),
+  part("Checkbox.Control", [children], "The box — put Checkbox.Indicator inside."),
+  part("Checkbox.Indicator", [], "The check mark."),
+  part("Checkbox.Label", [children], undefined, { children: "Remember me" }),
+  part(
+    "RadioGroup.Root",
+    [children, str("defaultValue"), colorPalette, sizes(XS_LG)],
+    "Compose RadioGroup.Item (`value`) > RadioGroup.ItemHiddenInput + RadioGroup.ItemIndicator + RadioGroup.ItemText; `defaultValue` picks one.",
+    { defaultValue: "monthly" },
+  ),
+  part("RadioGroup.Item", [children, str("value", false)], undefined, { value: "monthly" }),
+  part("RadioGroup.ItemHiddenInput", []),
+  part("RadioGroup.ItemIndicator", []),
+  part("RadioGroup.ItemText", [children], undefined, { children: "Monthly" }),
+  part(
+    "Switch.Root",
+    [
+      children,
+      bool("checked"),
+      bool("defaultChecked"),
+      colorPalette,
+      sizes(XS_LG),
+      enumProp("variant", ["solid", "raised"], "solid"),
+    ],
+    "Compose Switch.HiddenInput + Switch.Control > Switch.Thumb (+ Switch.Label).",
+    { defaultChecked: true, colorPalette: "brand" },
+  ),
+  part("Switch.HiddenInput", []),
+  part("Switch.Control", [children], "The track — put Switch.Thumb inside."),
+  part("Switch.Thumb", []),
+  part("Switch.Label", [children], undefined, { children: "Notifications" }),
+  part(
+    "Slider.Root",
+    [
+      children,
+      json("defaultValue", "number[]"),
+      num("min"),
+      num("max"),
+      colorPalette,
+      sizes(SM_LG),
+    ],
+    "Compose Slider.Control > Slider.Track > Slider.Range, + Slider.Thumbs. `defaultValue` is an array ([30]).",
+    { defaultValue: [30], colorPalette: "brand" },
+  ),
+  part("Slider.Control", [children]),
+  part("Slider.Track", [children], "The rail — put Slider.Range inside."),
+  part("Slider.Range", []),
+  part("Slider.Thumbs", [], "One thumb per value."),
+
+  // --- data ---
+  part("Table.ScrollArea", [children], "Overflow wrapper — put the Table.Root inside."),
+  part(
+    "Table.Root",
+    [
+      children,
+      enumProp("variant", ["line", "outline"], "line"),
+      sizes(SM_LG),
+      bool("striped"),
+      bool("interactive"),
+      bool("showColumnBorder"),
+    ],
+    "Data table — compose Table.Header > Table.Row > Table.ColumnHeader and Table.Body > Table.Row > Table.Cell (no data props).",
+    { variant: "line" },
+  ),
+  part("Table.Header", [children]),
+  part("Table.Body", [children]),
+  part("Table.Row", [children]),
+  part("Table.ColumnHeader", [children, str("textAlign")], undefined, { children: "Name" }),
+  part("Table.Cell", [children, str("textAlign")], undefined, { children: "Ada Lovelace" }),
+  part("Table.Caption", [children]),
+  part(
+    "Tabs.Root",
+    [
+      children,
+      str("defaultValue"),
+      enumProp("variant", ["line", "subtle", "enclosed", "outline", "plain"], "line"),
+      colorPalette,
+      sizes(SM_LG),
+      bool("fitted"),
+    ],
+    "Compose Tabs.List (Tabs.Trigger children) + Tabs.Content panes; a trigger and its pane share a `value`, and `defaultValue` picks the visible one.",
+    { defaultValue: "overview" },
+  ),
+  part("Tabs.List", [children]),
+  part("Tabs.Trigger", [children, str("value", false)], undefined, {
+    value: "overview",
+    children: "Overview",
+  }),
+  part("Tabs.Content", [children, str("value", false)], undefined, { value: "overview" }),
+  part(
+    "Tabs.Indicator",
+    [],
+    "The moving highlight under the active trigger (subtle/enclosed variants).",
+  ),
+  part(
+    "List.Root",
+    [
+      children,
+      json("gap", "number | string"),
+      enumProp("variant", ["marker", "plain"], "marker"),
+      str("as"),
+    ],
+    'Compose with List.Item children; `as="ol"` for a numbered list.',
+    { gap: 2 },
+  ),
+  part("List.Item", [children], undefined, { children: "Deploy finished" }),
+  part(
+    "Breadcrumb.Root",
+    [children, sizes(["sm", "md", "lg"])],
+    "Compose Breadcrumb.List > Breadcrumb.Item > Breadcrumb.Link, with Breadcrumb.Separator between items and Breadcrumb.CurrentLink for the last.",
+  ),
+  part("Breadcrumb.List", [children]),
+  part("Breadcrumb.Item", [children]),
+  part("Breadcrumb.Link", [children, str("href")], undefined, { href: "#", children: "Home" }),
+  part("Breadcrumb.CurrentLink", [children], undefined, { children: "Reports" }),
+  part("Breadcrumb.Separator", [children]),
 
   // --- overlay surface — canvas-safe: rendered OPEN + inline in design mode
   // (chakra's own overlays portal and SSR to nothing; their parts need the
-  // real parent's context), so build the content directly inside them. ---
-  ui(
-    "Modal",
-    [children, enumProp("size", ["xs", "sm", "md", "lg", "xl", "2xl", "full"], "md")],
-    "Modal dialog — renders open + inline in design mode. Compose: Modal > ModalOverlay + ModalContent > ModalHeader/ModalBody/ModalFooter (+ ModalCloseButton). Emitted code needs isOpen/onClose wiring.",
+  // Root's context), so build the content directly inside them. ---
+  part(
+    "Dialog.Root",
+    [children, enumProp("size", ["xs", "sm", "md", "lg", "xl", "cover", "full"], "md")],
+    "Modal dialog — renders open + inline in design mode. Compose Dialog.Root > Dialog.Backdrop + Dialog.Positioner > Dialog.Content > Dialog.Header (Dialog.Title) / Dialog.Body / Dialog.Footer (+ Dialog.CloseTrigger). Emitted code needs open/onOpenChange wiring and a Portal.",
     { size: "md" },
   ),
-  ui(
-    "ModalOverlay",
+  part(
+    "Dialog.Trigger",
+    [children, bool("asChild")],
+    "Wraps the element that opens the dialog — renders it as-is.",
+  ),
+  part(
+    "Dialog.Backdrop",
     [],
-    "The backdrop — renders nothing in design mode (kept for chakra-idiomatic composition).",
+    "Renders nothing in design mode (kept for chakra-idiomatic composition).",
   ),
-  ui("ModalContent", [children], "The modal surface card."),
-  ui("ModalHeader", [children], undefined, { children: "Delete item?" }),
-  ui("ModalBody", [children]),
-  ui("ModalFooter", [children], "Right-aligned action row."),
-  ui("ModalCloseButton", [], "Pinned top-right close button."),
-  ui(
-    "Drawer",
+  part("Dialog.Positioner", [children], "Renders its children as-is in design mode."),
+  part("Dialog.Content", [children], "The dialog surface."),
+  part("Dialog.Header", [children]),
+  part("Dialog.Title", [children], undefined, { children: "Delete item?" }),
+  part("Dialog.Body", [children]),
+  part("Dialog.Footer", [children], "Right-aligned action row."),
+  part("Dialog.CloseTrigger", [], "Pinned top-right close button."),
+  part(
+    "Drawer.Root",
+    [children, enumProp("placement", ["start", "end", "top", "bottom"], "end")],
+    "A side panel — renders inline as a fixed-width column in design mode. Compose like Dialog: Drawer.Backdrop + Drawer.Positioner > Drawer.Content > Drawer.Header/Drawer.Body/Drawer.Footer.",
+  ),
+  part("Drawer.Trigger", [children, bool("asChild")], "Wraps the element that opens the drawer."),
+  part("Drawer.Backdrop", [], "Renders nothing in design mode."),
+  part("Drawer.Positioner", [children]),
+  part("Drawer.Content", [children], "The drawer surface column."),
+  part("Drawer.Header", [children]),
+  part("Drawer.Title", [children], undefined, { children: "Filters" }),
+  part("Drawer.Body", [children]),
+  part("Drawer.Footer", [children]),
+  part("Drawer.CloseTrigger", []),
+  part(
+    "Popover.Root",
     [children],
-    "A side panel — renders inline as a fixed-width column in design mode. Compose: Drawer > DrawerOverlay + DrawerContent > DrawerHeader/DrawerBody/DrawerFooter.",
+    "The trigger renders inline with the surface pinned open below it. Compose Popover.Trigger (wrapping the trigger) + Popover.Positioner > Popover.Content > Popover.Header/Popover.Body.",
   ),
-  ui("DrawerOverlay", [], "The backdrop — renders nothing in design mode."),
-  ui("DrawerContent", [children], "The drawer surface column."),
-  ui("DrawerHeader", [children], undefined, { children: "Filters" }),
-  ui("DrawerBody", [children]),
-  ui("DrawerFooter", [children]),
-  ui(
-    "Popover",
+  part(
+    "Popover.Trigger",
+    [children, bool("asChild")],
+    "Wraps the trigger element — renders it as-is.",
+  ),
+  part("Popover.Positioner", [children]),
+  part("Popover.Content", [children], "The popover surface, pinned open."),
+  part("Popover.Header", [children]),
+  part("Popover.Title", [children], undefined, { children: "Details" }),
+  part("Popover.Body", [children]),
+  part("Popover.Footer", [children]),
+  part("Popover.Arrow", [], "Renders nothing in design mode."),
+  part(
+    "Menu.Root",
     [children],
-    "The trigger child renders inline with the surface pinned open below it. Compose: Popover > PopoverTrigger (the trigger) + PopoverContent > PopoverHeader/PopoverBody.",
+    "The trigger renders inline with the menu pinned open below it. Compose Menu.Trigger (wrapping a Button) + Menu.Positioner > Menu.Content > Menu.Item/Menu.Separator.",
   ),
-  ui("PopoverTrigger", [children], "Wraps the trigger element — renders it as-is."),
-  ui("PopoverContent", [children], "The popover surface, pinned open."),
-  ui("PopoverHeader", [children], undefined, { children: "Details" }),
-  ui("PopoverBody", [children]),
-  ui("PopoverArrow", [], "Renders nothing in design mode (kept for chakra-idiomatic composition)."),
-  ui(
-    "Menu",
-    [children],
-    "The trigger renders inline with the menu pinned open below it. Compose: Menu > MenuButton (the trigger) + MenuList > MenuItem/MenuDivider.",
+  part(
+    "Menu.Trigger",
+    [children, bool("asChild")],
+    "Wraps the trigger element — renders it as-is.",
   ),
-  ui("MenuButton", [children], "The trigger — renders as a chakra Button in design mode.", {
-    children: "Actions",
+  part("Menu.Positioner", [children]),
+  part("Menu.Content", [children], "The menu surface, pinned open."),
+  part("Menu.Item", [children, str("value", false)], undefined, {
+    value: "edit",
+    children: "Edit",
   }),
-  ui("MenuList", [children], "The menu surface, pinned open."),
-  ui("MenuItem", [children], undefined, { children: "Edit" }),
-  ui("MenuDivider", []),
-  ui(
-    "Tooltip",
-    [children, str("label")],
-    "The trigger child renders inline; `label` shows beside it as a dark pill in design mode.",
-    { label: "Copy to clipboard" },
+  part("Menu.Separator", []),
+  part(
+    "Tooltip.Root",
+    [children],
+    "Compose Tooltip.Trigger (wrapping the trigger) + Tooltip.Positioner > Tooltip.Content; the content shows beside the trigger as a dark pill in design mode.",
   ),
+  part("Tooltip.Trigger", [children, bool("asChild")]),
+  part("Tooltip.Positioner", [children]),
+  part("Tooltip.Content", [children], undefined, { children: "Copy to clipboard" }),
+  part("Tooltip.Arrow", [], "Renders nothing in design mode."),
 
   // Framework-neutral velloo helpers (chakra's @chakra-ui/icons isn't shipped).
-  // source:"velloo" — sized/styled via props (NOT sx or Tailwind: a chakra
+  // source:"velloo" — sized/styled via props (NOT `css` or Tailwind: a chakra
   // folder has no JIT). `Icon` emits a lucide-react import in codegen.
   helper(
     "Icon",
@@ -382,7 +578,7 @@ export const CHAKRA_MANIFEST: Manifest = [
       { name: "name", type: "string", optional: false, control: "icon" },
       { name: "size", type: "number", optional: true, control: "number" },
     ],
-    "A lucide icon — chakra's icon set isn't bundled. Set the pixel `size` prop (not sx). `name` is a lucide id (PascalCase or kebab). Emits a `lucide-react` import.",
+    "A lucide icon — chakra's icon set isn't bundled. Set the pixel `size` prop (not `css`). `name` is a lucide id (PascalCase or kebab). Emits a `lucide-react` import.",
     { name: "ArrowRight", size: 20 },
   ),
   helper(
