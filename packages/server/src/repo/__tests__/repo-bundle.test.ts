@@ -78,15 +78,15 @@ describe("repository components in the canvas bundle", () => {
     expect(result.metrics?.bytes).toBeGreaterThan(0);
   }, 60_000);
 
-  test("a non-repository ref with no browser source falls back to its server render", async () => {
+  test("a library with no browser bundle draws its components from their server render, as themselves", async () => {
     const { bundler } = setup();
     const result = await bundler.build("default", ["Box", key("./src/components", "StatCard")]);
     expect(result.usable).toBe(true);
     expect(result.staticRefs).toEqual(["Box"]);
-    expect(result.diagnostics.find((d) => d.id === "Box")).toMatchObject({
-      status: "fallback",
-      code: "static-fallback",
-    });
+    // That render is the library's own component (antd, Chakra), not a stand-in for one.
+    const box = result.diagnostics.find((d) => d.id === "Box");
+    expect(box).toMatchObject({ status: "exact" });
+    expect(box?.code).toBeUndefined();
   }, 60_000);
 
   test("a Velloo helper drawn from its server render is its real render, not a stand-in", async () => {
@@ -113,7 +113,9 @@ describe("repository components in the canvas bundle", () => {
     expect(result.staticRefs).toEqual(["Text", "Tag"]);
     const byId = Object.fromEntries(result.diagnostics.map((d) => [d.id, [d.status, d.code]]));
     expect(byId.Text).toEqual(["exact", undefined]);
-    expect(byId.Tag).toEqual(["fallback", "static-fallback"]);
+    expect(byId.Tag).toEqual(["exact", undefined]);
+    expect(result.diagnostics.find((d) => d.id === "Text")?.note).toContain("Velloo's own");
+    expect(result.diagnostics.find((d) => d.id === "Tag")?.note).toContain("library's own");
   }, 60_000);
 
   test("without repository refs, a provider-less library still does not mount", async () => {
