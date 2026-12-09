@@ -86,7 +86,12 @@ describe("the library a design for an app is built on", () => {
     ],
     ["Material UI", { "package.json": pkg({ "@mui/material": "^6.0.0" }) }, "mui"],
     ["Ant Design", { "package.json": pkg({ antd: "^5.0.0" }) }, "antd"],
-    ["Chakra UI", { "package.json": pkg({ "@chakra-ui/react": "^2.0.0" }) }, "chakra"],
+    ["Chakra UI", { "package.json": pkg({ "@chakra-ui/react": "^3.0.0" }) }, "chakra"],
+    [
+      "Chakra UI v2, which the v3 adapter doesn't render",
+      { "package.json": pkg({ "@chakra-ui/react": "^2.8.0" }) },
+      "none",
+    ],
     [
       "shadcn",
       { "package.json": pkg({}), "components.json": JSON.stringify({ style: "new-york" }) },

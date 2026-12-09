@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { detectTailwindMajor } from "@velloo/codegen";
+import { CHAKRA_VERSION } from "@velloo/provider-chakra/version";
 import { findDesignSystemIn, tsconfigAliases } from "@velloo/server";
 import type { DetectedHost } from "../wizard/answers.ts";
 import { hasHtmxMarkup, isServerRenderedApp } from "./server-app.ts";
@@ -16,6 +17,17 @@ function readJson(path: string): Record<string, unknown> | null {
 function depRange(deps: Record<string, unknown>, name: string): string | undefined {
   const v = deps[name];
   return typeof v === "string" ? v : undefined;
+}
+
+/**
+ * The major version of `name` the app runs: the installed copy's, else the
+ * first number of its declared range. Undefined when neither says.
+ */
+function majorOf(appRoot: string, deps: Record<string, unknown>, name: string): number | undefined {
+  const installed = readJson(join(appRoot, "node_modules", name, "package.json"))?.version;
+  const version = typeof installed === "string" ? installed : depRange(deps, name);
+  const m = version?.match(/(\d+)/);
+  return m ? Number(m[1]) : undefined;
 }
 
 /** A React app stays a React app even when htmx is installed alongside it. */
@@ -78,11 +90,18 @@ export function detectHost(appRoot: string, repoRoot: string = appRoot): Detecte
   // mui > antd > chakra. Any React app outranks HTML: htmx next to React is an
   // add-on, while a server-rendered app (htmx or not) has no React at all.
   const react = REACT_DEPS.some((name) => depRange(deps, name));
+  // Chakra 3 rewrote the library, and the adapter is Chakra 3: its components,
+  // its ids and the code it emits don't exist in a v2 app. A v2 app is designed
+  // the way an unadapted framework is, with its own components from its install.
+  const chakraMajor = depRange(deps, "@chakra-ui/react")
+    ? majorOf(appRoot, deps, "@chakra-ui/react")
+    : undefined;
+  const chakraBehind = chakraMajor !== undefined && chakraMajor < Number(CHAKRA_VERSION);
   const uiLibrary: DetectedHost["uiLibrary"] = depRange(deps, "@mui/material")
     ? "mui"
     : depRange(deps, "antd")
       ? "antd"
-      : depRange(deps, "@chakra-ui/react")
+      : depRange(deps, "@chakra-ui/react") && !chakraBehind
         ? "chakra"
         : shadcn
           ? "shadcn"
@@ -97,7 +116,11 @@ export function detectHost(appRoot: string, repoRoot: string = appRoot): Detecte
 
   // A UI framework velloo doesn't adapt — only relevant when no supported one
   // was found, so the scan can fall back to the no-framework (div) adapter.
-  const unsupportedUi = uiLibrary ? undefined : detectUnsupportedUi(deps);
+  const unsupportedUi = uiLibrary
+    ? undefined
+    : chakraBehind
+      ? `Chakra UI v${chakraMajor}`
+      : detectUnsupportedUi(deps);
   // The same places, and the same test, the design will use to follow it.
   const designMdPath = findDesignSystemIn([appRoot, repoRoot]) ?? undefined;
 
