@@ -107,10 +107,16 @@ export async function buildSketchbook(
     if (!recorded.ok) return recorded;
     return ok({ boardId: board.value, boards, looks });
   }
+  // Every Look before any board: a direction that can't become one yet fails
+  // the build before a board exists that the sketchbook wouldn't record, and
+  // a retry reuses the Looks already made (they are found by their origin).
   for (const d of directions) {
     const look = await lookOf(ctx, id, d.id);
     if (!look.ok) return look;
     looks[d.id] = look.value;
+  }
+  for (const d of directions) {
+    const look = looks[d.id] as string;
     const held = sketchbook.buildBoards[d.id];
     if (held && ctx.folder.boards.has(held)) {
       boards[d.id] = held;
@@ -118,7 +124,7 @@ export async function buildSketchbook(
     }
     const made = await addBoard(ctx, {
       name: boardName(name, d),
-      ...(look.value === "default" ? {} : { theme: look.value }),
+      ...(look === "default" ? {} : { theme: look }),
     });
     if (!made.ok) return made;
     boards[d.id] = made.value.boardId;

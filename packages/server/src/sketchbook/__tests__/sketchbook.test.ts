@@ -660,6 +660,28 @@ test("building keeps each kept direction as a Look with its own board, once, and
   expect(again.value.looks).toEqual(looks);
 });
 
+test("a build a direction isn't ready for makes no board, so the retry makes each one once", async () => {
+  await updateSketchbook(t.ctx, id, { brief: BRIEF, directions: DIRECTIONS.slice(0, 2) });
+  await generateSketchbook(t.ctx, cloud(), id, { kind: "mock", directions: ["poster"], count: 1 });
+  const boardsBefore = t.ctx.folder.boards.size;
+  const refused = await buildSketchbook(t.ctx, id, { generateImages: false, instructions: "" });
+  expect(refused.ok).toBe(false);
+  expect(t.ctx.folder.boards.size).toBe(boardsBefore);
+
+  await updateSketchbook(t.ctx, id, {
+    directions: [
+      { id: "instrument", proposal: { tokens: { "colors.primary.DEFAULT": "#ff5a00" }, fonts: [] } },
+    ],
+  });
+  const built = await buildSketchbook(t.ctx, id, { generateImages: false, instructions: "" });
+  if (!built.ok) throw new Error(JSON.stringify(built.error));
+  expect(t.ctx.folder.boards.size).toBe(boardsBefore + 2);
+  const looksFromHere = [...t.ctx.folder.looks.values()].filter(
+    (l) => l.origin?.sketchbook === id,
+  );
+  expect(looksFromHere).toHaveLength(2);
+});
+
 /** A board of the design's, holding one screen, on the default theme. */
 async function boardWithPage(): Promise<{ boardId: string; screenId: string }> {
   const board = await addBoard(t.ctx, { name: "Pricing" });
