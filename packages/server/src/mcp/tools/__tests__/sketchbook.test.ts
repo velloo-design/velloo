@@ -48,7 +48,7 @@ test("a fresh sketchbook tells the agent to ask for the page and write the brief
   await call("update_sketchbook", { origin: "existing" });
   const { body } = await call("get_sketchbook");
   expect(String(body.next)).toContain("Ask the person which page");
-  expect(String(body.next)).toContain("update_sketchbook { brief }");
+  expect(String(body.next)).toContain("update_sketchbook { brief: { origin");
 });
 
 test("the page picked on the canvas is what the agent is told to read", async () => {

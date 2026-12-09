@@ -206,15 +206,16 @@ function LayoutBody({ direction, kept }: { direction: SketchbookDirection; kept:
   if (!file) return null;
   const look = keptLook(file);
   return (
-    <CardContent className={`flex flex-col gap-4 ${kept ? "" : "opacity-60"}`}>
-      <div className="grid gap-4 text-sm lg:grid-cols-2">
+    // Laid out by the card's own width: the Agent pane beside it can leave it narrow.
+    <CardContent className={`@container flex flex-col gap-4 ${kept ? "" : "opacity-60"}`}>
+      <div className="grid gap-4 text-sm @3xl:grid-cols-2">
         <p className="leading-relaxed">{direction.description}</p>
         {direction.layout ? (
           <p className="leading-relaxed text-muted-foreground">{direction.layout}</p>
         ) : null}
       </div>
       <DirectionReferences direction={direction} />
-      <div className="flex flex-col gap-4 md:flex-row">
+      <div className="flex flex-col gap-4 @2xl:flex-row">
         {before ? (
           <ScreenPreview
             screenId={before}

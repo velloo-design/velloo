@@ -46,7 +46,7 @@ describe("a sketchbook's start in the agent's next step", () => {
       sketchBoard: "b-layouts",
       page: { label: "/pricing", screenId: "pricing" },
     });
-    expect(briefStep(sketchbook)).toContain('the look stays: the Look "night"');
+    expect(briefStep(sketchbook)).toContain('Start `notes` with "Look stays: night."');
     const step = next({ ...sketchbook, brief: BRIEF, stage: "directions" });
     expect(step).toContain("differ from each other in structure");
     expect(step).toContain('Every direction keeps the Look "night" (get_theme { theme: "night" })');

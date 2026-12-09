@@ -307,6 +307,35 @@ domSuite("sketchbook entry points", () => {
     expect(begun[2]?.body).toMatchObject({ scope: "custom", board: "home-b", look: "default" });
   });
 
+  test("a sketchbook's layouts board is never one to follow, and the intro says layouts", async () => {
+    withBoards();
+    useCanvas.setState({
+      sketchbooks: [
+        {
+          id: "sb1",
+          name: "Pricing",
+          subject: "page",
+          stage: "directions",
+          agentSession: null,
+          buildBoards: {},
+          sketchBoard: "home-b",
+          directions: 2,
+          images: 0,
+        },
+      ],
+      currentBoardId: "home-b",
+    });
+    startAt({ kind: "new", request: "a changelog page" });
+    views.push(await mount(<SketchbookView />));
+    await settle(10);
+    // The board on screen holds sketches, so the start follows the next one.
+    expect(scopeCard("Follow “Pricing”")).toBeDefined();
+    // With it left out, one board is left: nothing to pick between.
+    expect($("[data-start-follow]")).toBeNull();
+    expect(text(document.body)).toContain("the layouts you ask for");
+    useCanvas.setState({ sketchbooks: null });
+  });
+
   test("something new follows the board too, or takes a new look", async () => {
     withBoards();
     startAt({ kind: "new", request: "a changelog page" });

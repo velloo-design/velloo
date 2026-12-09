@@ -343,7 +343,7 @@ function compileElement(element: Element, ctx: CompileContext): CompiledNode {
   }
   attrs.delete("vellooId");
 
-  const snippetMatches = ctx.snippets.get(element.tag) ?? [];
+  const named = ctx.snippets.get(element.tag) ?? [];
   const icon = appIcon(element, attrs, ctx);
   if (icon) {
     attrs.delete("name");
@@ -355,14 +355,45 @@ function compileElement(element: Element, ctx: CompileContext): CompiledNode {
     icon ??
     (ctx.components.has(element.tag) ? undefined : ctx.repo.get(element.tag));
   const isComponent = ctx.components.has(element.tag) || repoEntry !== undefined;
+  // A snippet answers to its id's tag, which list_components and get_screen
+  // name it by, and to its name's as well. The name's never takes a tag a
+  // component has: a snippet named "Select trigger" must not hide SelectTrigger.
+  // Between snippets the id's tag wins too, so what get_screen prints composes back.
+  const byId = named.filter((snippet) => snippetJsxTags(snippet)[0] === element.tag);
+  const snippetMatches = isComponent || byId.length > 0 ? byId : named;
+  // A tag that reaches this snippet and nothing else, to suggest in its place.
+  const ownTag = (snippet: Snippet): string | undefined =>
+    snippetJsxTags(snippet).find(
+      (tag) =>
+        tag !== element.tag &&
+        !ctx.components.has(tag) &&
+        !ctx.repo.has(tag) &&
+        !ctx.snippets.get(tag)?.some((o) => o !== snippet),
+    );
   if (isComponent && snippetMatches.length > 0) {
+    const snippet = snippetMatches[0] as Snippet;
+    const other = ownTag(snippet);
     return {
       ok: false,
       issues: [
         issueAt(
           ctx.source,
           element.offset,
-          `"${element.tag}" is ambiguous: both a component and a snippet use this tag`,
+          `<${element.tag}> is ambiguous: it is both ${repoEntry ? "the app's component" : "a component of this screen's library"} and the snippet "${snippet.name}" (id "${snippet.id}"). ${other ? `Write the snippet as <${other}>; ` : ""}the component can't be written as JSX while the snippet's id is "${snippet.id}": build it with Box and Text, or give the snippet another id.`,
+        ),
+      ],
+    };
+  }
+  if (snippetMatches.length > 1) {
+    const list = snippetMatches.map((s) => `"${s.name}" (id "${s.id}")`).join(", ");
+    const tags = snippetMatches.map(ownTag).filter((tag): tag is string => Boolean(tag));
+    return {
+      ok: false,
+      issues: [
+        issueAt(
+          ctx.source,
+          element.offset,
+          `<${element.tag}> is ambiguous: snippets ${list} all answer to it.${tags.length > 0 ? ` Write one by its own tag: ${tags.map((t) => `<${t}>`).join(", ")}.` : ""}`,
         ),
       ],
     };

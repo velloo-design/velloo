@@ -45,7 +45,7 @@ function proposeStep(sketchbook: SketchbookFile): string {
     : "";
   if (keepsLook(sketchbook)) {
     const differ = n === 1 ? "" : " that differ from each other in structure";
-    return `Propose ${count}${differ} (update_sketchbook { directions }): each a different way to lay the page out, not a new look. Its \`description\` says what changes and why (what leads, the hierarchy, the density, what the page gets better at), its \`layout\` the sections top to bottom.${keepWords(sketchbook)}${part} ${sketchStep(sketchbook)}`;
+    return `Propose ${count}${differ} (update_sketchbook { directions }): each a different way to lay the page out, not a new look. Its \`description\` (at most ${SKETCHBOOK_LIMITS.description} characters) says what changes and why (what leads, the hierarchy, the density, what the page gets better at), its \`layout\` the sections top to bottom.${keepWords(sketchbook)}${part} ${sketchStep(sketchbook)}`;
   }
   const look = sketchbook.subject === "look";
   const differ =
@@ -106,12 +106,12 @@ function briefWords(sketchbook: SketchbookFile): string {
   }
   const wishes =
     sketchbook.scope === "layout"
-      ? ` Put in \`notes\` that the look stays: the Look "${keptLook(sketchbook)}"'s palette, type and shape.`
+      ? ` Start \`notes\` with "Look stays: ${keptLook(sketchbook)}." (notes are at most ${SKETCHBOOK_LIMITS.notes} characters).`
       : sketchbook.scope === "custom" && sketchbook.changes.trim()
         ? ` Put what they want changed in \`notes\`: "${sketchbook.changes.trim()}".`
         : "";
   // Both eval models overran these on their first brief; every image prompt carries them.
-  const write = `then write the brief (update_sketchbook { brief }; \`page\` is a short name of at most ${SKETCHBOOK_LIMITS.page} characters, \`content\` the page's copy in about ${SKETCHBOOK_LIMITS.content}, past which a model that takes shorter prompts gets its end cropped: keep every heading, button and label, shorten long paragraphs).${wishes} Then ${STOP_AFTER_BRIEF.replace(/^then /, "")}`;
+  const write = `then write the brief (update_sketchbook { brief: { origin: "existing" | "new", product, page, content, notes } }; \`page\` is a short name of at most ${SKETCHBOOK_LIMITS.page} characters, \`content\` the page's copy in about ${SKETCHBOOK_LIMITS.content}, past which a model that takes shorter prompts gets its end cropped: keep every heading, button and label, shorten long paragraphs).${wishes} Then ${STOP_AFTER_BRIEF.replace(/^then /, "")}`;
   if (sketchbook.origin === "new") {
     return `The person is starting something new: ask what it is, who it's for and what the first page must say, a few questions at a time; ${write}`;
   }
