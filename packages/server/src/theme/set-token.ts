@@ -99,6 +99,16 @@ function nearSlot(name: string): string | null {
 }
 
 function slotPath(theme: Theme, path: string): string {
+  // `colors.primary`: a colour written to a slot that is a pair goes to the
+  // pair's DEFAULT, where writing it whole would drop the slot's foreground.
+  const whole = /^(colors|colorsDark)\.([a-z][a-z0-9-]*)$/.exec(path);
+  if (whole) {
+    // `colorsDark` holds only the slots it overrides; the light side says what shape one has.
+    const held =
+      valueAt(theme, path) ??
+      (whole[1] === "colorsDark" ? valueAt(theme, `colors.${whole[2]}`) : undefined);
+    if (typeof held === "object" && held !== null) return `${path}.DEFAULT`;
+  }
   if (valueAt(theme, path) !== undefined) return path;
   const pair = /^(colors|colorsDark)\.([a-z][a-z0-9-]*)-foreground$/.exec(path);
   if (pair) {
