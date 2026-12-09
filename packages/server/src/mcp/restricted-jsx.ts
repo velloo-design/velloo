@@ -19,6 +19,7 @@ import { nearestRefs } from "../mutations/errors.ts";
 import { providerForScreen, registryForScreen } from "../mutations/lookup.ts";
 import { isExecutableReactAttribute } from "../mutations/snippet-params.ts";
 import { iconSources, type RepoCatalog } from "../repo/catalog.ts";
+import { packageOf } from "../repo/discover.ts";
 import {
   ElementValue,
   type ModuleLoader,
@@ -942,11 +943,18 @@ async function prepareCompile(
   }
   if (nativeIds.size > 0) {
     const renamed = new Map<string, string>();
-    renameNativeTags(root, (tag) => {
-      if (components.has(tag) || snippets.has(tag) || repo.has(tag)) return null;
-      const id = nativeIds.get(tag);
-      if (id !== undefined) renamed.set(tag, id);
-      return id ?? null;
+    // The library's own package, or no import at all: `<Typography.Text>`
+    // imported from "antd" is the adapter's, even where the catalog also lists
+    // the app's install of it. One imported from another package is that one's.
+    const owned = new Set((provider as Partial<FrameworkAdapter>).ownedModules?.packages ?? []);
+    renameNativeTags(root, (element) => {
+      const tag = element.tag;
+      const id = tag === null ? undefined : nativeIds.get(tag);
+      if (tag === null || id === undefined || components.has(tag) || snippets.has(tag)) return null;
+      const from = element.from?.module ?? repo.get(tag)?.identity.importPath;
+      if (from !== undefined && !owned.has(packageOf(from))) return null;
+      renamed.set(tag, id);
+      return id;
     });
     for (const [tag, id] of renamed) {
       notes.push(
@@ -1022,9 +1030,13 @@ function lowerIntrinsics(element: Element, components: Set<string>, target: stri
  * A `$ref` can't carry a dot, so it composes under the flat id the manifest
  * gives it and emits back as the dotted export.
  */
-function renameNativeTags(element: Element, idFor: (tag: string) => string | null): void {
-  const id = element.tag === null ? null : idFor(element.tag);
-  if (id !== null) element.tag = id;
+function renameNativeTags(element: Element, idFor: (element: Element) => string | null): void {
+  const id = idFor(element);
+  if (id !== null) {
+    element.tag = id;
+    // Renamed to the screen's own component: its import no longer says which.
+    delete element.from;
+  }
   for (const attr of element.attributes) {
     if (attr.value instanceof ElementValue) renameNativeTags(attr.value.element, idFor);
   }

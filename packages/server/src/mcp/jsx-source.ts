@@ -1445,7 +1445,15 @@ const CLASS_JOINERS = new Set([
  */
 function types(value: unknown, drop: (path: string) => void, path: string): unknown {
   if (value instanceof ComponentName) return new TypeValue(value.name, value.source);
-  if (Array.isArray(value)) return value.map((item) => types(item, drop, `${path}[]`));
+  if (Array.isArray(value)) {
+    return value.flatMap((item) => {
+      if (item instanceof Closure || item instanceof Native) {
+        drop(`${path}[]`);
+        return [];
+      }
+      return [types(item, drop, `${path}[]`)];
+    });
+  }
   if (!isPlainObject(value)) return value;
   const kept: [string, unknown][] = [];
   for (const [key, nested] of Object.entries(value)) {

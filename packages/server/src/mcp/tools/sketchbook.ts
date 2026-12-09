@@ -103,8 +103,17 @@ function changedLeaves(a: unknown, b: unknown, path: string): string[] {
   // A group one side lacks reads as empty: applying no fonts may still add `{}`.
   if (a === undefined && isObject(b)) return changedLeaves({}, b, path);
   if (b === undefined && isObject(a)) return changedLeaves(a, {}, path);
+  // A colour written as a string is that pair's DEFAULT.
+  if (typeof a === "string" && isObject(b)) return changedLeaves({ DEFAULT: a }, b, path);
+  if (typeof b === "string" && isObject(a)) return changedLeaves(a, { DEFAULT: b }, path);
   if (!isObject(a) || !isObject(b)) {
-    const norm = (v: unknown) => (typeof v === "string" ? v.trim().toLowerCase() : v);
+    // A font stack is its first family: `"Inter", sans-serif` is Inter.
+    const norm = (v: unknown) =>
+      typeof v !== "string"
+        ? v
+        : path.startsWith("typography.fontFamily")
+          ? (v.split(",")[0] ?? "").replace(/["']/g, "").trim().toLowerCase()
+          : v.trim().toLowerCase();
     return norm(a) === norm(b) ? [] : [path];
   }
   return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((key) =>

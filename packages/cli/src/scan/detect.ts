@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { detectTailwindMajor } from "@velloo/codegen";
 import { CHAKRA_VERSION } from "@velloo/provider-chakra/version";
-import { findDesignSystemIn, tsconfigAliases } from "@velloo/server";
+import { findDesignSystemIn, resolveHostPackage, tsconfigAliases } from "@velloo/server";
 import type { DetectedHost } from "../wizard/answers.ts";
 import { hasHtmxMarkup, isServerRenderedApp } from "./server-app.ts";
 
@@ -24,7 +24,10 @@ function depRange(deps: Record<string, unknown>, name: string): string | undefin
  * first number of its declared range. Undefined when neither says.
  */
 function majorOf(appRoot: string, deps: Record<string, unknown>, name: string): number | undefined {
-  const installed = readJson(join(appRoot, "node_modules", name, "package.json"))?.version;
+  // Through the host resolver: a monorepo hoists the install to its root, and
+  // the app's own range there may be `catalog:` or `workspace:*`.
+  const manifest = resolveHostPackage(`${name}/package.json`, appRoot);
+  const installed = manifest ? readJson(manifest)?.version : undefined;
   const version = typeof installed === "string" ? installed : depRange(deps, name);
   const m = version?.match(/(\d+)/);
   return m ? Number(m[1]) : undefined;

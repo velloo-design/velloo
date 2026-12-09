@@ -189,7 +189,7 @@ export const WIZARD_PROVIDERS: Record<LibraryId, WizardProviderEntry> = {
     // repository components once the setup agent writes the preview entry.
     scanMatch: (detected) => Boolean(detected.unsupportedUi),
     scanNote: (detected) =>
-      `Detected ${detected.unsupportedUi} (no Velloo adapter) — the no-framework adapter supplies the primitives, and your ${detected.unsupportedUi} components render from your own install once the setup step writes their preview entry.`,
+      `Detected ${detected.unsupportedUi} (${detected.unsupportedUi?.startsWith("Chakra UI v") ? `Velloo's Chakra adapter is for Chakra UI ${CHAKRA_VERSION}` : "no Velloo adapter"}) — the no-framework adapter supplies the primitives, and your ${detected.unsupportedUi} components render from your own install once the setup step writes their preview entry.`,
     readmeComponentsSection: () => [
       "## Components",
       "",

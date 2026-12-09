@@ -215,7 +215,7 @@ test("with a custom change, a proposal that moves the Look's other colours is to
         ],
       })
     ).body;
-  const kept = await write("#E4572E");
+  const kept = await write("#e4572e");
   expect(JSON.stringify(kept.warnings ?? [])).not.toContain("changes");
   const moved = await write("#1B5E52");
   expect(JSON.stringify(moved.warnings)).toContain("colors.primary.DEFAULT");

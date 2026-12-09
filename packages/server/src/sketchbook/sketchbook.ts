@@ -973,11 +973,29 @@ async function placeSketches(ctx: MutationContext, sketchbook: SketchbookFile): 
       console.error(`velloo: could not place sketch ${screenId}`, placed.error);
       continue;
     }
-    if (stray && ctx.folder.boards.get(stray.id)?.frames.length === 0) {
+    if (stray && disposable(ctx, stray.id)) {
       const removed = await removeBoard(ctx, { boardId: stray.id });
       if (!removed.ok) console.error(`velloo: could not remove board ${stray.id}`, removed.error);
     }
   }
+}
+
+/**
+ * A board left with nothing of anyone's on it: no frames, notes, arrows or
+ * groups, and not the design's default. Compose's own board for a stray sketch
+ * is that; a board the person made and wrote on is not, even once its
+ * sketches have moved to the layouts board.
+ */
+function disposable(ctx: MutationContext, boardId: string): boolean {
+  const board = ctx.folder.boards.get(boardId);
+  return (
+    board !== undefined &&
+    board.frames.length === 0 &&
+    board.groups.length === 0 &&
+    (board.edges?.length ?? 0) === 0 &&
+    (ctx.folder.notes.get(boardId)?.length ?? 0) === 0 &&
+    ctx.folder.config.defaultBoard !== boardId
+  );
 }
 
 async function ensureSketchBoard(

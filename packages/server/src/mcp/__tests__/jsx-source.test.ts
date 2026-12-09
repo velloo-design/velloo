@@ -314,6 +314,12 @@ export default function Page() {
       },
     ]);
     expect(notes.join(" ")).toContain("columns[].render ×2");
+
+    const listed = readJsxSource(
+      'export default function P() { return <Bar items={[() => 1, { label: "A" }]} />; }',
+    );
+    expect(shape(listed.root)).toEqual(["Bar", { items: [{ label: "A" }] }]);
+    expect(listed.notes.join(" ")).toContain("items[]");
   });
 
   test("a library's state hook is read as the value its call holds", () => {

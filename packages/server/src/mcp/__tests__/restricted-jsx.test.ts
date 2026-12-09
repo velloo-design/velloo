@@ -14,6 +14,7 @@ import {
   type Library,
   LibrarySchema,
   type Node,
+  repoKey,
   type Snippet,
 } from "@velloo/schema";
 import { createProvider as createShadcnProvider } from "@velloo/shadcn-snapshot";
@@ -1683,6 +1684,33 @@ describe("a library component written as its dotted export", () => {
       expect(result.node).toMatchObject({ $ref: "TypographyTitle" });
       expect(result.node).not.toHaveProperty("$repo");
       expect(asked).not.toContain("Typography.Title");
+
+      // Written out with its import, and the catalog listing the app's copy.
+      const identity = { importPath: "antd", exportName: "Typography", member: "Title" };
+      const listed = { id: "Typography.Title", name: "Typography.Title", identity };
+      const withCatalog = {
+        ...antd,
+        repo: {
+          catalog: () =>
+            Promise.resolve({
+              entries: [listed],
+              byId: new Map([[listed.id, listed]]),
+              byKey: new Map([[repoKey(identity), listed]]),
+            }),
+          resolveName: () => Promise.resolve(null),
+          host: () => undefined,
+          preview: () => undefined,
+          recipes: () => [],
+        },
+      } as never;
+      const imported = await compileRestrictedJsx(
+        withCatalog,
+        designScreen("home"),
+        'import { Typography } from "antd";\nexport default function Page() {\n  return <Typography.Title level={2}>Hi</Typography.Title>;\n}',
+      );
+      if (!imported.ok) throw new Error(JSON.stringify(imported.issues));
+      expect(imported.node).toMatchObject({ $ref: "TypographyTitle" });
+      expect(imported.node).not.toHaveProperty("$repo");
     } finally {
       await cleanup();
     }
