@@ -36,13 +36,13 @@ The most directly redistributed surfaces are:
 
 ## npm packages
 
-252 packages, read from the bundler's metafile for the CLI and the canvas.
+277 packages, read from the bundler's metafile for the CLI and the canvas.
 **bundled** means inlined into `cli.js`, a `chunk-*.js` or the canvas SPA;
 **installed** means an npm-installed runtime dependency of the published
 package (or one of its own dependencies), shipped as-is in the direct-install
 archives.
 
-- MIT: 220
+- MIT: 245
 - MPL-2.0: 12
 - BSD-3-Clause: 7
 - ISC: 6
@@ -53,22 +53,17 @@ archives.
 
 | Package | Version | Distribution | Copyright | Source |
 |---|---|---|---|---|
-| `@ant-design/colors` | 7.2.1 | bundled | © 2018-present Ant UED, https://xtech.antfin.com/ | https://github.com/ant-design/ant-design-colors |
-| `@ant-design/cssinjs` | 1.24.0 | bundled | © 2019-present afc163 | https://github.com/ant-design/cssinjs |
-| `@ant-design/cssinjs-utils` | 1.1.3 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/ant-design/cssinjs-util |
-| `@ant-design/fast-color` | 2.0.6 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/ant-design/fast-color |
-| `@ant-design/icons` | 5.6.1 | bundled | © 2018-present Ant UED, https://xtech.antfin.com/ | https://github.com/ant-design/ant-design-icons/tree/master/packages/icons-react |
+| `@ant-design/colors` | 8.0.1 | bundled | © 2018-present Ant UED, https://xtech.antfin.com/ | https://github.com/ant-design/ant-design-colors |
+| `@ant-design/cssinjs` | 2.1.2 | bundled | © 2019-present afc163 | https://github.com/ant-design/cssinjs |
+| `@ant-design/cssinjs-utils` | 2.1.2 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/ant-design/cssinjs-util |
+| `@ant-design/fast-color` | 3.0.1 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/ant-design/fast-color |
+| `@ant-design/icons` | 6.3.4 | bundled | © 2018-present Ant UED, https://xtech.antfin.com/ | https://github.com/ant-design/ant-design-icons/tree/master/packages/icons-react |
 | `@ant-design/icons-svg` | 4.6.0 | bundled | — | https://github.com/ant-design/ant-design-icons |
+| `@ark-ui/react` | 5.40.0 | bundled | © 2024 Chakra UI | https://github.com/chakra-ui/ark/tree/HEAD/packages/react |
 | `@babel/runtime` | 7.29.7 | bundled | © 2014-present Sebastian McKenzie and other contributors | https://github.com/babel/babel/tree/HEAD/packages/babel-runtime |
-| `@chakra-ui/anatomy` | 2.3.6 | bundled | © 2019 Segun Adebayo | https://github.com/chakra-ui/chakra-ui/tree/HEAD/packages/components/anatomy |
-| `@chakra-ui/hooks` | 2.4.6 | bundled | © 2019 Segun Adebayo | https://github.com/chakra-ui/chakra-ui/tree/HEAD/packages/legacy/hooks |
-| `@chakra-ui/react` | 2.10.10 | bundled | © 2019 Segun Adebayo | https://github.com/chakra-ui/chakra-ui/tree/HEAD/packages/components/react |
-| `@chakra-ui/styled-system` | 2.12.5 | bundled | © 2019 Segun Adebayo | https://github.com/chakra-ui/chakra-ui/tree/HEAD/packages/core/styled-system |
-| `@chakra-ui/theme` | 3.4.10 | bundled | © 2019 Segun Adebayo | https://github.com/chakra-ui/chakra-ui/tree/HEAD/packages/components/theme |
-| `@chakra-ui/theme-tools` | 2.2.10 | bundled | © 2019 Segun Adebayo | https://github.com/chakra-ui/chakra-ui/tree/HEAD/packages/components/theme-tools |
-| `@chakra-ui/utils` | 2.2.6 | bundled | © 2019 Segun Adebayo | https://github.com/chakra-ui/chakra-ui/tree/HEAD/packages/legacy/utils |
-| `@clack/core` | 1.5.1 | bundled | © 2025-Present [Bombshell contributors](https://bomb.sh/team) | https://github.com/bombshell-dev/clack/tree/HEAD/packages/core |
-| `@clack/prompts` | 1.8.1 | bundled | © 2025-Present [Bombshell contributors](https://bomb.sh/team) | https://github.com/bombshell-dev/clack/tree/HEAD/packages/prompts |
+| `@chakra-ui/react` | 3.38.0 | bundled | © 2019 Chakra Systems Inc | https://github.com/chakra-ui/chakra-ui/tree/HEAD/packages/react |
+| `@clack/core` | 1.6.0 | bundled | © 2025-Present [Bombshell contributors](https://bomb.sh/team) | https://github.com/bombshell-dev/clack/tree/HEAD/packages/core |
+| `@clack/prompts` | 1.9.0 | bundled | © 2025-Present [Bombshell contributors](https://bomb.sh/team) | https://github.com/bombshell-dev/clack/tree/HEAD/packages/prompts |
 | `@date-fns/tz` | 1.5.0 | bundled | © 2024 Sasha Koss | https://github.com/date-fns/date-fns |
 | `@emotion/cache` | 11.14.0 | bundled | © Emotion team and other contributors | https://github.com/emotion-js/emotion/tree/main/packages/cache |
 | `@emotion/hash` | 0.8.0 | bundled | © Emotion team and other contributors | https://github.com/emotion-js/emotion/tree/master/packages/hash |
@@ -89,18 +84,19 @@ archives.
 | `@floating-ui/dom` | 1.8.0 | bundled | © 2021-present Floating UI contributors | https://github.com/floating-ui/floating-ui/tree/HEAD/packages/dom |
 | `@floating-ui/react-dom` | 2.1.9 | bundled | © 2021-present Floating UI contributors | https://github.com/floating-ui/floating-ui/tree/HEAD/packages/react-dom |
 | `@floating-ui/utils` | 0.2.12 | bundled | © 2021-present Floating UI contributors | https://github.com/floating-ui/floating-ui/tree/HEAD/packages/utils |
-| `@hono/node-server` | 2.1.6 | bundled | © 2022 - present, Yusuke Wada and Hono contributors | https://github.com/honojs/node-server |
+| `@hono/node-server` | 2.1.11 | bundled | © 2022 - present, Yusuke Wada and Hono contributors | https://github.com/honojs/node-server |
 | `@jridgewell/gen-mapping` | 0.3.13 | installed | © 2024 Justin Ridgewell | https://github.com/jridgewell/sourcemaps/tree/HEAD/packages/gen-mapping |
 | `@jridgewell/remapping` | 2.3.5 | installed | © 2024 Justin Ridgewell | https://github.com/jridgewell/sourcemaps/tree/HEAD/packages/remapping |
 | `@jridgewell/resolve-uri` | 3.1.2 | installed | © 2019 Justin Ridgewell | https://github.com/jridgewell/resolve-uri |
 | `@jridgewell/sourcemap-codec` | 1.6.0 | installed | © 2024 Justin Ridgewell | https://github.com/jridgewell/sourcemaps/tree/HEAD/packages/sourcemap-codec |
 | `@jridgewell/trace-mapping` | 0.3.31 | installed | © 2024 Justin Ridgewell | https://github.com/jridgewell/sourcemaps/tree/HEAD/packages/trace-mapping |
-| `@modelcontextprotocol/sdk` | 1.32.1 | bundled | © 2024 Anthropic, PBC | https://github.com/modelcontextprotocol/typescript-sdk |
-| `@mui/material` | 6.5.0 | bundled | © 2014 Call-Em-All | https://github.com/mui/material-ui/tree/HEAD/packages/mui-material |
-| `@mui/private-theming` | 6.4.9 | bundled | © 2014 Call-Em-All | https://github.com/mui/material-ui/tree/HEAD/packages/mui-private-theming |
-| `@mui/styled-engine` | 6.5.0 | bundled | © 2014 Call-Em-All | https://github.com/mui/material-ui/tree/HEAD/packages/mui-styled-engine |
-| `@mui/system` | 6.5.0 | bundled | © 2014 Call-Em-All | https://github.com/mui/material-ui/tree/HEAD/packages/mui-system |
-| `@mui/utils` | 6.4.9 | bundled | © 2014 Call-Em-All | https://github.com/mui/material-ui/tree/HEAD/packages/mui-utils |
+| `@modelcontextprotocol/sdk` | 1.32.2 | bundled | © 2024 Anthropic, PBC | https://github.com/modelcontextprotocol/typescript-sdk |
+| `@mui/material` | 9.6.0 | bundled | © 2014 Call-Em-All | https://github.com/mui/material-ui/tree/HEAD/packages/mui-material |
+| `@mui/private-theming` | 9.6.0 | bundled | © 2014 Call-Em-All | https://github.com/mui/material-ui/tree/HEAD/packages/mui-private-theming |
+| `@mui/styled-engine` | 9.6.0 | bundled | © 2014 Call-Em-All | https://github.com/mui/material-ui/tree/HEAD/packages/mui-styled-engine |
+| `@mui/system` | 9.6.0 | bundled | © 2014 Call-Em-All | https://github.com/mui/material-ui/tree/HEAD/packages/mui-system |
+| `@mui/utils` | 9.6.0 | bundled | © 2014 Call-Em-All | https://github.com/mui/material-ui/tree/HEAD/packages/mui-utils |
+| `@pandacss/is-valid-prop` | 1.12.3 | bundled | © 2023 Segun Adebayo | https://github.com/chakra-ui/panda/tree/HEAD/packages/is-valid-prop |
 | `@popperjs/core` | 2.11.8 | bundled | © 2019 Federico Zivolo | https://github.com/popperjs/popper-core |
 | `@radix-ui/number` | 1.1.3 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/core/number |
 | `@radix-ui/primitive` | 1.2.0 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/core/primitive |
@@ -153,143 +149,172 @@ archives.
 | `@radix-ui/react-use-previous` | 1.1.4 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-previous |
 | `@radix-ui/react-use-size` | 1.1.5 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-size |
 | `@radix-ui/react-visually-hidden` | 1.2.13 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/visually-hidden |
-| `@rc-component/async-validator` | 5.1.2 | bundled | © 2014-present yiminghe | https://github.com/react-component/async-validator |
-| `@rc-component/color-picker` | 2.0.1 | bundled | © 2019-present alipay.com | https://github.com/react-component/color-picker |
-| `@rc-component/context` | 1.4.0 | bundled | © 2014-present yiminghe | https://github.com/react-component/context |
-| `@rc-component/portal` | 1.1.2 | bundled | © 2019-present react-component | https://github.com/react-component/portal |
-| `@rc-component/trigger` | 2.3.1 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/trigger |
-| `@tailwindcss/node` | 4.3.3 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/packages/@tailwindcss-node |
-| `@tailwindcss/oxide` | 4.3.3 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
-| `@tailwindcss/oxide-android-arm64` (platform binary of `@tailwindcss/oxide`) | 4.3.3 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
-| `@tailwindcss/oxide-darwin-arm64` (platform binary of `@tailwindcss/oxide`) | 4.3.3 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
-| `@tailwindcss/oxide-darwin-x64` (platform binary of `@tailwindcss/oxide`) | 4.3.3 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
-| `@tailwindcss/oxide-freebsd-x64` (platform binary of `@tailwindcss/oxide`) | 4.3.3 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
-| `@tailwindcss/oxide-linux-arm-gnueabihf` (platform binary of `@tailwindcss/oxide`) | 4.3.3 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
-| `@tailwindcss/oxide-linux-arm64-gnu` (platform binary of `@tailwindcss/oxide`) | 4.3.3 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
-| `@tailwindcss/oxide-linux-arm64-musl` (platform binary of `@tailwindcss/oxide`) | 4.3.3 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
-| `@tailwindcss/oxide-linux-x64-gnu` (platform binary of `@tailwindcss/oxide`) | 4.3.3 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
-| `@tailwindcss/oxide-linux-x64-musl` (platform binary of `@tailwindcss/oxide`) | 4.3.3 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
-| `@tailwindcss/oxide-wasm32-wasi` (platform binary of `@tailwindcss/oxide`) | 4.3.3 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
-| `@tailwindcss/oxide-win32-arm64-msvc` (platform binary of `@tailwindcss/oxide`) | 4.3.3 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
-| `@tailwindcss/oxide-win32-x64-msvc` (platform binary of `@tailwindcss/oxide`) | 4.3.3 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
-| `@zag-js/dom-query` | 0.31.1 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/utilities/dom-helpers |
-| `@zag-js/focus-visible` | 0.31.1 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/utilities/focus-visible |
+| `@rc-component/async-validator` | 6.0.0 | bundled | © 2014-present yiminghe | https://github.com/react-component/async-validator |
+| `@rc-component/checkbox` | 2.0.0 | bundled | © 2016 React Components | https://github.com/react-component/checkbox |
+| `@rc-component/color-picker` | 3.1.1 | bundled | © 2019-present alipay.com | https://github.com/react-component/color-picker |
+| `@rc-component/context` | 2.0.2 | bundled | © 2014-present yiminghe | https://github.com/react-component/context |
+| `@rc-component/dropdown` | 2.0.1 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/dropdown |
+| `@rc-component/form` | 1.8.6 | bundled | © 2019-present react-component | https://github.com/react-component/field-form |
+| `@rc-component/input` | 1.4.2 | bundled | © 2019-present react-component; © 2019-present afc163 | https://github.com/react-component/input |
+| `@rc-component/menu` | 1.6.3 | bundled | © 2019-present react-component; © 2014-present yiminghe | https://github.com/react-component/menu |
+| `@rc-component/motion` | 1.4.0 | bundled | © 2019-present react-component; © 2019-present afc163 | https://github.com/react-component/motion |
+| `@rc-component/overflow` | 1.0.1 | bundled | © 2019-present afc163 | https://github.com/react-component/overflow |
+| `@rc-component/pagination` | 1.7.0 | bundled | © 2019-present react-component; © 2014-present yiminghe | https://github.com/react-component/pagination |
+| `@rc-component/picker` | 1.17.0 | bundled | © 2019-present react-component; © 2019-present afc163 | https://github.com/react-component/picker |
+| `@rc-component/portal` | 2.2.1 | bundled | © 2019-present react-component | https://github.com/react-component/portal |
+| `@rc-component/progress` | 1.1.0 | bundled | © 2019-present react-component; © 2014-present yiminghe | https://github.com/react-component/progress |
+| `@rc-component/rate` | 1.0.1 | bundled | © 2014-present yiminghe | https://github.com/react-component/rate |
+| `@rc-component/resize-observer` | 1.1.2 | bundled | © 2019-present afc163 | https://github.com/react-component/resize-observer |
+| `@rc-component/segmented` | 1.4.0 | bundled | © 2019-present react-component; © 2019-present afc163 | https://github.com/react-component/segmented |
+| `@rc-component/select` | 1.12.1 | bundled | © 2019-present react-component; © 2014-present alipay.com | https://github.com/react-component/select |
+| `@rc-component/slider` | 1.2.2 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/slider |
+| `@rc-component/steps` | 1.2.5 | bundled | © 2019-present react-component; © 2014-present yiminghe | https://github.com/react-component/steps |
+| `@rc-component/switch` | 1.0.3 | bundled | © 2014-present yiminghe | https://github.com/react-component/switch |
+| `@rc-component/table` | 1.12.0 | bundled | © 2019-present react-component; © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/table |
+| `@rc-component/tabs` | 2.0.0 | bundled | © 2019-present react-component; © 2014-present yiminghe | https://github.com/react-component/tabs |
+| `@rc-component/tooltip` | 1.5.2 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/tooltip |
+| `@rc-component/tree` | 1.5.3 | bundled | © 2019-present react-component; © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/tree |
+| `@rc-component/trigger` | 3.10.1 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/trigger |
+| `@rc-component/util` | 1.14.1 | bundled | © 2014-present yiminghe; © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/util |
+| `@rc-component/virtual-list` | 1.6.0 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/virtual-list |
+| `@tailwindcss/node` | 4.3.5 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/packages/@tailwindcss-node |
+| `@tailwindcss/oxide` | 4.3.5 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
+| `@tailwindcss/oxide-android-arm64` (platform binary of `@tailwindcss/oxide`) | 4.3.5 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
+| `@tailwindcss/oxide-darwin-arm64` (platform binary of `@tailwindcss/oxide`) | 4.3.5 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
+| `@tailwindcss/oxide-darwin-x64` (platform binary of `@tailwindcss/oxide`) | 4.3.5 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
+| `@tailwindcss/oxide-freebsd-x64` (platform binary of `@tailwindcss/oxide`) | 4.3.5 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
+| `@tailwindcss/oxide-linux-arm-gnueabihf` (platform binary of `@tailwindcss/oxide`) | 4.3.5 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
+| `@tailwindcss/oxide-linux-arm64-gnu` (platform binary of `@tailwindcss/oxide`) | 4.3.5 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
+| `@tailwindcss/oxide-linux-arm64-musl` (platform binary of `@tailwindcss/oxide`) | 4.3.5 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
+| `@tailwindcss/oxide-linux-x64-gnu` (platform binary of `@tailwindcss/oxide`) | 4.3.5 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
+| `@tailwindcss/oxide-linux-x64-musl` (platform binary of `@tailwindcss/oxide`) | 4.3.5 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
+| `@tailwindcss/oxide-wasm32-wasi` (platform binary of `@tailwindcss/oxide`) | 4.3.5 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
+| `@tailwindcss/oxide-win32-arm64-msvc` (platform binary of `@tailwindcss/oxide`) | 4.3.5 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
+| `@tailwindcss/oxide-win32-x64-msvc` (platform binary of `@tailwindcss/oxide`) | 4.3.5 | installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/crates/node |
+| `@zag-js/accordion` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/accordion |
+| `@zag-js/anatomy` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/machine |
+| `@zag-js/auto-resize` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/utilities/auto-resize |
+| `@zag-js/avatar` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/avatar |
+| `@zag-js/carousel` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/carousel |
+| `@zag-js/checkbox` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/checkbox |
+| `@zag-js/clipboard` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/clipboard |
+| `@zag-js/collapsible` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/collapsible |
+| `@zag-js/color-picker` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/color-picker |
+| `@zag-js/combobox` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/combobox |
+| `@zag-js/core` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/machine |
+| `@zag-js/date-input` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/date-input |
+| `@zag-js/date-picker` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/date-picker |
+| `@zag-js/dialog` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/dialog |
+| `@zag-js/dom-query` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/utilities/dom-helpers |
+| `@zag-js/editable` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/editable |
+| `@zag-js/file-upload` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/file-upload |
+| `@zag-js/floating-panel` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/floating-panel |
+| `@zag-js/focus-visible` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/utilities/focus-visible |
+| `@zag-js/hover-card` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/hover-card |
+| `@zag-js/listbox` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/listbox |
+| `@zag-js/marquee` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/marquee |
+| `@zag-js/menu` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/menu |
+| `@zag-js/number-input` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/number-input |
+| `@zag-js/pin-input` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/pin-input |
+| `@zag-js/popover` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/popover |
+| `@zag-js/presence` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/presence |
+| `@zag-js/progress` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/progress |
+| `@zag-js/qr-code` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/qr-code |
+| `@zag-js/radio-group` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/radio-group |
+| `@zag-js/rating-group` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/rating |
+| `@zag-js/react` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/frameworks/react |
+| `@zag-js/scroll-area` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/scroll-area |
+| `@zag-js/select` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/select |
+| `@zag-js/slider` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/slider |
+| `@zag-js/splitter` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/splitter |
+| `@zag-js/switch` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/switch |
+| `@zag-js/tabs` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/tabs |
+| `@zag-js/tags-input` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/tags-input |
+| `@zag-js/tooltip` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/tooltip |
+| `@zag-js/tree-view` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/tree-view |
+| `@zag-js/types` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/utilities/types |
+| `@zag-js/utils` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/utilities/core |
 | `ajv` | 8.20.0 | bundled | © 2015-2021 Evgeny Poberezkin | https://github.com/ajv-validator/ajv |
 | `ajv-formats` | 3.0.1 | bundled | © 2020 Evgeny Poberezkin | https://github.com/ajv-validator/ajv-formats |
-| `antd` | 5.29.3 | bundled | © 2015-present Ant UED, https://xtech.antfin.com/ | https://github.com/ant-design/ant-design |
+| `antd` | 6.7.2 | bundled | © 2015-present Ant UED, https://xtech.antfin.com/ | https://github.com/ant-design/ant-design |
 | `aria-hidden` | 1.2.6 | bundled | © 2017 Anton Korzunov | https://github.com/theKashey/aria-hidden |
 | `buffer-from` | 0.1.2 | bundled | — | https://github.com/LinusU/buffer-from |
 | `citty` | 0.2.2 | bundled | © Pooya Parsa | https://github.com/unjs/citty |
-| `classnames` | 2.5.1 | bundled | © 2018 Jed Watson | https://github.com/JedWatson/classnames |
 | `clsx` | 2.1.1 | bundled | © Luke Edwards (lukeed.com) | https://github.com/lukeed/clsx |
-| `color2k` | 2.0.4 | bundled | © 2020 Rico Kahler | https://github.com/ricokahler/color2k |
 | `content-type` | 1.0.5 | bundled | © 2015 Douglas Christopher Wilson | https://github.com/jshttp/content-type |
-| `copy-to-clipboard` | 3.3.3 | bundled | © 2017 sudodoki | https://github.com/sudodoki/copy-to-clipboard |
 | `core-util-is` | 1.0.3 | bundled | © Node.js contributors | https://github.com/isaacs/core-util-is |
 | `culori` | 4.0.2 | bundled | © 2018 Dan Burzo | https://github.com/Evercoder/culori |
 | `date-fns` | 4.4.0 | bundled | © 2021 Sasha Koss and Lesha Koss https://kossnocorp.mit-license.org | https://github.com/date-fns/date-fns |
 | `embla-carousel` | 8.6.0 | bundled | © 2019-present | https://github.com/davidjerleke/embla-carousel |
 | `embla-carousel-react` | 8.6.0 | bundled | © 2019-present | https://github.com/davidjerleke/embla-carousel |
 | `embla-carousel-reactive-utils` | 8.6.0 | bundled | © 2019-present | https://github.com/davidjerleke/embla-carousel |
-| `enhanced-resolve` | 5.24.5 | installed | © JS Foundation and other contributors | https://github.com/webpack/enhanced-resolve |
+| `enhanced-resolve` | 5.27.1 | installed | © JS Foundation and other contributors | https://github.com/webpack/enhanced-resolve |
 | `eventsource-parser` | 3.1.1 | bundled | © 2026 Espen Hovlandsdal | https://github.com/rexxars/eventsource-parser |
 | `fast-deep-equal` | 3.1.3 | bundled | © 2017 Evgeny Poberezkin | https://github.com/epoberezkin/fast-deep-equal |
 | `fast-string-truncated-width` | 3.0.3 | bundled | © 2024-present Fabio Spampinato | https://github.com/fabiospampinato/fast-string-truncated-width |
 | `fast-string-width` | 3.0.2 | bundled | © 2024-present Fabio Spampinato | https://github.com/fabiospampinato/fast-string-width |
 | `fast-wrap-ansi` | 0.2.2 | bundled | © 2025 James Garbutt; © Sindre Sorhus (https://sindresorhus.com) | https://github.com/43081j/fast-wrap-ansi |
-| `framer-motion` | 12.43.0 | bundled | © 2018 Framer B.V | https://github.com/motiondivision/motion/ |
-| `framesync` | 6.1.2 | bundled | © 2019 Framer BV | https://github.com/Popmotion/popmotion |
 | `get-nonce` | 1.0.1 | bundled | © 2020 Anton Korzunov | https://github.com/theKashey/get-nonce |
-| `hono` | 4.13.16 | bundled | © 2021 - present, Yusuke Wada and Hono contributors | https://github.com/honojs/hono |
+| `hono` | 4.13.23 | bundled | © 2021 - present, Yusuke Wada and Hono contributors | https://github.com/honojs/hono |
 | `html-tokenize` | 2.0.1 | bundled | © James Halliday | https://github.com/substack/html-tokenize |
+| `is-mobile` | 5.0.0 | bundled | © 2013 Julian Gruber | https://github.com/juliangruber/is-mobile |
 | `isarray` | 0.0.1 | bundled | © 2013 Julian Gruber | https://github.com/juliangruber/isarray |
 | `isarray` | 1.0.0 | bundled | © 2013 Julian Gruber | https://github.com/juliangruber/isarray |
 | `jiti` | 2.7.0 | installed | © Pooya Parsa | https://github.com/unjs/jiti |
 | `json-schema-traverse` | 1.0.0 | bundled | © 2017 Evgeny Poberezkin | https://github.com/epoberezkin/json-schema-traverse |
-| `lodash.mergewith` | 4.6.2 | bundled | © OpenJS Foundation and other contributors; © Jeremy Ashkenas | https://github.com/lodash/lodash |
-| `magic-string` | 0.30.21 | installed | © 2018 Rich Harris | https://github.com/Rich-Harris/magic-string |
-| `motion-dom` | 12.43.0 | bundled | © 2024 [Motion](https://motion.dev) B.V | https://github.com/motiondivision/motion |
-| `motion-utils` | 12.39.0 | bundled | © 2024 [Motion](https://motion.dev) B.V | https://github.com/motiondivision/motion |
+| `magic-string` | 1.4.5 | installed | © 2018 Rich Harris | https://github.com/Rich-Harris/magic-string |
 | `multipipe` | 1.0.2 | bundled | © 2014 Segment.io Inc; © 2014 Julian Gruber | https://github.com/juliangruber/multipipe |
 | `object-assign` | 4.1.1 | bundled | © Sindre Sorhus (sindresorhus.com) | https://github.com/sindresorhus/object-assign |
-| `pkce-challenge` | 5.0.1 | bundled | © 2019 | https://github.com/crouchcd/pkce-challenge |
+| `pkce-challenge` | 5.0.2 | bundled | © 2019 | https://github.com/crouchcd/pkce-challenge |
 | `pngjs` | 7.0.0 | bundled | © 2015 Luke Page & Original Contributors; © 2012 Kuba Niegowski | https://github.com/pngjs/pngjs |
 | `process-nextick-args` | 2.0.1 | bundled | © 2015 Calvin Metcalf | https://github.com/calvinmetcalf/process-nextick-args |
 | `prop-types` | 15.8.1 | bundled | © 2013-present, Facebook, Inc | https://github.com/facebook/prop-types |
-| `rc-checkbox` | 3.5.0 | bundled | © 2016 React Components | https://github.com/react-component/checkbox |
-| `rc-dropdown` | 4.2.1 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/dropdown |
-| `rc-field-form` | 2.7.1 | bundled | © 2019-present react-component | https://github.com/react-component/field-form |
-| `rc-input` | 1.8.0 | bundled | © 2019-present afc163 | https://github.com/react-component/input |
-| `rc-menu` | 9.16.1 | bundled | © 2014-present yiminghe | https://github.com/react-component/menu |
-| `rc-motion` | 2.9.5 | bundled | © 2019-present afc163 | https://github.com/react-component/motion |
-| `rc-overflow` | 1.5.0 | bundled | © 2019-present afc163 | https://github.com/react-component/overflow |
-| `rc-pagination` | 5.1.0 | bundled | © 2014-present yiminghe | https://github.com/react-component/pagination |
-| `rc-picker` | 4.11.3 | bundled | © 2019-present afc163 | https://github.com/react-component/picker |
-| `rc-progress` | 4.0.0 | bundled | © 2014-present yiminghe | https://github.com/react-component/progress |
-| `rc-rate` | 2.13.1 | bundled | © 2014-present yiminghe | https://github.com/react-component/rate |
-| `rc-resize-observer` | 1.4.3 | bundled | © 2019-present afc163 | https://github.com/react-component/resize-observer |
-| `rc-segmented` | 2.7.1 | bundled | © 2019-present afc163 | https://github.com/react-component/segmented |
-| `rc-select` | 14.16.8 | bundled | © 2014-present alipay.com | https://github.com/react-component/select |
-| `rc-slider` | 11.1.9 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/slider |
-| `rc-steps` | 6.0.1 | bundled | © 2014-present yiminghe | https://github.com/react-component/steps |
-| `rc-switch` | 4.1.0 | bundled | © 2014-present yiminghe | https://github.com/react-component/switch |
-| `rc-table` | 7.54.0 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/table |
-| `rc-tabs` | 15.7.0 | bundled | © 2014-present yiminghe | https://github.com/react-component/tabs |
-| `rc-textarea` | 1.10.2 | bundled | © 2019-present afc163 | https://github.com/react-component/textarea |
-| `rc-tooltip` | 6.4.0 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/tooltip |
-| `rc-tree` | 5.13.1 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/tree |
-| `rc-util` | 5.44.4 | bundled | © 2014-present yiminghe; © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/util |
-| `rc-virtual-list` | 3.19.2 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/virtual-list |
 | `react` | 19.3.1 | bundled | © Meta Platforms, Inc. and affiliates | https://github.com/react/react/tree/HEAD/packages/react |
 | `react-day-picker` | 10.0.2 | bundled | © 2014-2026 Giampaolo Bellavite and contributors | https://github.com/gpbl/react-day-picker/tree/HEAD/packages/react-day-picker |
 | `react-dom` | 19.3.1 | bundled | © Meta Platforms, Inc. and affiliates | https://github.com/react/react/tree/HEAD/packages/react-dom |
-| `react-fast-compare` | 3.2.2 | bundled | © 2018 Formidable Labs; © 2017 Evgeny Poberezkin | https://github.com/FormidableLabs/react-fast-compare |
 | `react-is` | 16.13.1 | bundled | © Facebook, Inc. and its affiliates | https://github.com/facebook/react/tree/HEAD/packages/react-is |
-| `react-is` | 18.3.1 | bundled | © Facebook, Inc. and its affiliates | https://github.com/facebook/react/tree/HEAD/packages/react-is |
-| `react-is` | 19.2.8 | bundled | © Meta Platforms, Inc. and affiliates | https://github.com/react/react/tree/HEAD/packages/react-is |
+| `react-is` | 19.3.1 | bundled | © Meta Platforms, Inc. and affiliates | https://github.com/react/react/tree/HEAD/packages/react-is |
 | `react-remove-scroll` | 2.7.2 | bundled | © 2017 Anton Korzunov | https://github.com/theKashey/react-remove-scroll |
 | `react-remove-scroll-bar` | 2.3.8 | bundled | © Anton Korzunov | https://github.com/theKashey/react-remove-scroll-bar |
 | `react-style-singleton` | 2.2.3 | bundled | © 2017 Anton Korzunov | https://github.com/theKashey/react-style-singleton |
 | `readable-stream` | 1.0.34 | bundled | © Joyent, Inc. and other Node contributors | https://github.com/isaacs/readable-stream |
 | `readable-stream` | 2.3.8 | bundled | © Node.js contributors; © Joyent, Inc. and other Node contributors | https://github.com/nodejs/readable-stream |
-| `resize-observer-polyfill` | 1.5.1 | bundled | © 2016 Denis Rul | https://github.com/que-etc/resize-observer-polyfill |
 | `safe-buffer` | 5.1.2 | bundled | © Feross Aboukhadijeh | https://github.com/feross/safe-buffer |
 | `scheduler` | 0.28.0 | bundled | © Meta Platforms, Inc. and affiliates | https://github.com/react/react/tree/HEAD/packages/scheduler |
-| `sisteransi` | 1.0.5 | bundled | © 2018 Terkel Gjervig Nielsen | https://github.com/terkelg/sisteransi |
+| `sisteransi` | 2.0.1 | bundled | © 2018 Terkel Gjervig Nielsen | https://github.com/terkelg/sisteransi |
 | `sonner` | 2.0.8 | bundled | © 2023 Emil Kowalski | https://github.com/emilkowalski/sonner |
 | `string_decoder` | 0.10.31 | bundled | © Joyent, Inc. and other Node contributors | https://github.com/rvagg/string_decoder |
 | `string_decoder` | 1.1.1 | bundled | © Node.js contributors; © Joyent, Inc. and other Node contributors | https://github.com/nodejs/string_decoder |
 | `stylis` | 4.2.0 | bundled | © 2016-present Sultan Tarimo | https://github.com/thysultan/stylis.js |
 | `stylis` | 4.4.0 | bundled | © 2016-present Sultan Tarimo | https://github.com/thysultan/stylis.js |
-| `tailwind-merge` | 3.7.0 | bundled | © 2021 Dany Castillo | https://github.com/dcastil/tailwind-merge/tree/HEAD/packages/tailwind-merge |
-| `tailwindcss` | 4.3.3 | bundled, installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/packages/tailwindcss |
+| `tailwind-merge` | 3.7.3 | bundled | © 2021 Dany Castillo | https://github.com/dcastil/tailwind-merge/tree/HEAD/packages/tailwind-merge |
+| `tailwindcss` | 4.3.5 | bundled, installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/packages/tailwindcss |
 | `tapable` | 2.3.3 | installed | © JS Foundation and other contributors | http://github.com/webpack/tapable |
 | `throttle-debounce` | 5.0.2 | bundled | © Ivan Nikolić; © 2010 "Cowboy" Ben Alman | https://github.com/niksy/throttle-debounce |
 | `through` | 2.3.8 | bundled | © 2011 Dominic Tarr | https://github.com/dominictarr/through |
-| `toggle-selection` | 1.0.6 | bundled | © sudodoki | https://github.com/sudodoki/toggle-selection |
 | `tw-animate-css` | 1.4.0 | bundled, installed | © 2025 Wombosvideo | https://github.com/Wombosvideo/tw-animate-css |
 | `use-callback-ref` | 1.3.3 | bundled | © 2017 Anton Korzunov | https://github.com/theKashey/use-callback-ref/ |
 | `use-sidecar` | 1.1.3 | bundled | © 2017 Anton Korzunov | https://github.com/theKashey/use-sidecar |
 | `util-deprecate` | 1.0.2 | bundled | © 2014 Nathan Rajlich | https://github.com/TooTallNate/util-deprecate |
 | `zod` | 4.6.7 | bundled | © 2025 Colin McDonnell | https://github.com/colinhacks/zod |
-| `zustand` | 5.0.16 | bundled | © 2019 Paul Henschel | https://github.com/pmndrs/zustand |
+| `zustand` | 5.1.0 | bundled | © 2019 Paul Henschel | https://github.com/pmndrs/zustand |
 
 ### MPL-2.0
 
 | Package | Version | Distribution | Copyright | Source |
 |---|---|---|---|---|
-| `lightningcss` | 1.32.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
-| `lightningcss-android-arm64` (platform binary of `lightningcss`) | 1.32.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
-| `lightningcss-darwin-arm64` (platform binary of `lightningcss`) | 1.32.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
-| `lightningcss-darwin-x64` (platform binary of `lightningcss`) | 1.32.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
-| `lightningcss-freebsd-x64` (platform binary of `lightningcss`) | 1.32.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
-| `lightningcss-linux-arm-gnueabihf` (platform binary of `lightningcss`) | 1.32.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
-| `lightningcss-linux-arm64-gnu` (platform binary of `lightningcss`) | 1.32.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
-| `lightningcss-linux-arm64-musl` (platform binary of `lightningcss`) | 1.32.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
-| `lightningcss-linux-x64-gnu` (platform binary of `lightningcss`) | 1.32.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
-| `lightningcss-linux-x64-musl` (platform binary of `lightningcss`) | 1.32.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
-| `lightningcss-win32-arm64-msvc` (platform binary of `lightningcss`) | 1.32.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
-| `lightningcss-win32-x64-msvc` (platform binary of `lightningcss`) | 1.32.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
+| `lightningcss` | 1.33.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
+| `lightningcss-android-arm64` (platform binary of `lightningcss`) | 1.33.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
+| `lightningcss-darwin-arm64` (platform binary of `lightningcss`) | 1.33.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
+| `lightningcss-darwin-x64` (platform binary of `lightningcss`) | 1.33.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
+| `lightningcss-freebsd-x64` (platform binary of `lightningcss`) | 1.33.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
+| `lightningcss-linux-arm-gnueabihf` (platform binary of `lightningcss`) | 1.33.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
+| `lightningcss-linux-arm64-gnu` (platform binary of `lightningcss`) | 1.33.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
+| `lightningcss-linux-arm64-musl` (platform binary of `lightningcss`) | 1.33.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
+| `lightningcss-linux-x64-gnu` (platform binary of `lightningcss`) | 1.33.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
+| `lightningcss-linux-x64-musl` (platform binary of `lightningcss`) | 1.33.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
+| `lightningcss-win32-arm64-msvc` (platform binary of `lightningcss`) | 1.33.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
+| `lightningcss-win32-x64-msvc` (platform binary of `lightningcss`) | 1.33.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
 
 ### BSD-3-Clause
 
@@ -300,7 +325,7 @@ archives.
 | `fast-uri` | 3.1.9 | bundled | © 2011-2021, Gary Court until https://github.com/garycourt/uri-js/commit/a1acf730b4bba3f1097c9f52e7d9d3aba8cdcaae; © 2021-present The Fastify team | https://github.com/fastify/fast-uri |
 | `hoist-non-react-statics` | 3.3.2 | bundled | © 2015, Yahoo! Inc | https://github.com/mridgway/hoist-non-react-statics |
 | `react-transition-group` | 4.4.5 | bundled | © 2018, React Community; © 2013-present, Facebook, Inc | https://github.com/reactjs/react-transition-group |
-| `source-map-js` | 1.2.2 | installed | © 2009-2011, Mozilla Foundation and contributors | https://github.com/7rulnik/source-map-js |
+| `source-map-js` | 1.3.0 | installed | © 2009-2011, Mozilla Foundation and contributors | https://github.com/7rulnik/source-map-js |
 | `zrender` | 6.1.0 | bundled | © 2017, Baidu Inc | https://github.com/ecomfe/zrender |
 
 ### ISC
@@ -309,9 +334,9 @@ archives.
 |---|---|---|---|---|
 | `graceful-fs` | 4.2.11 | installed | © 2011-2022 Isaac Z. Schlueter, Ben Noordhuis, and Contributors | https://github.com/isaacs/node-graceful-fs |
 | `inherits` | 2.0.4 | bundled | © Isaac Z. Schlueter | https://github.com/isaacs/inherits |
-| `lucide-react` | 1.61.0 | bundled | © 2026 Lucide Icons and Contributors; © 2013-present Cole Bemis | https://github.com/lucide-icons/lucide/tree/HEAD/packages/lucide-react |
+| `lucide-react` | 1.86.0 | bundled | © 2026 Lucide Icons and Contributors; © 2013-present Cole Bemis | https://github.com/lucide-icons/lucide/tree/HEAD/packages/lucide-react |
 | `picocolors` | 1.1.1 | bundled | © 2021-2024 Oleksii Raspopov, Kostiantyn Denysov, Anton Verinov | https://github.com/alexeyraspopov/picocolors |
-| `pixelmatch` | 7.2.0 | bundled | © 2025, Mapbox | https://github.com/mapbox/pixelmatch |
+| `pixelmatch` | 8.0.0 | bundled | © 2025, Mapbox | https://github.com/mapbox/pixelmatch |
 | `zod-to-json-schema` | 3.25.2 | bundled | © 2020, Stefan Terdell | https://github.com/StefanTerdell/zod-to-json-schema |
 
 ### Apache-2.0
@@ -322,7 +347,7 @@ archives.
 | `class-variance-authority` | 0.7.1 | bundled | © 2022 Joe Bell | https://github.com/joe-bell/cva |
 | `detect-libc` | 2.1.2 | installed | © 2017 Lovell Fuller and others | https://github.com/lovell/detect-libc |
 | `echarts` | 6.1.0 | bundled | © 2017-2026 The Apache Software Foundation; © 2010-2016 Mike Bostock | https://github.com/apache/echarts |
-| `playwright-core` | 1.64.1 | installed | © Microsoft Corporation; © 2017 Google Inc | https://github.com/microsoft/playwright |
+| `playwright-core` | 1.65.2 | installed | © Microsoft Corporation; © 2017 Google Inc | https://github.com/microsoft/playwright |
 
 ### 0BSD
 
@@ -345,7 +370,7 @@ This product includes software developed at
 The Apache Software Foundation (https://www.apache.org/).
 ```
 
-### playwright-core 1.64.1
+### playwright-core 1.65.2
 
 ```
 Playwright
