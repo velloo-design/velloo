@@ -49,7 +49,7 @@ function makeBoundRoute<E, Ctx>(b: Bindings<E, Ctx>) {
       const result = await withActor({ source: "canvas" }, () =>
         handler(parsed.data as z.infer<S>, b.ctxFor()),
       );
-      return result.ok ? c.json(result.value) : b.toHttp(c, result.error);
+      return result.ok ? c.json(result.value ?? null) : b.toHttp(c, result.error);
     };
   };
 }

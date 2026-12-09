@@ -57,7 +57,7 @@ export function withCanvasOrigins(js: string, origins: readonly string[]): strin
  * origin reads as "null" whoever sent it, so there only the sender's identity
  * can be checked.
  */
-export const FROM_CANVAS_JS = String.raw`const CANVAS_ORIGINS = ${CANVAS_ORIGINS_TOKEN};
+export const FROM_CANVAS_JS = `const CANVAS_ORIGINS = ${CANVAS_ORIGINS_TOKEN};
   function fromCanvas(ev) {
     if (ev.source !== window.parent) return false;
     if (ev.origin === 'null') return location.origin === 'null';
@@ -77,7 +77,7 @@ export const RENDER_ERROR_META = "velloo-render-error";
  * failure's headline, since the canvas — on another origin — can no longer
  * read the document. Self-contained, so it runs whatever broke the render.
  */
-export const RENDER_ERROR_HANDSHAKE = String.raw`(() => {
+export const RENDER_ERROR_HANDSHAKE = `(() => {
   ${FROM_CANVAS_JS}
   window.addEventListener('message', (ev) => {
     if (!fromCanvas(ev) || !ev.data || ev.data.type !== '${INIT_MESSAGE_TYPE}' || !ev.ports || !ev.ports[0]) return;
