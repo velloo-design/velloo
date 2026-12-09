@@ -358,12 +358,21 @@ function compileElement(element: Element, ctx: CompileContext): CompiledNode {
   // A snippet answers to its id's tag, which list_components and get_screen
   // name it by, and to its name's as well. The name's never takes a tag a
   // component has: a snippet named "Select trigger" must not hide SelectTrigger.
-  const snippetMatches = isComponent
-    ? named.filter((snippet) => snippetJsxTags(snippet)[0] === element.tag)
-    : named;
+  // Between snippets the id's tag wins too, so what get_screen prints composes back.
+  const byId = named.filter((snippet) => snippetJsxTags(snippet)[0] === element.tag);
+  const snippetMatches = isComponent || byId.length > 0 ? byId : named;
+  // A tag that reaches this snippet and nothing else, to suggest in its place.
+  const ownTag = (snippet: Snippet): string | undefined =>
+    snippetJsxTags(snippet).find(
+      (tag) =>
+        tag !== element.tag &&
+        !ctx.components.has(tag) &&
+        !ctx.repo.has(tag) &&
+        !ctx.snippets.get(tag)?.some((o) => o !== snippet),
+    );
   if (isComponent && snippetMatches.length > 0) {
     const snippet = snippetMatches[0] as Snippet;
-    const other = snippetJsxTags(snippet).find((tag) => tag !== element.tag);
+    const other = ownTag(snippet);
     return {
       ok: false,
       issues: [
@@ -377,13 +386,7 @@ function compileElement(element: Element, ctx: CompileContext): CompiledNode {
   }
   if (snippetMatches.length > 1) {
     const list = snippetMatches.map((s) => `"${s.name}" (id "${s.id}")`).join(", ");
-    const tags = snippetMatches
-      .map((s) =>
-        snippetJsxTags(s).find(
-          (tag) => tag !== element.tag && !ctx.snippets.get(tag)?.some((o) => o !== s),
-        ),
-      )
-      .filter((tag): tag is string => Boolean(tag));
+    const tags = snippetMatches.map(ownTag).filter((tag): tag is string => Boolean(tag));
     return {
       ok: false,
       issues: [

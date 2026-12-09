@@ -40,8 +40,10 @@ const PAGE_INTRO =
   "Your agent writes a brief for you to correct, then the directions you ask for, each with its colours and type. You narrow them down while image models draw inspiration and full-page mocks you can revise in words. The ones you choose inspire the screens your agent designs, with your components and your design's rules.";
 
 /** A page or something new that keeps a board's look: its directions are layouts. */
-const FOLLOW_INTRO =
-  "Your agent writes a brief for you to correct, then the layouts you ask for, each sketched with your components in the look you're keeping, beside the page as it is. Keep the ones worth designing, and your agent finishes them as screens on that board.";
+const FOLLOW_INTRO: Partial<Record<StartKind, string>> = {
+  page: "Your agent writes a brief for you to correct, then the layouts you ask for, each sketched with your components in the look you're keeping, beside the page as it is. Keep the ones worth designing, and your agent finishes them as screens on that board.",
+  new: "Your agent asks what it must say and writes a brief for you to correct, then the layouts you ask for, each sketched with your components in the look you're keeping. Keep the ones worth designing, and your agent finishes them as screens on that board.",
+};
 
 const INTRO: Record<StartKind, string> = {
   page: PAGE_INTRO,
@@ -178,10 +180,23 @@ export function StartPage({ start }: { start: StartRequest }) {
   const boards = useCanvas((s) => s.design?.boards ?? EMPTY_BOARDS);
   const sketchbooks = useCanvas((s) => s.sketchbooks);
   const loadSketchbooks = useCanvas((s) => s.loadSketchbooks);
-  // A sketchbook's layouts board is never one to follow: the list says which those are.
+  // A sketchbook's layouts board is never one to follow: the list says which
+  // those are, so the start waits for it (or for it to fail).
+  const [listRead, setListRead] = useState(sketchbooks !== null);
   useEffect(() => {
-    if (sketchbooks === null) void loadSketchbooks().catch(() => undefined);
+    if (sketchbooks !== null) {
+      setListRead(true);
+      return;
+    }
+    let alive = true;
+    void loadSketchbooks()
+      .catch(() => undefined)
+      .finally(() => alive && setListRead(true));
+    return () => {
+      alive = false;
+    };
   }, [sketchbooks, loadSketchbooks]);
+  const sketchBoardIds = sketchBoards(sketchbooks);
   const [changes, setChanges] = useState("");
   // One of the goals, or OTHER for the person's own words; null for none yet.
   const [choice, setChoice] = useState<string | null>(null);
@@ -214,7 +229,7 @@ export function StartPage({ start }: { start: StartRequest }) {
   const text = startPrompt(subject, origin, goal);
   // Until the board's look is read, the scope hasn't settled on following it.
   const blocked =
-    follow === undefined
+    follow === undefined || !listRead
       ? "Reading the board's look…"
       : missing(kind, { page, component, request }, { asked: askScope, scope, changes });
 
@@ -236,7 +251,7 @@ export function StartPage({ start }: { start: StartRequest }) {
           <SketchbookMark className="size-10" />
           <h1 className="text-2xl font-semibold tracking-tight">{startTitle(kind)}</h1>
           <p className="text-sm text-muted-foreground">
-            {following && (kind === "page" || kind === "new") ? FOLLOW_INTRO : INTRO[kind]}
+            {(following ? FOLLOW_INTRO[kind] : undefined) ?? INTRO[kind]}
           </p>
         </div>
         <ToggleGroup
@@ -346,9 +361,7 @@ export function StartPage({ start }: { start: StartRequest }) {
               follow
                 ? {
                     board: follow,
-                    boards: boards.filter(
-                      (b) => !b.archivedAt && !sketchBoards(sketchbooks).has(b.id),
-                    ),
+                    boards: boards.filter((b) => !b.archivedAt && !sketchBoardIds.has(b.id)),
                     onBoard: setFollowPicked,
                   }
                 : undefined

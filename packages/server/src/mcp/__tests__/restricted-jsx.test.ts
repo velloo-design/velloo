@@ -164,6 +164,27 @@ describe("restricted JSX compiler", () => {
     }
   });
 
+  test("a snippet's id tag beats another's name, and no clash suggests a tag that reaches something else", async () => {
+    const screen = ctx.folder.screens.get("landing");
+    if (!screen) throw new Error("missing screen");
+    const base = { params: [], tree: { $ref: "Box", props: {}, children: [] } };
+    const promo: Snippet = { ...base, id: "promo", name: "Hero" };
+    const named: Snippet = { ...base, id: "hero-b", name: "Promo" };
+    // Its name's tag is the library's Card, so that's no way to write it.
+    const button: Snippet = { ...base, id: "button", name: "Card" };
+    for (const s of [promo, named, button]) ctx.folder.snippets.set(s.id, s);
+    try {
+      const printed = await compileRestrictedJsx(ctx, screen, "<Promo />");
+      expect(printed.ok).toBe(true);
+      if (printed.ok) expect(printed.node).toMatchObject({ $snippet: "promo" });
+      const clash = await compileRestrictedJsx(ctx, screen, "<Button>Go</Button>");
+      expect(clash.ok).toBe(false);
+      if (!clash.ok) expect(clash.issues[0]?.message).not.toContain("Write the snippet as");
+    } finally {
+      for (const s of [promo, named, button]) ctx.folder.snippets.delete(s.id);
+    }
+  });
+
   test("resolves snippets through the same PascalCase tag namespace", async () => {
     const screen = ctx.folder.screens.get("landing");
     if (!screen) throw new Error("missing screen");
