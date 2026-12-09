@@ -335,9 +335,23 @@ function hexOf(value: string | { DEFAULT: string } | undefined): string | undefi
   return parsed ? formatHex(parsed) : undefined;
 }
 
-/** A font stack's first family, unquoted: `"Inter", sans-serif` is Inter. */
+/** Families that name no typeface an image model could draw. */
+const GENERIC =
+  /^(var\(|(ui-)?(sans-serif|serif|monospace|rounded)$|system-ui$|-apple-system$|cursive$|fantasy$)/i;
+
+/**
+ * A font stack's first named typeface, unquoted: `"Inter", sans-serif` is
+ * Inter. A CSS variable (an imported next/font stack) or a generic family
+ * names none, so it is "".
+ */
 const family = (stack: string): string =>
-  (stack.split(",")[0] ?? "").trim().replace(/^["']|["']$/g, "");
+  stack
+    .split(",")
+    .map((f) => f.trim().replace(/^["']|["']$/g, ""))
+    .find((f) => f && !GENERIC.test(f))
+    // `var(--font-sans, Inter)` splits into `Inter)`.
+    ?.replace(/\)+$/, "")
+    .replace(/^["']|["']$/g, "") ?? "";
 
 /**
  * A Look in the words an image model draws from: its main colours as hex, its

@@ -293,6 +293,18 @@ domSuite("sketchbook entry points", () => {
     await pickAgent();
     expect(begun[1]?.body.scope).toBe("all");
     expect(begun[1]?.body.board).toBeUndefined();
+    // Changing something specific keeps the rest of the followed board's look.
+    await interact(() => scopeCard("Something specific")?.click());
+    const changes = $("[data-start-scope] textarea") as HTMLTextAreaElement | null;
+    if (changes) {
+      await interact(() => {
+        const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+        set?.call(changes, "a denser header");
+        changes.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    }
+    await pickAgent();
+    expect(begun[2]?.body).toMatchObject({ scope: "custom", board: "home-b", look: "default" });
   });
 
   test("something new follows the board too, or takes a new look", async () => {

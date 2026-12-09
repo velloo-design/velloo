@@ -719,6 +719,25 @@ test("keeping the look: the first directions get a layouts board, and a sketch m
   expect(t.ctx.folder.screens.has("sketch-poster")).toBe(false);
 });
 
+test("a sketch goes when another screen replaces it, and stays while a direction still shows it", async () => {
+  await updateSketchbook(t.ctx, id, { scope: "layout", brief: BRIEF });
+  await updateSketchbook(t.ctx, id, { directions: DIRECTIONS.slice(0, 2) });
+  for (const s of ["home", "sketch-a", "sketch-b"]) await addScreen(t.ctx, { name: s, id: s });
+  await updateSketchbook(t.ctx, id, {
+    directions: [
+      { id: "poster", sketch: "sketch-a" },
+      { id: "instrument", sketch: "sketch-a" },
+    ],
+  });
+  // Both show sketch-a: removing one leaves it for the other.
+  await updateSketchbook(t.ctx, id, { removeDirections: ["poster"] });
+  expect(t.ctx.folder.screens.has("sketch-a")).toBe(true);
+  // A new sketch recorded in its place takes the old one with it.
+  await updateSketchbook(t.ctx, id, { directions: [{ id: "instrument", sketch: "sketch-b" }] });
+  expect(t.ctx.folder.screens.has("sketch-a")).toBe(false);
+  expect(t.ctx.folder.screens.has("sketch-b")).toBe(true);
+});
+
 test("a sketchbook that keeps the look builds on its own board and makes no Look", async () => {
   const { boardId } = await boardWithPage();
   const made = await createSketchbook(t.ctx, { scope: "layout", board: boardId });
@@ -741,6 +760,16 @@ test("a sketchbook that keeps the look builds on its own board and makes no Look
   expect(step).toContain('Every direction keeps the Look "default"');
   expect(step).toContain("Don't change the Look's tokens");
   expect(step).not.toContain("its tokens,");
+});
+
+test("a Look's typefaces are named, never a CSS variable or a generic family", () => {
+  const theme = t.ctx.folder.theme;
+  const words = (fontFamily: Record<string, string>) =>
+    lookInWords({ ...theme, typography: { ...theme.typography, fontFamily } });
+  expect(
+    words({ sans: "var(--font-grotesk), sans-serif", serif: "var(--font-serif, Lora)" }),
+  ).toContain("; Lora type");
+  expect(words({ sans: '"Inter", system-ui', mono: "ui-monospace" })).toContain("; Inter type");
 });
 
 test("a layout's mock is drawn in the look it keeps: its colours as hex, its type and corners", async () => {

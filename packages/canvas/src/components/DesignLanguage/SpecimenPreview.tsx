@@ -262,6 +262,8 @@ export function SpecimenFrame({
 
 /** The nearest box around `el` that a wheel's `dy` would still move. */
 function scrollingAncestor(el: HTMLElement | null, dy: number): HTMLElement | null {
+  // A sideways swipe is for the preview itself: nothing around it scrolls sideways.
+  if (dy === 0) return null;
   for (let node = el?.parentElement ?? null; node; node = node.parentElement) {
     const { overflowY } = getComputedStyle(node);
     if (overflowY !== "auto" && overflowY !== "scroll") continue;

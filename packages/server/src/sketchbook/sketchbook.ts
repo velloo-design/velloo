@@ -627,14 +627,29 @@ export async function updateSketchbook(
       }
     }
   }
-  // A removed direction's layout sketch goes with it, unless it became a screen of the design's.
-  const sketches = body.removeDirections?.length
-    ? ((await readSketchbook(root, id))?.sketchbook.directions ?? []).flatMap((d) =>
-        body.removeDirections?.includes(d.id) && d.sketch ? [d.sketch] : [],
-      )
-    : [];
+  // A layout sketch a direction no longer shows (the direction removed, or
+  // another screen recorded in its place) goes, unless it became a screen of
+  // the design's or another direction still shows it.
+  const replaced = (d: SketchbookDirection): boolean =>
+    Boolean(body.removeDirections?.includes(d.id)) ||
+    (body.directions ?? []).some(
+      (p) => p.id === d.id && p.sketch !== undefined && p.sketch !== d.sketch,
+    );
+  const sketches =
+    body.removeDirections?.length || body.directions?.some((p) => p.sketch !== undefined)
+      ? ((await readSketchbook(root, id))?.sketchbook.directions ?? []).flatMap((d) =>
+          d.sketch && replaced(d) ? [d.sketch] : [],
+        )
+      : [];
   const edited = failed ? err(failed) : await editSketchbook(ctx, id, body, added);
-  if (edited.ok && sketches.length > 0) await dropSketches(ctx, sketches, edited.value);
+  if (edited.ok && sketches.length > 0) {
+    const shown = new Set(edited.value.directions.flatMap((d) => (d.sketch ? [d.sketch] : [])));
+    await dropSketches(
+      ctx,
+      sketches.filter((s) => !shown.has(s)),
+      edited.value,
+    );
+  }
   const r = edited.ok ? await withSketchBoard(ctx, id, edited.value) : edited;
   // A removed direction's images go with it, a removed reference's image with
   // it, and the files of references that were made but not recorded.
@@ -907,10 +922,6 @@ export async function linkBuiltScreens(ctx: MutationContext, boardId: string): P
   }
 }
 
-/**
- * Delete a sketchbook and every image drawn for it. The person confirms
- * this on the canvas; the screens it built stay.
- */
 /** Board names are short; the sketchbook's name is cut to fit. */
 const sketchBoardName = (sketchbook: SketchbookFile): string => {
   const name = sketchbookName(sketchbook);
@@ -936,11 +947,25 @@ async function withSketchBoard(
     name: sketchBoardName(sketchbook),
     ...(look === "default" ? {} : { theme: look }),
   });
-  if (!made.ok) return made;
-  return change(ctx, id, (current) => {
-    const next = { ...current, sketchBoard: made.value.boardId };
-    return ok({ next, value: next });
+  // The directions are saved already: a board that couldn't be made is
+  // made by the next update, and this one still succeeded.
+  if (!made.ok) {
+    console.error("velloo: could not make the layouts board", made.error);
+    return ok(sketchbook);
+  }
+  const boardId = made.value.boardId;
+  // Another update may have made one while this one was being made.
+  const set = await change(ctx, id, (current) => {
+    const held = current.sketchBoard && ctx.folder.boards.has(current.sketchBoard);
+    const next = held ? current : { ...current, sketchBoard: boardId };
+    return ok({ next, value: { next, spare: held } });
   });
+  if (!set.ok) return set;
+  if (set.value.spare) {
+    const removed = await removeBoard(ctx, { boardId });
+    if (!removed.ok) console.error(`velloo: could not remove board ${boardId}`, removed.error);
+  }
+  return ok(set.value.next);
 }
 
 /**
@@ -968,6 +993,10 @@ async function dropSketches(
   }
 }
 
+/**
+ * Delete a sketchbook and every image drawn for it. The person confirms
+ * this on the canvas; the screens it built stay.
+ */
 export async function deleteSketchbook(
   ctx: MutationContext,
   id: string,

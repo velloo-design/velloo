@@ -196,12 +196,17 @@ export function StartPage({ start }: { start: StartRequest }) {
     if (scopeTouched || follow === undefined) return;
     setScopeState(follow ? "layout" : "all");
   }, [follow, scopeTouched]);
-  const following = askScope && scope === "layout" && follow ? follow : null;
+  // What the person asks to change keeps the rest of this board's look too.
+  const following = askScope && scope !== "all" && follow ? follow : null;
   const goals = GOALS[kind];
   const goalPicked = choice === OTHER || (choice && goals?.goals.includes(choice)) ? choice : null;
   const goal = goalPicked === OTHER ? own : (goalPicked ?? "");
   const text = startPrompt(subject, origin, goal);
-  const blocked = missing(kind, { page, component, request }, { asked: askScope, scope, changes });
+  // Until the board's look is read, the scope hasn't settled on following it.
+  const blocked =
+    follow === undefined
+      ? "Reading the board's look…"
+      : missing(kind, { page, component, request }, { asked: askScope, scope, changes });
 
   return (
     <div className="flex-1 overflow-y-auto p-10" data-sketchbook-start={kind}>
