@@ -670,15 +670,16 @@ test("a build a direction isn't ready for makes no board, so the retry makes eac
 
   await updateSketchbook(t.ctx, id, {
     directions: [
-      { id: "instrument", proposal: { tokens: { "colors.primary.DEFAULT": "#ff5a00" }, fonts: [] } },
+      {
+        id: "instrument",
+        proposal: { tokens: { "colors.primary.DEFAULT": "#ff5a00" }, fonts: [] },
+      },
     ],
   });
   const built = await buildSketchbook(t.ctx, id, { generateImages: false, instructions: "" });
   if (!built.ok) throw new Error(JSON.stringify(built.error));
   expect(t.ctx.folder.boards.size).toBe(boardsBefore + 2);
-  const looksFromHere = [...t.ctx.folder.looks.values()].filter(
-    (l) => l.origin?.sketchbook === id,
-  );
+  const looksFromHere = [...t.ctx.folder.looks.values()].filter((l) => l.origin?.sketchbook === id);
   expect(looksFromHere).toHaveLength(2);
 });
 
