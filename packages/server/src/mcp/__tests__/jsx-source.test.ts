@@ -294,6 +294,28 @@ export default function Page() {
     expect(notes.join(" ")).toContain("useState");
   });
 
+  test("a function inside a prop's data is dropped and named, not passed on as an object", () => {
+    const source = `const columns = [
+  { title: "Team", dataIndex: "team", render: (team) => <b>{team}</b> },
+  { title: "Value", dataIndex: "value", align: "right", render: (v) => <b>{v}</b> },
+];
+export default function Page() {
+  return <Table columns={columns} dataSource={[{ team: "Aurora", value: "$1" }]} />;
+}`;
+    const { root, notes } = readJsxSource(source);
+    expect(shape(root)).toEqual([
+      "Table",
+      {
+        columns: [
+          { title: "Team", dataIndex: "team" },
+          { title: "Value", dataIndex: "value", align: "right" },
+        ],
+        dataSource: [{ team: "Aurora", value: "$1" }],
+      },
+    ]);
+    expect(notes.join(" ")).toContain("columns[].render ×2");
+  });
+
   test("a library's state hook is read as the value its call holds", () => {
     const source = `import { useDisclosure, useToggle, useInputState, useCounter } from "@mantine/hooks";
 
