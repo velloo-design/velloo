@@ -379,9 +379,11 @@ describe("setTokens (bulk)", () => {
         { path: "colors.border", value: "oklch(1 0 0 / 10%)" },
         { path: "palette.brand", value: "rebeccapurple" },
         { path: "colors.input", value: "color-mix(in oklch, red 40%, white)" },
+        { path: "colors.primary.DEFAULT", value: "hsl(var(--primary))" },
+        { path: "palette.brand-soft", value: "oklch(from var(--brand) l c h / 50%)" },
       ]),
     );
-    expect(fine.applied).toHaveLength(4);
+    expect(fine.applied).toHaveLength(6);
   });
 
   test("a one-colour slot given a foreground becomes the pair, keeping its colour", async () => {

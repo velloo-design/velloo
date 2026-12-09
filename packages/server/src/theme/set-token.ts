@@ -145,8 +145,10 @@ function typoOf(path: string): string {
 }
 
 const COLOR_GROUPS = /^(colors|colorsDark|palette|paletteDark)\./;
-// Forms a stylesheet resolves but a parser can't evaluate on its own.
-const DEFERRED_COLOR = /^(var|color-mix|light-dark)\(|^(currentcolor|inherit)$/i;
+// Forms a stylesheet resolves but a parser can't evaluate on its own: a var
+// anywhere (`hsl(var(--primary))`), relative colour, mixing, keywords.
+const DEFERRED_COLOR =
+  /\bvar\(|\(\s*from\s|^(color-mix|light-dark)\(|^(currentcolor|inherit|transparent)$/i;
 
 /**
  * Why a value written to a colour token isn't a colour, or null. The schema
