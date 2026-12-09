@@ -248,7 +248,6 @@ function alignedChanged(
   height: number,
   threshold: number,
 ): number {
-  const maxDelta = 35215 * threshold * threshold;
   let remaining = 0;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -262,8 +261,11 @@ function alignedChanged(
           const nx = x + dx;
           if (nx < 0 || nx >= width || (dx === 0 && dy === 0)) continue;
           const there = (ny * width + nx) * 4;
-          if (colorDelta(b, a, here, there) <= maxDelta) matched = true;
-          else if (colorDelta(a, b, here, there) <= maxDelta) matched = true;
+          if (
+            withinThreshold(b, a, here, there, threshold) ||
+            withinThreshold(a, b, here, there, threshold)
+          )
+            matched = true;
         }
       }
       if (!matched) remaining++;
@@ -272,18 +274,43 @@ function alignedChanged(
   return remaining;
 }
 
-/** Perceptual (YIQ) distance between two opaque pixels — pixelmatch's metric. */
-function colorDelta(a: Buffer, b: Buffer, ai: number, bi: number): number {
-  const r1 = a[ai] as number;
-  const g1 = a[ai + 1] as number;
-  const b1 = a[ai + 2] as number;
-  const r2 = b[bi] as number;
-  const g2 = b[bi + 1] as number;
-  const b2 = b[bi + 2] as number;
-  const y = 0.29889531 * (r1 - r2) + 0.58662247 * (g1 - g2) + 0.11448223 * (b1 - b2);
-  const i = 0.59597799 * (r1 - r2) - 0.2741761 * (g1 - g2) - 0.32180189 * (b1 - b2);
-  const q = 0.21147017 * (r1 - r2) - 0.52261711 * (g1 - g2) + 0.31114694 * (b1 - b2);
-  return 0.5053 * y * y + 0.299 * i * i + 0.1957 * q * q;
+const LINEAR = Float64Array.from({ length: 256 }, (_, i) => {
+  const c = i / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+});
+
+/** Cube-rooted LMS plus toe-corrected OKLab lightness of an opaque sRGB pixel. */
+function oklab(px: Buffer, i: number): [number, number, number, number] {
+  const r = LINEAR[px[i] as number] as number;
+  const g = LINEAR[px[i + 1] as number] as number;
+  const b = LINEAR[px[i + 2] as number] as number;
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+  const k1 = 0.206;
+  const k2 = 0.03;
+  const k3 = (1 + k1) / (1 + k2);
+  const x = k3 * L - k1;
+  return [l, m, s, 0.5 * (x + Math.sqrt(x * x + 4 * k2 * k3 * L))];
+}
+
+/**
+ * Whether two opaque pixels are within `threshold` of each other — pixelmatch's
+ * metric (OKLab HyAB: |ΔLr| + √(Δa² + Δb²)), so the realignment pass agrees
+ * with the diff it refines.
+ */
+function withinThreshold(a: Buffer, b: Buffer, ai: number, bi: number, threshold: number): boolean {
+  const [l1, m1, s1, lr1] = oklab(a, ai);
+  const [l2, m2, s2, lr2] = oklab(b, bi);
+  const rest = threshold - Math.abs(lr1 - lr2);
+  if (rest < 0) return false;
+  const dl = l1 - l2;
+  const dm = m1 - m2;
+  const ds = s1 - s2;
+  const da = 1.9779984951 * dl - 2.428592205 * dm + 0.4505937099 * ds;
+  const db = 0.0259040371 * dl + 0.7827717662 * dm - 0.808675766 * ds;
+  return da * da + db * db <= rest * rest;
 }
 
 /** Crop a PNG buffer to a region (clamped to image bounds). */
