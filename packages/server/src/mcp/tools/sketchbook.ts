@@ -37,8 +37,8 @@ import { errorResult, jsonResult, type McpContent, type McpResult, toMcp } from 
  */
 
 /**
- * The brief's copy, page and a direction's layout past their target: kept, and
- * cropped from the end only for a model that takes shorter prompts.
+ * The brief's copy, page and notes and a direction's layout past their target:
+ * kept, and cropped (the copy) only for a model that takes shorter prompts.
  */
 function longFields(body: UpdateSketchbookBody): string[] {
   const over = [
@@ -47,9 +47,10 @@ function longFields(body: UpdateSketchbookBody): string[] {
       overTarget({ layout: d.layout }).map((o) => ({ ...o, of: `direction ${d.id}` })),
     ),
   ];
-  return over.map(
-    (o) =>
-      `${o.of} ${o.field} is ${o.length} characters, over the ${o.limit} every image model takes whole: kept, and its end cropped for a model that takes shorter prompts. Shorten it to keep control of what is cut.`,
+  return over.map((o) =>
+    o.field === "notes"
+      ? `${o.of} notes are ${o.length} characters, over the ${o.limit} every image model takes whole: kept, and a model that takes shorter prompts gets that much less of the page's copy. Shorten them unless they are the person's own words.`
+      : `${o.of} ${o.field} is ${o.length} characters, over the ${o.limit} every image model takes whole: kept, and its end cropped for a model that takes shorter prompts. Shorten it to keep control of what is cut.`,
   );
 }
 
