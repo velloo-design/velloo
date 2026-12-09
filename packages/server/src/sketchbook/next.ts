@@ -3,6 +3,8 @@ import {
   activeDirections,
   designDirections,
   inUse,
+  keepsLook,
+  keptLook,
   latestOf,
   PAGE_IMAGE_KINDS,
   type SketchbookDirection,
@@ -38,16 +40,40 @@ const NUMBERS = ["one", "two", "three", "four", "five", "six"];
 function proposeStep(sketchbook: SketchbookFile): string {
   const n = sketchbook.directionCount;
   const count = n === 1 ? "one direction" : `${NUMBERS[n - 1] ?? n} directions`;
+  const part = sketchbook.component.trim()
+    ? " Each redesigns only the part of the page the brief names; the rest of the page stays as it is."
+    : "";
+  if (keepsLook(sketchbook)) {
+    const differ = n === 1 ? "" : " that differ from each other in structure";
+    return `Propose ${count}${differ} (update_sketchbook { directions }): each a different way to lay the page out, not a new look. Its \`description\` says what changes and why (what leads, the hierarchy, the density, what the page gets better at), its \`layout\` the sections top to bottom.${keepWords(sketchbook)}${part} ${sketchStep(sketchbook)}`;
+  }
   const look = sketchbook.subject === "look";
   const differ =
     n === 1
       ? ""
       : look
         ? " that differ from each other in palette (hex values) and type pairing (Google Fonts)"
-        : sketchbook.scope === "layout"
-          ? " that differ from each other in layout"
-          : " that differ from each other and from what the app looks like now";
-  return `Propose ${count}${differ} (update_sketchbook { directions }), each with its proposal.${look ? "" : scopeWords(sketchbook)}${sketchbook.component.trim() ? " Each redesigns only the part of the page the brief names; the rest of the page stays as it is." : ""}`;
+        : " that differ from each other and from what the app looks like now";
+  return `Propose ${count}${differ} (update_sketchbook { directions }), each with its proposal.${look ? "" : scopeWords(sketchbook)}${part}`;
+}
+
+/** What a sketchbook that keeps the look keeps, said once. */
+function keepWords(sketchbook: SketchbookFile): string {
+  const look = keptLook(sketchbook);
+  const read = look === "default" ? "get_theme" : `get_theme { theme: "${look}" }`;
+  return ` Every direction keeps the Look "${look}" (${read}): its palette, type and shape stay, so give no direction a proposal and name no colours or fonts.`;
+}
+
+/**
+ * Showing a layout direction: a rough screen per direction on the sketch
+ * board, in the kept Look, which the canvas shows beside the page as it is.
+ */
+function sketchStep(sketchbook: SketchbookFile): string {
+  const board = sketchbook.sketchBoard ? `, boardId: "${sketchbook.sketchBoard}"` : "";
+  const before = sketchbook.page?.screenId
+    ? ` beside the page as it is (screen ${sketchbook.page.screenId}: read it with get_screen { mode: "jsx" } and start from it)`
+    : "";
+  return `Then show each one as a layout sketch: compose a screen per direction (compose { screenId: "sketch-<direction id>", mode: "replace"${board}, jsx }) laying the brief's real copy out as its \`layout\` says, from the app's own components and the theme's classes, never hex. Sections, hierarchy and density matter here, not polish: placeholder boxes stand in for photographs. Record each one (update_sketchbook { directions: [{ id, sketch: screenId }] }); the canvas shows it${before}.`;
 }
 
 /** A kept look keeps its contrast too: `underAA` leaves out the pairs the app's theme already has. */
@@ -60,11 +86,9 @@ const OWN_PAIRS =
  * fonts unchanged, so its Look is the app's own.
  */
 function scopeWords(sketchbook: SketchbookFile): string {
-  if (sketchbook.scope === "layout")
-    return ` The person wants the layout redesigned, not the look: keep the app's palette and type. Each proposal copies the current theme's colours and fonts unchanged (get_theme); the directions differ in composition, hierarchy, density and imagery.${OWN_PAIRS}`;
   const changes = sketchbook.changes.trim();
   if (sketchbook.scope === "custom" && changes)
-    return ` The person said what to change: "${changes}". Change that, and keep the rest of the app's look; a proposal keeps the current theme's tokens wherever what they asked leaves them alone.${OWN_PAIRS}`;
+    return ` The person said what to change: "${changes}". Change that, and keep the rest of the app's look; a proposal keeps the tokens of the Look "${keptLook(sketchbook)}" wherever what they asked leaves them alone.${OWN_PAIRS}`;
   return "";
 }
 
@@ -82,7 +106,7 @@ function briefWords(sketchbook: SketchbookFile): string {
   }
   const wishes =
     sketchbook.scope === "layout"
-      ? " Put in `notes` that the palette and type stay."
+      ? ` Put in \`notes\` that the look stays: the Look "${keptLook(sketchbook)}"'s palette, type and shape.`
       : sketchbook.scope === "custom" && sketchbook.changes.trim()
         ? ` Put what they want changed in \`notes\`: "${sketchbook.changes.trim()}".`
         : "";
@@ -167,7 +191,16 @@ export function nextStep(
         if (sketchbook.stage === "brief") {
           return `The brief is written: stop, tell the person to read it on the canvas${at}, correct anything that's wrong and pick how many directions to see, and wait for them to ask.`;
         }
-        return `${proposeStep(sketchbook)} ${tokensStep()}${fromReferences(sketchbook)}`;
+        return keepsLook(sketchbook)
+          ? `${proposeStep(sketchbook)}${fromReferences(sketchbook)}`
+          : `${proposeStep(sketchbook)} ${tokensStep()}${fromReferences(sketchbook)}`;
+      }
+      if (keepsLook(sketchbook)) {
+        const unsketched = active.filter((d) => !d.sketch);
+        if (unsketched.length > 0) {
+          return `Sketch ${unsketched.map((d) => d.id).join(", ")}. ${sketchStep(sketchbook)} Then stop, tell the person to compare the layouts on the canvas${at} and keep the ones worth designing, and wait.`;
+        }
+        return `Every direction has its layout sketch: stop, tell the person to compare them on the canvas${at} and keep the ones worth designing, and wait. When they ask to change one, revise its words and its sketch (compose on the same screen).`;
       }
       const unproposed = active.filter((d) => !d.proposal);
       if (unproposed.length > 0) {
@@ -216,6 +249,7 @@ const noun = (kind: string) => (kind === "mock" ? "mock" : kindLabel(kind).toLow
  */
 export function screensStep(sketchbook: SketchbookFile): string {
   const directions = designDirections(sketchbook).map(inUse);
+  const kept = keepsLook(sketchbook);
   const count = sketchbook.screenCount;
   const per = (d: SketchbookDirection) => {
     const kinds = [...new Set(d.images.map((i) => i.kind))].filter(
@@ -230,7 +264,10 @@ export function screensStep(sketchbook: SketchbookFile): string {
       .map((i) => `the ${noun(i.kind)} ${i.path}`);
     const built = sketchbook.outputs.filter((o) => o.direction === d.id).map((o) => o.screen);
     const images = [...inspiration, ...pages];
-    return `"${d.title}" (${d.id}): its description and layout, its tokens, ${images.length > 0 ? images.join(", ") : "no images (design it from its words)"}${built.length > 0 ? `; already built as ${built.map((s) => `screen ${s}`).join(", ")}` : ""}`;
+    const from = kept
+      ? `its description and layout, ${d.sketch ? `its layout sketch (screen ${d.sketch})` : "no sketch"}${images.length > 0 ? `, ${images.join(", ")}` : ""}`
+      : `its description and layout, its tokens, ${images.length > 0 ? images.join(", ") : "no images (design it from its words)"}`;
+    return `"${d.title}" (${d.id}): ${from}${built.length > 0 ? `; already built as ${built.map((s) => `screen ${s}`).join(", ")}` : ""}`;
   };
   const boards = directions.flatMap((d) => {
     const board = sketchbook.buildBoards[d.id];
@@ -248,10 +285,16 @@ export function screensStep(sketchbook: SketchbookFile): string {
     withImages
       ? "Open each image (its `file` in get_sketchbook: these paths are the design folder's) and look at it closely. The mocks show the page in the look; the mood board and other inspiration show its system (palette, type, components, imagery): take colours, faces and details from them where they are clearer than a mock's. They are inspiration, not a spec: take their art direction (palette, type, composition, density, mood) and compose the page from the app's own components and the design's rules rather than copying a picture, coloured with the Look's tokens (`bg-accent`; in a pattern, the theme's CSS variables), never hex. Use the brief's real copy; anything an image invented is sample data, to list. Screenshot each screen and compare it with the images."
       : "",
-    directions.some((d) => d.images.length === 0)
+    kept
+      ? `Every direction keeps the Look "${keptLook(sketchbook)}": start each screen from its layout sketch (get_screen { mode: "jsx" }) and finish it as the real page — the app's own components, the theme's classes, the design's rules, the brief's real copy, and real art where the sketch has placeholder boxes — on a new screenId, leaving the sketch where it is. Don't change the Look's tokens. Screenshot each screen beside the page as it is${sketchbook.page?.screenId ? ` (screen ${sketchbook.page.screenId})` : ""}.`
+      : "",
+    !kept && directions.some((d) => d.images.length === 0)
       ? "For a direction with no images, lay the brief's page out as its `layout` says, in the look its `description` gives, from the app's own components and the design's rules. Its tokens are already its board's Look: colour with the theme's classes (`bg-primary`), never hex. Use the brief's real copy, then screenshot the screen and check it against the description."
       : "",
-    boards.length > 0
+    boards.length > 0 && kept
+      ? `Put the screens on the board the person is watching (compose with \`boardId\`): ${boards.join(", ")}.`
+      : "",
+    boards.length > 0 && !kept
       ? `Put each direction's screens on its board (compose with \`boardId\`), which the person is watching: ${boards.join(", ")}. Each board is on the direction's Look, holding its proposed tokens: ${withImages ? "where the images differ, change that Look" : "to change a colour, change that Look"} (set_theme { theme }, named in get_board), never the default theme.`
       : "",
     sketchbook.subject === "look" && !sketchbook.brief?.page.trim()

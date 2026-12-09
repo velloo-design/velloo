@@ -353,7 +353,7 @@ function FromSketchbook({ boardId, onClose }: { boardId: string; onClose: () => 
             }
             onPick={(kind) => {
               onClose();
-              void sketchbookFromBoard(kind, page).catch((err) =>
+              void sketchbookFromBoard(kind, page, boardId).catch((err) =>
                 toastError(err, "Could not start a sketchbook"),
               );
             }}

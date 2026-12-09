@@ -181,6 +181,8 @@ export {
   findSketchbookImage,
   imagesOf,
   inUse,
+  keepsLook,
+  keptLook,
   latestOf,
   mockDirections,
   PAGE_IMAGE_KINDS,

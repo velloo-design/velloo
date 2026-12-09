@@ -509,6 +509,7 @@ export const IFRAME_RUNTIME = String.raw`
     else if (msg.type === 'setChromeScale') setChromeScale(msg.scale);
     else if (msg.type === 'applySnippetFocus') applySnippetFocus(msg.snippetId);
     else if (msg.type === 'restoreScroll') window.scrollTo(msg.x || 0, msg.y || 0);
+    else if (msg.type === 'scrollBy') window.scrollBy(msg.x || 0, msg.y || 0);
     else if (msg.type === 'setOverride') setOverride(msg.id, msg.tag, msg.value);
   }
 

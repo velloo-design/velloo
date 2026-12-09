@@ -55,7 +55,7 @@ what to avoid) and write the copy with the user before any direction.
   density, colour temperature, type family. Make one a stretch. Three shades of
   the same tasteful minimalism is one direction.
 - **Away from what the app has.** Read its current theme first; a direction
-  that restates it wastes the user's pick.
+  that restates it wastes the user's pick. (Unless the look stays: see below.)
 - **Drawable.** Hex values for the palette, the kind of typeface, the textures,
   the imagery, two or three motifs ("trail badges and ticket stubs"). An image
   model draws nouns, not "modern and clean".
@@ -70,6 +70,24 @@ what to avoid) and write the copy with the user before any direction.
   sites they like), open each `file` and read its `note` before proposing, and
   draw at least one direction from them: name its source in the description
   and list the reference ids in its `references`, so they go to the image model.
+
+## When the look stays
+
+A redesign often has to fit what is already there: the person keeps a
+board's look (**Follow “board”** on the canvas, the default whenever a
+board exists), and `scope` is `layout`. Then a direction is a layout, not
+a look:
+
+- **Different structures.** Vary what leads, the order of the sections, the
+  density and the hierarchy, not the palette or the type. No `proposal`,
+  no hex values: the Look named by `look` supplies them.
+- **Sketched, not drawn.** Compose each one as a rough screen on the
+  sketchbook's `sketchBoard` from the app's own components and the brief's
+  real copy, and record it as the direction's `sketch`. It costs no
+  credits, and the person compares it with the page as it is.
+- **Built where the page lives.** The screens go on the followed board,
+  finished from the kept sketches, and no Look is made. Leave the Look's
+  tokens alone.
 
 ## Several sketchbooks
 

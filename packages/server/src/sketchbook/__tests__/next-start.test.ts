@@ -39,16 +39,38 @@ describe("a sketchbook's start in the agent's next step", () => {
     );
   });
 
-  test("layout only keeps the app's palette and type, in the brief and every proposal", () => {
-    const sketchbook = book({ scope: "layout", page: { label: "/pricing" } });
-    expect(briefStep(sketchbook)).toContain("the palette and type stay");
-    const step = next({
-      ...sketchbook,
-      brief: BRIEF,
-      stage: "directions",
+  test("layout only keeps the board's Look: directions are layouts, each sketched as a screen", () => {
+    const sketchbook = book({
+      scope: "layout",
+      look: "night",
+      sketchBoard: "b-layouts",
+      page: { label: "/pricing", screenId: "pricing" },
     });
-    expect(step).toContain("differ from each other in layout");
-    expect(step).toContain("keep the app's palette and type");
+    expect(briefStep(sketchbook)).toContain('the look stays: the Look "night"');
+    const step = next({ ...sketchbook, brief: BRIEF, stage: "directions" });
+    expect(step).toContain("differ from each other in structure");
+    expect(step).toContain('Every direction keeps the Look "night" (get_theme { theme: "night" })');
+    expect(step).toContain("give no direction a proposal");
+    expect(step).toContain('boardId: "b-layouts"');
+    expect(step).toContain("screen pricing");
+    expect(step).not.toContain("A proposal is the direction's look as tokens");
+  });
+
+  test("a layout direction waits for its sketch, not for tokens", () => {
+    const direction = { id: "split", title: "Split", description: "Plans lead" };
+    const base = book({ scope: "layout", brief: BRIEF, stage: "directions" });
+    const unsketched = next(
+      SketchbookFileSchema.parse({ ...base, directions: [direction] }) as SketchbookFile,
+    );
+    expect(unsketched).toStartWith("Sketch split.");
+    expect(unsketched).not.toContain("Propose tokens");
+    const sketched = next(
+      SketchbookFileSchema.parse({
+        ...base,
+        directions: [{ ...direction, sketch: "sketch-split" }],
+      }) as SketchbookFile,
+    );
+    expect(sketched).toStartWith("Every direction has its layout sketch");
   });
 
   test("something specific to change is said in the brief and the directions", () => {

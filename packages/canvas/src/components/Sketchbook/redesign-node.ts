@@ -16,9 +16,10 @@ export function nodeStart(selection: { screenId: string; path: string }, node: N
     screenId: selection.screenId,
     ...(route ? { route } : {}),
   };
-  if (selection.path === "") return { kind: "page", page };
+  const board = s.currentBoardId ?? undefined;
+  if (selection.path === "") return { kind: "page", page, board };
   const name = isRepoNode(node) ? node.$repo.exportName : "$ref" in node ? String(node.$ref) : "";
   const id = nodeId(node);
   const component = [name, id && id !== name ? `“${id}”` : ""].filter(Boolean).join(" ");
-  return { kind: "component", page, component };
+  return { kind: "component", page, component, board };
 }

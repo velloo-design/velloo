@@ -19,6 +19,8 @@ import {
   EMPTY_SKETCHBOOK,
   findSketchbookImage,
   inUse,
+  keepsLook,
+  keptLook,
   latestOf,
   PAGE_IMAGE_KINDS,
   referencesOf,
@@ -43,6 +45,8 @@ import {
 import { readLooks, themeByName } from "../design-folder.ts";
 import { writeJsonAtomic } from "../fs.ts";
 import { hostHasApp } from "../host-app.ts";
+import { addBoard, removeBoard } from "../mutations/api/boards.ts";
+import { removeScreen } from "../mutations/api/screens.ts";
 import { badRequest, type MutationError } from "../mutations/errors.ts";
 import type { MutationContext } from "../mutations/index.ts";
 import { applyProposal, describeProposalError } from "../theme/proposal.ts";
@@ -53,6 +57,7 @@ import {
   type PromptReference,
   promptWithin,
   revisePrompt,
+  withKeptLook,
 } from "./prompts.ts";
 import { makeReference, referenceId } from "./references.ts";
 
@@ -526,6 +531,8 @@ export async function createSketchbook(
 ): Promise<Result<SketchbookState, MutationError>> {
   const root = ctx.folder.root;
   await settled(root);
+  const kept = keptFrom(ctx, body);
+  if (!kept.ok) return kept;
   const id = newSketchbookId();
   const now = new Date().toISOString();
   const sketchbook = SketchbookFileSchema.parse({
@@ -541,6 +548,7 @@ export async function createSketchbook(
     ...(body.changes?.trim() ? { changes: body.changes.trim() } : {}),
     ...(body.request?.trim() ? { request: body.request.trim() } : {}),
     ...(body.component?.trim() ? { component: body.component.trim() } : {}),
+    ...kept.value,
     agentSession: body.agentSession ?? null,
     createdAt: now,
     updatedAt: now,
@@ -549,6 +557,38 @@ export async function createSketchbook(
   ctx.broadcast({ type: "sketchbook-changed", id });
   emitActivity(ctx, "update_sketchbook", {});
   return ok({ id, sketchbook, pending: [], failures: [], promptChars: promptChars(sketchbook) });
+}
+
+/**
+ * The board a sketchbook starts from and the Look it keeps, checked against
+ * the design: a Look left out is the board's own, so "follow this board"
+ * needs only the board.
+ */
+function keptFrom(
+  ctx: MutationContext,
+  body: { board?: string | null | undefined; look?: string | null | undefined },
+): Result<{ board?: string | null; look?: string | null }, MutationError> {
+  const out: { board?: string | null; look?: string | null } = {};
+  if (body.board !== undefined) {
+    if (body.board !== null && !ctx.folder.boards.has(body.board)) {
+      return err(badRequest(`There's no board "${body.board}".`));
+    }
+    out.board = body.board;
+  }
+  const look =
+    body.look !== undefined
+      ? body.look
+      : body.board
+        ? (ctx.folder.boards.get(body.board)?.theme ?? "default")
+        : undefined;
+  if (look !== undefined) {
+    if (look !== null && !ctx.folder.themes.has(look)) {
+      const known = [...ctx.folder.themes.keys()].map((t) => `"${t}"`).join(", ");
+      return err(badRequest(`There's no Look "${look}"; the design's are ${known}.`));
+    }
+    out.look = look;
+  }
+  return ok(out);
 }
 
 export async function updateSketchbook(
@@ -587,7 +627,30 @@ export async function updateSketchbook(
       }
     }
   }
-  const r = failed ? err(failed) : await editSketchbook(ctx, id, body, added);
+  // A layout sketch a direction no longer shows (the direction removed, or
+  // another screen recorded in its place) goes, unless it became a screen of
+  // the design's or another direction still shows it.
+  const replaced = (d: SketchbookDirection): boolean =>
+    Boolean(body.removeDirections?.includes(d.id)) ||
+    (body.directions ?? []).some(
+      (p) => p.id === d.id && p.sketch !== undefined && p.sketch !== d.sketch,
+    );
+  const sketches =
+    body.removeDirections?.length || body.directions?.some((p) => p.sketch !== undefined)
+      ? ((await readSketchbook(root, id))?.sketchbook.directions ?? []).flatMap((d) =>
+          d.sketch && replaced(d) ? [d.sketch] : [],
+        )
+      : [];
+  const edited = failed ? err(failed) : await editSketchbook(ctx, id, body, added);
+  if (edited.ok && sketches.length > 0) {
+    const shown = new Set(edited.value.directions.flatMap((d) => (d.sketch ? [d.sketch] : [])));
+    await dropSketches(
+      ctx,
+      sketches.filter((s) => !shown.has(s)),
+      edited.value,
+    );
+  }
+  const r = edited.ok ? await withSketchBoard(ctx, id, edited.value) : edited;
   // A removed direction's images go with it, a removed reference's image with
   // it, and the files of references that were made but not recorded.
   if (
@@ -607,6 +670,8 @@ function editSketchbook(
   added: SketchbookReference[] = [],
 ): Promise<Result<SketchbookFile, MutationError>> {
   return change(ctx, id, (current) => {
+    const kept = keptFrom(ctx, body);
+    if (!kept.ok) return kept;
     let directions = [...current.directions];
     let references = [...current.references];
     for (const patch of body.references ?? []) {
@@ -651,6 +716,7 @@ function editSketchbook(
           images: [],
           proposal: patch.proposal ?? null,
           references: patch.references ?? [],
+          sketch: patch.sketch ?? null,
         });
       } else {
         const d = directions[i] as SketchbookDirection;
@@ -666,7 +732,15 @@ function editSketchbook(
           ...(patch.toDesign !== undefined ? { toDesign: patch.toDesign } : {}),
           ...(patch.proposal !== undefined ? { proposal: patch.proposal } : {}),
           ...(patch.references !== undefined ? { references: patch.references } : {}),
+          ...(patch.sketch !== undefined ? { sketch: patch.sketch } : {}),
         };
+      }
+      if (patch.sketch && !ctx.folder.screens.has(patch.sketch)) {
+        return err(
+          badRequest(
+            `There's no screen "${patch.sketch}" to show direction "${patch.id}"'s layout: compose it first (compose { screenId, mode: "replace", jsx }), then name it here.`,
+          ),
+        );
       }
       const unknownRef = patch.references?.find((r) => !refIds.has(r));
       if (unknownRef !== undefined) {
@@ -766,6 +840,8 @@ function editSketchbook(
       directionCount: body.directionCount ?? current.directionCount,
       scope: body.scope ?? current.scope,
       changes: body.changes ?? current.changes,
+      board: kept.value.board === undefined ? current.board : kept.value.board,
+      look: kept.value.look === undefined ? current.look : kept.value.look,
       agentSession: body.agentSession === undefined ? current.agentSession : body.agentSession,
       brief: body.brief ?? current.brief,
       directions,
@@ -846,6 +922,77 @@ export async function linkBuiltScreens(ctx: MutationContext, boardId: string): P
   }
 }
 
+/** Board names are short; the sketchbook's name is cut to fit. */
+const sketchBoardName = (sketchbook: SketchbookFile): string => {
+  const name = sketchbookName(sketchbook);
+  return `${name.length > 40 ? `${name.slice(0, 39)}…` : name} · Layouts`;
+};
+
+/**
+ * Give a sketchbook that keeps the look, once it has directions, the board
+ * its layout sketches go on, pinned to the kept Look (again, if the person
+ * deleted it).
+ */
+async function withSketchBoard(
+  ctx: MutationContext,
+  id: string,
+  sketchbook: SketchbookFile,
+): Promise<Result<SketchbookFile, MutationError>> {
+  if (!keepsLook(sketchbook) || activeDirections(sketchbook).length === 0) return ok(sketchbook);
+  if (sketchbook.sketchBoard && ctx.folder.boards.has(sketchbook.sketchBoard)) {
+    return ok(sketchbook);
+  }
+  const look = keptLook(sketchbook);
+  const made = await addBoard(ctx, {
+    name: sketchBoardName(sketchbook),
+    ...(look === "default" ? {} : { theme: look }),
+  });
+  // The directions are saved already: a board that couldn't be made is
+  // made by the next update, and this one still succeeded.
+  if (!made.ok) {
+    console.error("velloo: could not make the layouts board", made.error);
+    return ok(sketchbook);
+  }
+  const boardId = made.value.boardId;
+  // Another update may have made one while this one was being made.
+  const set = await change(ctx, id, (current) => {
+    const held = current.sketchBoard && ctx.folder.boards.has(current.sketchBoard);
+    const next = held ? current : { ...current, sketchBoard: boardId };
+    return ok({ next, value: { next, spare: held } });
+  });
+  if (!set.ok) return set;
+  if (set.value.spare) {
+    const removed = await removeBoard(ctx, { boardId });
+    if (!removed.ok) console.error(`velloo: could not remove board ${boardId}`, removed.error);
+  }
+  return ok(set.value.next);
+}
+
+/**
+ * Remove layout sketches nothing else holds: one placed on a board, or
+ * recorded as a screen built from the sketchbook, is the design's now.
+ */
+async function dropSketches(
+  ctx: MutationContext,
+  screens: string[],
+  sketchbook: Pick<SketchbookFile, "outputs" | "sketchBoard">,
+): Promise<void> {
+  const placed = new Set(
+    [...ctx.folder.boards.values()]
+      .filter((b) => b.id !== sketchbook.sketchBoard)
+      .flatMap((b) => b.frames.map((f) => f.screen)),
+  );
+  const built = new Set(sketchbook.outputs.map((o) => o.screen));
+  for (const screenId of screens) {
+    if (placed.has(screenId) || built.has(screenId) || !ctx.folder.screens.has(screenId)) continue;
+    const removed = await removeScreen(ctx, { screenId });
+    // A design's last screen stays, sketch or not.
+    if (!removed.ok && removed.error.kind !== "LastScreen") {
+      console.error(`velloo: could not remove sketch ${screenId}`, removed.error);
+    }
+  }
+}
+
 /**
  * Delete a sketchbook and every image drawn for it. The person confirms
  * this on the canvas; the screens it built stay.
@@ -855,7 +1002,23 @@ export async function deleteSketchbook(
   id: string,
 ): Promise<Result<{ deleted: true }, MutationError>> {
   const root = ctx.folder.root;
-  if (!(await readSketchbook(root, id))) return err(missing(id));
+  const read = await readSketchbook(root, id);
+  if (!read) return err(missing(id));
+  if (!read.problem) {
+    await dropSketches(
+      ctx,
+      read.sketchbook.directions.flatMap((d) => (d.sketch ? [d.sketch] : [])),
+      read.sketchbook,
+    );
+    // The layouts board goes once nothing the person kept is on it.
+    const board = read.sketchbook.sketchBoard
+      ? ctx.folder.boards.get(read.sketchbook.sketchBoard)
+      : undefined;
+    if (board && board.frames.length === 0) {
+      const removed = await removeBoard(ctx, { boardId: board.id });
+      if (!removed.ok) console.error(`velloo: could not remove board ${board.id}`, removed.error);
+    }
+  }
   // What hasn't gone to the image model yet never will: it would be charged
   // for a sketchbook that no longer exists.
   deleted.add(keyOf(root, id));
@@ -1100,12 +1263,16 @@ export async function generateSketchbook(
       { focus: body.focus, ask },
       limit,
     );
+    // A layout's words name no colour: the look it keeps goes with them.
+    const drawn = keepsLook(sketchbook)
+      ? withKeptLook(d, themeByName(ctx.folder, keptLook(sketchbook)))
+      : d;
     const fitted = promptWithin(
       brief,
       limit,
-      (b) => kindPrompt(kind, b, d, sent.options) as string,
+      (b) => kindPrompt(kind, b, drawn, sent.options) as string,
     );
-    const prompt = fitted?.prompt ?? (kindPrompt(kind, brief, d, sent.options) as string);
+    const prompt = fitted?.prompt ?? (kindPrompt(kind, brief, drawn, sent.options) as string);
     for (let i = 0; i < times; i++) {
       jobs.push({
         direction: d,

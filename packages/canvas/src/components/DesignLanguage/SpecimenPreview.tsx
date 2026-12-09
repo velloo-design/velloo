@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { Maximize2 } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type SpecimenScheme, specimenSrc } from "../../api.ts";
 import { IframeChannel } from "../../iframe-channel.ts";
 import { useRenderOrigin } from "../../render-origin.ts";
@@ -7,6 +8,14 @@ import { type ScrollPos, useDoubleBuffer } from "../Frame/useDoubleBuffer.ts";
 import { useIframeOverrides } from "../Frame/useIframeOverrides.ts";
 import { LookImagery } from "../Looks/LookImagery.tsx";
 import { PendingRender } from "../PendingRender.tsx";
+import { Button } from "../ui/button.tsx";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "../ui/dialog.tsx";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group.tsx";
 
 type Show = SpecimenScheme | "both";
@@ -142,12 +151,16 @@ export function SpecimenFrame({
   scheme,
   src,
   rev,
+  expand,
 }: {
   scheme: SpecimenScheme;
   src: string;
   /** Bumped when what `src` renders changed without the url changing. */
   rev: number;
+  /** A title to open it full screen under; without one it has no such button. */
+  expand?: string;
 }) {
+  const [open, setOpen] = useState(false);
   const origin = useRenderOrigin();
   const savedScroll = useRef<ScrollPos | null>(null);
   const { srcs, urls, front, painted, slotRefs, settleSlot } = useDoubleBuffer(src, savedScroll);
@@ -171,6 +184,14 @@ export function SpecimenFrame({
     if (!iframe) return;
     const channel = new IframeChannel(iframe, {
       onReady: () => replayOverrides(channel),
+      // The runtime turns a wheel into a pan request instead of scrolling. A
+      // preview in a list moves the list; one with nothing around it to scroll
+      // (full screen, the stage) scrolls its own page.
+      onParentPan: (dx, dy) => {
+        const pane = scrollingAncestor(box.current, dy);
+        if (pane) pane.scrollBy({ left: dx, top: dy });
+        else channel.send({ type: "scrollBy", x: dx, y: dy });
+      },
       onScrollPos: (x, y) => {
         savedScroll.current = { x, y };
       },
@@ -227,6 +248,70 @@ export function SpecimenFrame({
         ),
       )}
       {painted ? null : <PendingRender />}
+      {expand ? (
+        <>
+          <ExpandButton onClick={() => setOpen(true)} />
+          <FullScreen title={expand} open={open} onOpenChange={setOpen}>
+            <SpecimenFrame scheme={scheme} src={src} rev={rev} />
+          </FullScreen>
+        </>
+      ) : null}
     </div>
+  );
+}
+
+/** The nearest box around `el` that a wheel's `dy` would still move. */
+function scrollingAncestor(el: HTMLElement | null, dy: number): HTMLElement | null {
+  // A sideways swipe is for the preview itself: nothing around it scrolls sideways.
+  if (dy === 0) return null;
+  for (let node = el?.parentElement ?? null; node; node = node.parentElement) {
+    const { overflowY } = getComputedStyle(node);
+    if (overflowY !== "auto" && overflowY !== "scroll") continue;
+    const room = dy > 0 ? node.scrollHeight - node.clientHeight - node.scrollTop : node.scrollTop;
+    if (room > 0) return node;
+  }
+  return null;
+}
+
+/** Opens a preview full screen; it sits over the preview's top-right corner. */
+export function ExpandButton({ onClick }: { onClick: () => void }) {
+  return (
+    <Button
+      type="button"
+      variant="secondary"
+      size="icon-sm"
+      aria-label="Open full screen"
+      title="Open full screen"
+      data-open-full-screen
+      onClick={onClick}
+      className="absolute right-2 top-2 shadow-sm opacity-70 hover:opacity-100 focus-visible:opacity-100"
+    >
+      <Maximize2 aria-hidden />
+    </Button>
+  );
+}
+
+/** A preview at the size of the window, to inspect it whole. */
+function FullScreen({
+  title,
+  open,
+  onOpenChange,
+  children,
+}: {
+  title: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  children: ReactNode;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-none sm:max-w-none w-[96vw] h-[94vh] flex flex-col gap-3 p-4 bg-card">
+        <DialogHeader className="pr-10">
+          <DialogTitle className="text-sm truncate">{title}</DialogTitle>
+          <DialogDescription className="sr-only">Full-screen preview</DialogDescription>
+        </DialogHeader>
+        {open ? <div className="flex flex-1 min-h-0">{children}</div> : null}
+      </DialogContent>
+    </Dialog>
   );
 }

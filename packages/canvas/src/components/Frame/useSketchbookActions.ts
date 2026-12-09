@@ -60,6 +60,7 @@ export function useSketchbookActions(
         .getState()
         .startSketchbook({
           kind: "page",
+          board: boardId,
           page: {
             label: screen.name,
             screenId: screen.id,

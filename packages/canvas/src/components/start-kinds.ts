@@ -79,4 +79,6 @@ export interface StartRequest {
   page?: SketchbookPage | undefined;
   component?: string | undefined;
   request?: string | undefined;
+  /** The board it was started from: the one whose look it follows by default. */
+  board?: string | undefined;
 }

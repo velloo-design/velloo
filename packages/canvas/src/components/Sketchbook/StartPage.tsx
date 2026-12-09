@@ -21,12 +21,15 @@ import { Textarea } from "../ui/textarea.tsx";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group.tsx";
 import { AgentChoices } from "./AgentChoices.tsx";
 import { ChoiceCards } from "./ChoiceCards.tsx";
+import { followCandidate, useFollowBoard } from "./follow.ts";
 import { PagePicker, useHasApp } from "./PagePicker.tsx";
 import { startPrompt } from "./prompts.ts";
 import { type DraftReference, DraftReferences, draftPatches } from "./References.tsx";
 import { SketchbookMark } from "./SketchbookMark.tsx";
 
 type Origin = "existing" | "new";
+
+const EMPTY_BOARDS: never[] = [];
 
 /** The goal choice that opens a box for the person's own words. */
 const OTHER = "other";
@@ -160,7 +163,15 @@ export function StartPage({ start }: { start: StartRequest }) {
   const [lookOrigin, setLookOrigin] = useState<Origin>("existing");
   const [component, setComponent] = useState(start.component ?? "");
   const [request, setRequest] = useState(start.request ?? "");
-  const [scope, setScope] = useState<SketchbookScope>("all");
+  const [scope, setScopeState] = useState<SketchbookScope>("all");
+  // Once the person picks, the default stops following what the start resolves.
+  const [scopeTouched, setScopeTouched] = useState(false);
+  const setScope = (next: SketchbookScope) => {
+    setScopeTouched(true);
+    setScopeState(next);
+  };
+  const [followPicked, setFollowPicked] = useState<string | null>(null);
+  const boards = useCanvas((s) => s.design?.boards ?? EMPTY_BOARDS);
   const [changes, setChanges] = useState("");
   // One of the goals, or OTHER for the person's own words; null for none yet.
   const [choice, setChoice] = useState<string | null>(null);
@@ -173,15 +184,29 @@ export function StartPage({ start }: { start: StartRequest }) {
   const onPage = useCallback((page: SketchbookPage | null) => setPicked(page), []);
 
   const page = known ?? picked;
+  const follow = useFollowBoard(followPicked ?? followCandidate(start.board, page));
   const subject: SketchbookSubject = kind === "look" ? "look" : "page";
   const origin: Origin =
     kind === "look" ? lookOrigin : kind === "new" ? (hasApp ? "existing" : "new") : "existing";
-  const askScope = kind !== "look" && existingThing({ kind, newPage: page?.new ?? newPage });
+  const existing = existingThing({ kind, newPage: page?.new ?? newPage });
+  // Something new asks only whether to follow a board; with none, it starts fresh.
+  const askScope = kind !== "look" && (existing || Boolean(follow));
+  // A start with a board to follow keeps that board's look unless the person says otherwise.
+  useEffect(() => {
+    if (scopeTouched || follow === undefined) return;
+    setScopeState(follow ? "layout" : "all");
+  }, [follow, scopeTouched]);
+  // What the person asks to change keeps the rest of this board's look too.
+  const following = askScope && scope !== "all" && follow ? follow : null;
   const goals = GOALS[kind];
   const goalPicked = choice === OTHER || (choice && goals?.goals.includes(choice)) ? choice : null;
   const goal = goalPicked === OTHER ? own : (goalPicked ?? "");
   const text = startPrompt(subject, origin, goal);
-  const blocked = missing(kind, { page, component, request }, { asked: askScope, scope, changes });
+  // Until the board's look is read, the scope hasn't settled on following it.
+  const blocked =
+    follow === undefined
+      ? "Reading the board's look…"
+      : missing(kind, { page, component, request }, { asked: askScope, scope, changes });
 
   return (
     <div className="flex-1 overflow-y-auto p-10" data-sketchbook-start={kind}>
@@ -304,6 +329,16 @@ export function StartPage({ start }: { start: StartRequest }) {
             onScope={setScope}
             changes={changes}
             onChanges={setChanges}
+            fresh={!existing}
+            follow={
+              follow
+                ? {
+                    board: follow,
+                    boards: boards.filter((b) => !b.archivedAt),
+                    onBoard: setFollowPicked,
+                  }
+                : undefined
+            }
           />
         ) : null}
 
@@ -360,6 +395,7 @@ export function StartPage({ start }: { start: StartRequest }) {
                   origin,
                   page: kind === "look" || kind === "new" ? null : page,
                   ...(askScope ? { scope, ...(scope === "custom" ? { changes } : {}) } : {}),
+                  ...(following ? { board: following.id, look: following.look } : {}),
                   ...(kind === "new" ? { request } : {}),
                   ...(kind === "component" ? { component } : {}),
                 },
