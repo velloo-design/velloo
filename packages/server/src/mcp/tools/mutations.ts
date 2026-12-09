@@ -413,7 +413,7 @@ export function registerMutationTools(
         ...(stateless
           ? {
               states:
-                "No step has a state yet. A step that waits on something — a submit, a payment, a load — usually also shows a `loading` and an `error` screen, and a list an `empty` one: build each from the step with `add_screen { fromScreenId }` and join it with a `state` arrow. Leave it if this flow has none.",
+                "No step has a state yet. A step that waits on something — a submit, a payment, a load — usually also shows a `loading` and an `error` screen, and a list an `empty` one: build each from the step with `add_screen { fromScreenId }` and join it with a `state` arrow. A step drawn here that is already one of those — the same screen loading, failing or confirming — is a state too: resend its arrow with `state`. Leave it if this flow has none.",
             }
           : {}),
       });
