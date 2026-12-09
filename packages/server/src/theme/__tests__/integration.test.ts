@@ -364,6 +364,26 @@ describe("setTokens (bulk)", () => {
     expect(onDisk.colorsDark?.primary).toEqual({ DEFAULT: "#854d0e" });
   });
 
+  test("a colour token takes only a colour", async () => {
+    const r = await setTokens(ctx, [
+      { path: "colors.primary", value: "banana" },
+      { path: "colors.nope", value: "not-a-colour" },
+    ]);
+    expect(r.ok).toBe(false);
+    if (r.ok || r.error.kind !== "BulkTokensInvalid") return;
+    expect(r.error.failed.map((f) => f.path)).toEqual(["colors.primary.DEFAULT", "palette.nope"]);
+    expect(r.error.failed[0]?.reason).toContain('"banana" is not a CSS colour');
+    const fine = unwrap(
+      await setTokens(ctx, [
+        { path: "colors.ring", value: "var(--brand)" },
+        { path: "colors.border", value: "oklch(1 0 0 / 10%)" },
+        { path: "palette.brand", value: "rebeccapurple" },
+        { path: "colors.input", value: "color-mix(in oklch, red 40%, white)" },
+      ]),
+    );
+    expect(fine.applied).toHaveLength(4);
+  });
+
   test("a one-colour slot given a foreground becomes the pair, keeping its colour", async () => {
     unwrap(await setTokens(ctx, [{ path: "colors.muted", value: "#5b6b61" }]));
     const r = unwrap(

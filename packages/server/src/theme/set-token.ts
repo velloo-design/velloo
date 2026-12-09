@@ -1,6 +1,7 @@
 import { SEMANTIC_SLOTS } from "@velloo/codegen";
 import { err, ok, type Result, tryCatchAsync } from "@velloo/result";
 import { type Theme, ThemeSchema } from "@velloo/schema";
+import { parse as parseColor } from "culori";
 import type { z } from "zod";
 import { type DesignFolder, themeByName } from "../design-folder.ts";
 import { levenshtein, nearestRefs } from "../mutations/errors.ts";
@@ -143,6 +144,22 @@ function typoOf(path: string): string {
   return slot === null ? "" : ` Did you mean "${[group, slot, ...rest].join(".")}"?`;
 }
 
+const COLOR_GROUPS = /^(colors|colorsDark|palette|paletteDark)\./;
+// Forms a stylesheet resolves but a parser can't evaluate on its own.
+const DEFERRED_COLOR = /^(var|color-mix|light-dark)\(|^(currentcolor|inherit)$/i;
+
+/**
+ * Why a value written to a colour token isn't a colour, or null. The schema
+ * takes any string there, so `"banana"` would land, drop out of contrast
+ * scoring and only show up as a missing colour on the canvas.
+ */
+function colorProblem(path: string, value: string | number): string | null {
+  if (!COLOR_GROUPS.test(path) || typeof value !== "string") return null;
+  const v = value.trim();
+  if (v === "" || DEFERRED_COLOR.test(v) || parseColor(v) !== undefined) return null;
+  return `${JSON.stringify(value)} is not a CSS colour, so ${path} was not set. Write hex ("#ff5a00"), oklch(…), rgb(…) or hsl(…).`;
+}
+
 /**
  * A theme with these token writes applied: every entry lands on ONE in-memory
  * copy, validated entry-by-entry (so a failure names the offending path).
@@ -165,6 +182,11 @@ export function applyTokens(
     // Each entry lands on its own candidate so a bad one is discarded without
     // undoing earlier valid entries (and the report can cover ALL failures).
     const candidate = JSON.parse(JSON.stringify(working)) as Record<string, unknown>;
+    const colorError = colorProblem(path, value);
+    if (colorError !== null) {
+      failed.push({ path, reason: colorError });
+      continue;
+    }
     const pathError = applyPath(candidate, path, value);
     if (pathError !== null) {
       failed.push({ path, reason: pathError });
