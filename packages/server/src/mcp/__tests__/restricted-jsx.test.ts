@@ -126,6 +126,44 @@ describe("restricted JSX compiler", () => {
     expect(result.node.props).toEqual({ className: "p-6 flex gap-4" });
   });
 
+  test("a snippet's name never hides a component; a clash on its id says how to write each", async () => {
+    const screen = ctx.folder.screens.get("landing");
+    if (!screen) throw new Error("missing screen");
+    const named: Snippet = {
+      id: "selecttrig",
+      name: "Select trigger",
+      params: [],
+      tree: { $ref: "Box", props: {}, children: [] },
+    };
+    const byId: Snippet = { ...named, id: "button", name: "Big button" };
+    const twin: Snippet = { ...named, id: "promo-a", name: "Promo" };
+    const twin2: Snippet = { ...named, id: "promo-b", name: "Promo" };
+    for (const s of [named, byId, twin, twin2]) ctx.folder.snippets.set(s.id, s);
+    try {
+      const component = await compileRestrictedJsx(ctx, screen, "<SelectTrigger />");
+      expect(component.ok).toBe(true);
+      if (component.ok) expect(component.node).toMatchObject({ $ref: "SelectTrigger" });
+      const snippet = await compileRestrictedJsx(ctx, screen, "<Selecttrig />");
+      expect(snippet.ok).toBe(true);
+      if (snippet.ok) expect(snippet.node).toMatchObject({ $snippet: "selecttrig" });
+
+      const clash = await compileRestrictedJsx(ctx, screen, "<Button>Go</Button>");
+      expect(clash.ok).toBe(false);
+      if (!clash.ok) {
+        expect(clash.issues[0]?.message).toContain('the snippet "Big button" (id "button")');
+        expect(clash.issues[0]?.message).toContain("Write the snippet as <BigButton>");
+      }
+      const twins = await compileRestrictedJsx(ctx, screen, "<Promo />");
+      expect(twins.ok).toBe(false);
+      if (!twins.ok) {
+        expect(twins.issues[0]?.message).toContain("all answer to it");
+        expect(twins.issues[0]?.message).toContain("<PromoA>, <PromoB>");
+      }
+    } finally {
+      for (const s of [named, byId, twin, twin2]) ctx.folder.snippets.delete(s.id);
+    }
+  });
+
   test("resolves snippets through the same PascalCase tag namespace", async () => {
     const screen = ctx.folder.screens.get("landing");
     if (!screen) throw new Error("missing screen");
