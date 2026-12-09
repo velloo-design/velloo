@@ -380,13 +380,14 @@ describe("MUI dark mode", () => {
 });
 
 describe("the MUI manifest, read from @mui/material's types", () => {
-  test("lists MUI's own props and accepts its system props and DOM attributes", async () => {
+  test("lists MUI's own props and accepts its DOM attributes, not system props", async () => {
     const manifest = await mui.loadManifest();
     const stack = manifest.find((c) => c.id === "Stack");
     expect(stack?.props.map((p) => p.name)).toEqual(
       expect.arrayContaining(["direction", "spacing", "divider", "useFlexGap", "sx"]),
     );
-    expect(stack?.accepts).toContain("alignItems");
+    // MUI 9 dropped system props: layout goes through `sx`, so compose warns on a bare one.
+    expect(stack?.accepts).not.toContain("alignItems");
     const link = manifest.find((c) => c.id === "Link");
     expect(link?.accepts).toContain("href");
     const typography = manifest.find((c) => c.id === "Typography");

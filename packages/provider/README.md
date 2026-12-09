@@ -22,7 +22,7 @@ Concrete providers (each a separate package):
 - `@velloo/provider-none` — bare HTML primitives + the `@velloo/helpers` set.
   The only provider with a CSS-framework choice (Tailwind classes or inline
   `style` objects). The proof the abstraction works at the trivial end.
-- `@velloo/provider-mui` — Material UI v6, the fullest adapter: emotion SSR
+- `@velloo/provider-mui` — Material UI v9, the fullest adapter: emotion SSR
   pass, `sx` channel, `createTheme` projection, canvas bundle. The template to
   copy when adding a framework.
 

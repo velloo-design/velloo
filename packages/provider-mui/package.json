@@ -4,7 +4,7 @@
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
-  "description": "Material UI v6 provider for Velloo — a first-class FrameworkAdapter (sx styling, emotion SSR, MUI theme).",
+  "description": "Material UI v9 provider for Velloo — a first-class FrameworkAdapter (sx styling, emotion SSR, MUI theme).",
   "exports": {
     ".": "./src/index.ts",
     "./version": "./src/version.ts"
@@ -14,7 +14,7 @@
     "@emotion/react": "11.14.0",
     "@emotion/server": "11.11.0",
     "@emotion/styled": "11.14.1",
-    "@mui/material": "6.5.0",
+    "@mui/material": "9.6.0",
     "@velloo/helpers": "workspace:*",
     "@velloo/provider": "workspace:*",
     "@velloo/schema": "workspace:*",

@@ -114,7 +114,7 @@ export interface InstallCtx {
   folderRoot: string;
   hostAppRoot?: string;
   target: InstallTarget;
-  /** Major version selected at init (e.g. "6" for MUI v6). */
+  /** Major version selected at init (e.g. "9" for MUI v9). */
   majorVersion?: string;
 }
 

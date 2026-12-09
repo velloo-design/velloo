@@ -5,9 +5,8 @@
  * @mui/material (`bun run manifest` in this package); a test fails until then.
  *
  * Listed props are MUI's own: values an agent sets (enums, booleans, numbers,
- * strings, elements). Everything else the component really takes — the system
- * props (`alignItems` on Stack), the DOM attributes it forwards (`href` on
- * Link) and props no design sets by value (`component`, `slotProps`, callbacks)
+ * strings, elements). Everything else the component really takes — the DOM
+ * attributes it forwards (`href` on Link) and props no design sets by value (`component`, `slotProps`, callbacks)
  * — goes in `accepts`, so compose doesn't warn on it, without flooding
  * `list_components`.
  */

@@ -1,6 +1,6 @@
 # @velloo/provider-mui
 
-The Material UI v6 **`FrameworkAdapter`** — a fully framework-native library
+The Material UI v9 **`FrameworkAdapter`** — a fully framework-native library
 adapter. A folder that targets `mui` renders, styles, and emits **real Material
 UI**, not a shadcn/Tailwind imitation.
 
