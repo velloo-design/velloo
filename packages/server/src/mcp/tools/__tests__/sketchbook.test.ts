@@ -192,3 +192,32 @@ test("a kept look's own pairs under AA aren't the agent's to fix; its others sti
     "Fix the pairs under AA",
   );
 });
+
+test("with a custom change, a proposal that moves the Look's other colours is told which", async () => {
+  t = await testContext({
+    theme: { colors: { primary: { DEFAULT: "#E4572E", foreground: "#FBF8F3" } } } as never,
+  });
+  await call("update_sketchbook", { brief: BRIEF });
+  const id = (await listSketchbooks(t.ctx.folder.root))[0]?.id as string;
+  await updateSketchbook(t.ctx, id, { scope: "custom", changes: "A full-bleed photo hero." });
+  const write = async (primary: string) =>
+    (
+      await call("update_sketchbook", {
+        id,
+        directions: [
+          {
+            id: "hero",
+            title: "Hero",
+            description: "A photo leads",
+            layout: "Photo hero, then stats",
+            proposal: { tokens: { "colors.primary.DEFAULT": primary }, fonts: [] },
+          },
+        ],
+      })
+    ).body;
+  const kept = await write("#E4572E");
+  expect(JSON.stringify(kept.warnings ?? [])).not.toContain("changes");
+  const moved = await write("#1B5E52");
+  expect(JSON.stringify(moved.warnings)).toContain("colors.primary.DEFAULT");
+  expect(JSON.stringify(moved.warnings)).toContain("A full-bleed photo hero.");
+});

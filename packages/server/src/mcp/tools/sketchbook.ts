@@ -10,7 +10,12 @@ import {
   type UpdateSketchbookBody,
   UpdateSketchbookBodySchema,
 } from "@velloo/protocol";
-import { findSketchbookImage, type SketchbookFile, type SketchbookProposal } from "@velloo/schema";
+import {
+  findSketchbookImage,
+  keptLook,
+  type SketchbookFile,
+  type SketchbookProposal,
+} from "@velloo/schema";
 import { z } from "zod";
 import type { CloudAuth } from "../../cloud.ts";
 import { fetchSketchbookKinds } from "../../cloud-generate.ts";
@@ -27,7 +32,12 @@ import {
   updateSketchbook,
 } from "../../sketchbook/sketchbook.ts";
 import { scoreThemeContrastBoth } from "../../theme/contrast.ts";
-import { describeProposalError, failingPairs, proposalContrast } from "../../theme/proposal.ts";
+import {
+  applyProposal,
+  describeProposalError,
+  failingPairs,
+  proposalContrast,
+} from "../../theme/proposal.ts";
 import { errorResult, jsonResult, type McpContent, type McpResult, toMcp } from "./result.ts";
 
 /**
@@ -84,6 +94,55 @@ function underAA(
   return failingPairs(scored.value)
     .filter((p) => !own(p))
     .map((p) => ({ pair: p.label, mode: p.mode, ratio: p.ratio }));
+}
+
+/** Every leaf path where two values differ, `colors.primary.DEFAULT`, in order. */
+function changedLeaves(a: unknown, b: unknown, path: string): string[] {
+  const isObject = (v: unknown): v is Record<string, unknown> =>
+    v !== null && typeof v === "object" && !Array.isArray(v);
+  // A group one side lacks reads as empty: applying no fonts may still add `{}`.
+  if (a === undefined && isObject(b)) return changedLeaves({}, b, path);
+  if (b === undefined && isObject(a)) return changedLeaves(a, {}, path);
+  if (!isObject(a) || !isObject(b)) {
+    const norm = (v: unknown) => (typeof v === "string" ? v.trim().toLowerCase() : v);
+    return norm(a) === norm(b) ? [] : [path];
+  }
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].flatMap((key) =>
+    changedLeaves(a[key], b[key], `${path}.${key}`),
+  );
+}
+
+/**
+ * With a custom change, a proposal keeps the kept Look's colours and fonts
+ * except where the change needs others. A model asked for a new hero still
+ * proposed a whole new palette; saying which tokens moved lets it check that
+ * against what the person asked for, rather than finding out at the build.
+ */
+function customDrift(ctx: MutationContext, sketchbook: SketchbookFile, ids: Set<string>): string[] {
+  const changes = sketchbook.changes.trim();
+  if (sketchbook.scope !== "custom" || !changes) return [];
+  const look = keptLook(sketchbook);
+  const base = themeByName(ctx.folder, look);
+  return sketchbook.directions.flatMap((d) => {
+    if (d.dropped || !d.proposal || !ids.has(d.id)) return [];
+    const applied = applyProposal(base, d.proposal);
+    if (!applied.ok) return [];
+    const moved = [
+      ...changedLeaves(base.colors, applied.value.colors, "colors"),
+      ...changedLeaves(base.colorsDark, applied.value.colorsDark, "colorsDark"),
+      ...changedLeaves(
+        base.typography?.fontFamily,
+        applied.value.typography?.fontFamily,
+        "typography.fontFamily",
+      ),
+    ];
+    if (moved.length === 0) return [];
+    const listed =
+      moved.slice(0, 6).join(", ") + (moved.length > 6 ? `, +${moved.length - 6} more` : "");
+    return [
+      `direction ${d.id}'s proposal changes ${moved.length} of the Look "${look}"'s colours and fonts (${listed}), and the person asked to change only this: "${changes}". Keep the Look's values unless that change needs others.`,
+    ];
+  });
 }
 
 /** The directions whose proposal has pairs under AA, which `next` tells the agent to fix. */
@@ -235,6 +294,7 @@ export function registerSketchbookTools(
       const state = await sketchbookState(root, id);
       const proposed = new Set(body.directions?.filter((p) => p.proposal).map((p) => p.id));
       const kept = keptPairs(ctx, r.value);
+      const warnings = [...longFields(body), ...customDrift(ctx, r.value, proposed)];
       return jsonResult({
         id,
         stage: r.value.stage,
@@ -244,7 +304,7 @@ export function registerSketchbookTools(
           dropped: d.dropped,
           ...(d.proposal && proposed.has(d.id) ? { underAA: underAA(ctx, d.proposal, kept) } : {}),
         })),
-        ...(longFields(body).length > 0 ? { warnings: longFields(body) } : {}),
+        ...(warnings.length > 0 ? { warnings } : {}),
         ...(state ? { next: nextStep(state, canvasUrl, failingAA(ctx, state.sketchbook)) } : {}),
       });
     },
