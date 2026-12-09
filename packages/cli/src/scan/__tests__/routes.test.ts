@@ -172,7 +172,8 @@ describe("scanAppRoutes — a package with no web framework", () => {
   test("a routes folder of API handlers is not pages", async () => {
     await writeFile(
       join(appRoot, "package.json"),
-      JSON.stringify({ dependencies: { hono: "^4.0.0" } }),
+      // A server that renders React still has API handlers in its routes folder.
+      JSON.stringify({ dependencies: { hono: "^4.0.0", react: "^19.0.0" } }),
       "utf8",
     );
     await write("src/routes/agent.ts", "export const agent = new Hono();");
@@ -188,6 +189,20 @@ describe("scanAppRoutes — a package with no web framework", () => {
     await write("src/pages/index.jsx", "export default () => <main />;");
     await write("src/pages/about.jsx", "export default () => <main />;");
     await write("src/pages/helpers.js", "export const x = 1;");
+
+    const result = await scanAppRoutes(appRoot);
+
+    expect(result.routes.map((r) => r.routePath).sort()).toEqual(["/", "/about"]);
+  });
+
+  test("a UI library's pages count in .js too (Gatsby, Create React App)", async () => {
+    await writeFile(
+      join(appRoot, "package.json"),
+      JSON.stringify({ dependencies: { gatsby: "^5.0.0", react: "^18.0.0" } }),
+      "utf8",
+    );
+    await write("src/pages/index.js", "export default () => <main />;");
+    await write("src/pages/about.js", "export default () => <main />;");
 
     const result = await scanAppRoutes(appRoot);
 
