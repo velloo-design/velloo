@@ -214,6 +214,7 @@ function summary(id: string, sketchbook: SketchbookFile): SketchbookSummary {
     ...(sketchbook.updatedAt ? { updatedAt: sketchbook.updatedAt } : {}),
     agentSession: sketchbook.agentSession,
     buildBoards: sketchbook.buildBoards,
+    sketchBoard: sketchbook.sketchBoard,
     ...(newest ? { cover: newest.path } : {}),
     directions: sketchbook.directions.length,
     images: images.length,

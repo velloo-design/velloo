@@ -21,7 +21,7 @@ import { Textarea } from "../ui/textarea.tsx";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group.tsx";
 import { AgentChoices } from "./AgentChoices.tsx";
 import { ChoiceCards } from "./ChoiceCards.tsx";
-import { followCandidate, useFollowBoard } from "./follow.ts";
+import { followCandidate, sketchBoards, useFollowBoard } from "./follow.ts";
 import { PagePicker, useHasApp } from "./PagePicker.tsx";
 import { startPrompt } from "./prompts.ts";
 import { type DraftReference, DraftReferences, draftPatches } from "./References.tsx";
@@ -38,6 +38,10 @@ const GOAL_MAX = 600;
 
 const PAGE_INTRO =
   "Your agent writes a brief for you to correct, then the directions you ask for, each with its colours and type. You narrow them down while image models draw inspiration and full-page mocks you can revise in words. The ones you choose inspire the screens your agent designs, with your components and your design's rules.";
+
+/** A page or something new that keeps a board's look: its directions are layouts. */
+const FOLLOW_INTRO =
+  "Your agent writes a brief for you to correct, then the layouts you ask for, each sketched with your components in the look you're keeping, beside the page as it is. Keep the ones worth designing, and your agent finishes them as screens on that board.";
 
 const INTRO: Record<StartKind, string> = {
   page: PAGE_INTRO,
@@ -172,6 +176,12 @@ export function StartPage({ start }: { start: StartRequest }) {
   };
   const [followPicked, setFollowPicked] = useState<string | null>(null);
   const boards = useCanvas((s) => s.design?.boards ?? EMPTY_BOARDS);
+  const sketchbooks = useCanvas((s) => s.sketchbooks);
+  const loadSketchbooks = useCanvas((s) => s.loadSketchbooks);
+  // A sketchbook's layouts board is never one to follow: the list says which those are.
+  useEffect(() => {
+    if (sketchbooks === null) void loadSketchbooks().catch(() => undefined);
+  }, [sketchbooks, loadSketchbooks]);
   const [changes, setChanges] = useState("");
   // One of the goals, or OTHER for the person's own words; null for none yet.
   const [choice, setChoice] = useState<string | null>(null);
@@ -225,7 +235,9 @@ export function StartPage({ start }: { start: StartRequest }) {
         <div className="flex flex-col gap-3">
           <SketchbookMark className="size-10" />
           <h1 className="text-2xl font-semibold tracking-tight">{startTitle(kind)}</h1>
-          <p className="text-sm text-muted-foreground">{INTRO[kind]}</p>
+          <p className="text-sm text-muted-foreground">
+            {following && (kind === "page" || kind === "new") ? FOLLOW_INTRO : INTRO[kind]}
+          </p>
         </div>
         <ToggleGroup
           type="single"
@@ -334,7 +346,9 @@ export function StartPage({ start }: { start: StartRequest }) {
               follow
                 ? {
                     board: follow,
-                    boards: boards.filter((b) => !b.archivedAt),
+                    boards: boards.filter(
+                      (b) => !b.archivedAt && !sketchBoards(sketchbooks).has(b.id),
+                    ),
                     onBoard: setFollowPicked,
                   }
                 : undefined

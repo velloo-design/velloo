@@ -1,4 +1,4 @@
-import type { SketchbookBrief } from "@velloo/schema";
+import { keepsLook, type SketchbookBrief } from "@velloo/schema";
 import { Sparkles } from "lucide-react";
 import { useState } from "react";
 import { useCanvas } from "../../store.ts";
@@ -63,22 +63,27 @@ export function BriefStep() {
       setAsking(false);
     }
   };
+  const keeps = keepsLook(sketchbook);
   return (
     <StepFrame
       title="The brief"
-      ask="The words every image is drawn from. Fix anything that's off, then ask for directions."
+      ask={
+        keeps
+          ? "The words every layout is sketched from. Fix anything that's off, then ask for layouts."
+          : "The words every image is drawn from. Fix anything that's off, then ask for directions."
+      }
       footer={
         proposed ? (
           <>
             <div className="flex-1" />
             <Button size="sm" onClick={() => setStep("directions")}>
-              Continue to the directions
+              Continue to the {keeps ? "layouts" : "directions"}
             </Button>
           </>
         ) : (
           <>
             <span id="sb-direction-count" className="text-xs text-muted-foreground">
-              Directions
+              {keeps ? "Layouts" : "Directions"}
             </span>
             <ToggleGroup
               type="single"
@@ -97,7 +102,14 @@ export function BriefStep() {
             <div className="flex-1" />
             <Button size="sm" onClick={() => void propose()} disabled={asking}>
               <Sparkles />
-              Propose {n === 1 ? "a direction" : `${n} directions`}
+              Propose{" "}
+              {keeps
+                ? n === 1
+                  ? "a layout"
+                  : `${n} layouts`
+                : n === 1
+                  ? "a direction"
+                  : `${n} directions`}
             </Button>
           </>
         )

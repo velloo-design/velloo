@@ -109,7 +109,7 @@ export const BriefBodySchema = SketchbookBriefSchema.extend({
 export const DirectionPatchSchema = z.object({
   id: slug,
   title: z.string().min(1).max(80).optional(),
-  description: limited("description", "A direction's look").min(1).optional(),
+  description: limited("description", "A direction's description").min(1).optional(),
   layout: limited("layout", "A direction's layout").optional(),
   dropped: z.boolean().optional(),
   picked: z.boolean().optional(),
@@ -371,6 +371,8 @@ export const SketchbookSummarySchema = z.object({
   agentSession: z.string().nullable(),
   /** The boards its screens go on, by direction. */
   buildBoards: z.record(z.string(), z.string()),
+  /** The board its layout sketches are on, which is no board to follow. */
+  sketchBoard: z.string().nullable().optional(),
   /** The newest image, to show it by. */
   cover: z.string().optional(),
   directions: z.number().int(),

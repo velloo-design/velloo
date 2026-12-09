@@ -1,3 +1,4 @@
+import type { SketchbookSummary } from "@velloo/protocol";
 import type { SketchbookPage } from "@velloo/schema";
 import { useEffect, useState } from "react";
 import { useCanvas } from "../../store.ts";
@@ -11,6 +12,11 @@ export interface FollowBoard {
   look: string;
 }
 
+/** The boards sketchbooks hold their layout sketches on: never a board to follow. */
+export function sketchBoards(sketchbooks: SketchbookSummary[] | null): Set<string> {
+  return new Set((sketchbooks ?? []).flatMap((b) => (b.sketchBoard ? [b.sketchBoard] : [])));
+}
+
 /**
  * The board a start follows unless the person picks another: the one it was
  * started from, else a board already showing the page, else the board on
@@ -21,7 +27,8 @@ export function followCandidate(
   page: SketchbookPage | null,
 ): string | null {
   const s = useCanvas.getState();
-  const live = s.design?.boards ?? [];
+  const sketches = sketchBoards(s.sketchbooks);
+  const live = (s.design?.boards ?? []).filter((b) => !sketches.has(b.id));
   const has = (id: string | null | undefined): id is string =>
     Boolean(id) && live.some((b) => b.id === id);
   if (has(board)) return board;
