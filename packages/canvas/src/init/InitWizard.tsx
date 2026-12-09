@@ -253,7 +253,12 @@ export function InitWizard() {
   };
 
   return (
-    <div className="flex min-h-svh flex-col bg-background text-foreground">
+    // The canvas's stylesheet holds the page itself still (the workspace is
+    // exactly the window), so this page scrolls in its own box.
+    <div
+      className="flex h-svh flex-col overflow-y-auto bg-background text-foreground"
+      data-init-page
+    >
       <header className="flex items-center gap-2.5 px-6 py-5">
         <LogoLockup fontSize={18} />
         {state &&
