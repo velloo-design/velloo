@@ -128,7 +128,12 @@ function DirectionCard({
         {look !== null ? (
           <div className="mb-3 flex max-w-xl flex-col gap-2">
             {sketch ? (
-              <ScreenPreview screenId={sketch} look={look} label="Its layout sketch" />
+              <ScreenPreview
+                screenId={sketch}
+                look={look}
+                label="Its layout sketch"
+                name={`${direction.title} — its layout sketch`}
+              />
             ) : null}
             <p className="text-sm text-muted-foreground">
               Its screens are finished from {sketch ? "this sketch" : "its words"}, in the look

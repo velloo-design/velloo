@@ -215,9 +215,21 @@ function LayoutBody({ direction, kept }: { direction: SketchbookDirection; kept:
       </div>
       <DirectionReferences direction={direction} />
       <div className="flex flex-col gap-4 md:flex-row">
-        {before ? <ScreenPreview screenId={before} look={look} label="As it is" /> : null}
+        {before ? (
+          <ScreenPreview
+            screenId={before}
+            look={look}
+            label="As it is"
+            name={`${direction.title} — as it is`}
+          />
+        ) : null}
         {sketch ? (
-          <ScreenPreview screenId={sketch} look={look} label="This layout" />
+          <ScreenPreview
+            screenId={sketch}
+            look={look}
+            label="This layout"
+            name={`${direction.title} — this layout`}
+          />
         ) : (
           <SketchPending />
         )}
@@ -272,6 +284,7 @@ function DirectionCard({ direction }: { direction: SketchbookDirection }) {
             <ProposalPanel
               sketchbookId={id}
               direction={direction.id}
+              name={direction.title}
               proposal={direction.proposal}
               version={version}
             />

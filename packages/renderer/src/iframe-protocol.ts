@@ -271,6 +271,12 @@ export type ParentMessage =
    */
   | { type: "restoreScroll"; x: number; y: number }
   /**
+   * Scroll the document by a wheel's deltas, which the runtime forwards as
+   * `parentPan` instead of scrolling. A preview that is not on a board (a
+   * sketch opened full screen) hands them back. Additive — older docs ignore it.
+   */
+  | { type: "scrollBy"; x: number; y: number }
+  /**
    * Put (or, with `value: null`, take away) one canvas-owned element in the
    * document's `<head>`: the comment cursor, a font being browsed, a theme
    * value mid-drag. A `link` value is a stylesheet URL, a `style` value CSS.
@@ -304,6 +310,7 @@ export const PARENT_MESSAGE_TYPES = [
   "setChromeScale",
   "applySnippetFocus",
   "restoreScroll",
+  "scrollBy",
   "setOverride",
 ] as const;
 

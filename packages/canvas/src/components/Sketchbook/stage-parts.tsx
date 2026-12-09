@@ -91,9 +91,8 @@ const ASPECT: Record<string, string> = {
 const aspectOf = (kind: string) => ASPECT[kind] ?? "aspect-[3/2]";
 
 /**
- * Say what a draw produced, cost included: every image is paid for. Each
- * image that failed has its own tile, with why and a Retry, so the toast only
- * says how many.
+ * Say what a draw produced. Each image that failed has its own tile, with
+ * why and a Retry, so the toast only says how many.
  */
 function reportDraw(result: SketchbookGenerateResult, noun: string) {
   const made = result.made.length;
@@ -108,7 +107,7 @@ function reportDraw(result: SketchbookGenerateResult, noun: string) {
   if (made > 0 && failed === 0) {
     pushToast({
       kind: "success",
-      message: `${made} ${one(made)} drawn${result.cost ? `: ${result.cost}` : ""}.`,
+      message: `${made} ${one(made)} drawn.`,
     });
   }
 }

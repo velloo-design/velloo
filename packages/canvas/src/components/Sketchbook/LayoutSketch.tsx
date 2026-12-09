@@ -1,7 +1,7 @@
 import { previewRenderSrc } from "../../frame-render-src.ts";
 import { useRenderOrigin } from "../../render-origin.ts";
 import { useCanvas } from "../../store.ts";
-import { SpecimenFrame } from "../DesignLanguage/SpecimenPreview.tsx";
+import { ExpandButton, SpecimenFrame } from "../DesignLanguage/SpecimenPreview.tsx";
 import { Spinner } from "../ui/spinner.tsx";
 
 /** Tall enough to show a page's first few sections; the frame scrolls for the rest. */
@@ -16,11 +16,14 @@ export function ScreenPreview({
   screenId,
   look,
   label,
+  name,
 }: {
   screenId: string;
   look: string;
   /** What it is, above it ("As it is"). */
   label: string;
+  /** What it is called opened full screen ("Split view — This layout"). */
+  name: string;
 }) {
   useRenderOrigin();
   const designMode = useCanvas((s) => s.designMode);
@@ -38,8 +41,18 @@ export function ScreenPreview({
   return (
     <figure className="flex min-w-0 flex-1 flex-col gap-1.5" data-screen-preview={screenId}>
       <figcaption className="text-xs font-medium text-muted-foreground">{label}</figcaption>
-      <div className="flex h-[420px]">
+      <div className="relative flex h-[420px]">
         <SpecimenFrame scheme={designMode} src={src} rev={screenRevision + themeVersion} />
+        <ExpandButton
+          onClick={() =>
+            useCanvas.getState().setPreviewTarget({
+              screenId,
+              name,
+              ...(look === "default" ? {} : { boardTheme: look }),
+              w: 1120,
+            })
+          }
+        />
       </div>
     </figure>
   );

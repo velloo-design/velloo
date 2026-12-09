@@ -183,6 +183,19 @@ domSuite("sketchbook directions with their tokens", () => {
     );
   });
 
+  test("a direction's specimen opens full screen", async () => {
+    views.push(await mount(<SketchbookView />));
+    await settle(10);
+    const panel = $('[data-proposal="poster"]') as HTMLElement;
+    await interact(() =>
+      (panel.querySelector("[data-open-full-screen]") as HTMLButtonElement).click(),
+    );
+    await settle(5);
+    const dialog = document.querySelector("[role='dialog']") as HTMLElement;
+    expect(text(dialog)).toContain("specimen, light");
+    expect(dialog.querySelector("iframe")).not.toBeNull();
+  });
+
   test("Keep and Drop set whether the direction goes on", async () => {
     views.push(await mount(<SketchbookView />));
     await settle(10);
@@ -526,6 +539,22 @@ domSuite("a sketchbook that keeps the look", () => {
     expect(split.querySelector('[data-screen-preview="sketch-split"]')).not.toBeNull();
     expect(text(split)).toContain("finished from this sketch");
     expect(text(split)).not.toContain("Make a theme look");
+  });
+
+  test("a layout opens full screen, in the look it keeps", async () => {
+    open(layouts());
+    views.push(await mount(<SketchbookView />));
+    await settle(10);
+    const sketch = $('[data-screen-preview="sketch-split"]') as HTMLElement;
+    await interact(() =>
+      (sketch.querySelector("[data-open-full-screen]") as HTMLButtonElement).click(),
+    );
+    expect(useCanvas.getState().previewTarget).toMatchObject({
+      screenId: "sketch-split",
+      name: expect.stringContaining("this layout"),
+      w: 1120,
+    });
+    useCanvas.setState({ previewTarget: null });
   });
 });
 
