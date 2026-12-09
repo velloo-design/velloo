@@ -142,9 +142,10 @@ async function scanNextPages(pagesDir: string): Promise<ScannedRoute[]> {
  * Vite-with-filesystem-router all follow this convention closely
  * enough to share one implementation.
  */
-async function scanGenericPagesDir(dir: string): Promise<ScannedRoute[]> {
+async function scanGenericPagesDir(dir: string, markupOnly = false): Promise<ScannedRoute[]> {
   const out: ScannedRoute[] = [];
   for await (const file of walkFiles(dir)) {
+    if (markupOnly && (file.endsWith(".ts") || file.endsWith(".js"))) continue;
     if (
       !hasExt(file) &&
       !file.endsWith(".astro") &&
@@ -403,12 +404,13 @@ export async function scanAppRoutes(appRoot: string): Promise<ScanResult> {
     join(appRoot, "src", "views"),
     join(appRoot, "pages"),
   ]) {
-    if (await dirExists(dir)) {
-      return {
-        framework: framework === "unknown" ? "unknown" : framework,
-        routes: await scanGenericPagesDir(dir),
-        routesRoot: dir,
-      };
+    if (!(await dirExists(dir))) continue;
+    // With no web framework in the package, `src/routes/users.ts` is an API
+    // handler (Express, Hono, Fastify), not a page: only a file that can hold
+    // markup counts, and a folder of handlers leaves the server-route scan below to run.
+    const routes = await scanGenericPagesDir(dir, framework === "unknown");
+    if (routes.length > 0 || framework !== "unknown") {
+      return { framework, routes, routesRoot: dir };
     }
   }
 
