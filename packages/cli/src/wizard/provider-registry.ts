@@ -266,7 +266,7 @@ export const WIZARD_PROVIDERS: Record<LibraryId, WizardProviderEntry> = {
   },
   antd: {
     label: "Ant Design",
-    hint: "Real antd v5, inline style objects.",
+    hint: "Real antd v6, inline style objects.",
     order: 2,
     defaultSource: "binary",
     scanScreenOpts: { hasBadge: true, tree: "antd" },

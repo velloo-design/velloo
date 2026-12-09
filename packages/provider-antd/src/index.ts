@@ -14,12 +14,12 @@ import { makeRenderPass } from "./render-pass.ts";
 import { antdThemeOptions } from "./theme.ts";
 
 /**
- * Ant Design v5 provider — a first-class FrameworkAdapter. antd ships as a
+ * Ant Design v6 provider — a first-class FrameworkAdapter. antd ships as a
  * velloo dependency (pre-bundled), so its components SSR in-process against
  * the shared monorepo React; the adapter's cssinjs `renderPass` extracts the
  * style sheet. antd has no `sx` — per-node styling is the inline `style`
  * object (no Tailwind JIT), with antd tokens reachable as CSS variables via
- * the theme's `cssVar` mode. Canvas-safe overlays
+ * the theme's CSS variables. Canvas-safe overlays
  * (Modal/Drawer/Popover/Tooltip/Dropdown), `"antd"` codegen, a ConfigProvider
  * `ThemeConfig` theme emit, `velloo init --library=antd`, and the catalog are
  * all wired.
@@ -38,7 +38,7 @@ export function createProvider(): FrameworkAdapter {
   return {
     id: "antd",
     version: ANTD_VERSION,
-    label: "Ant Design v5",
+    label: `Ant Design v${ANTD_VERSION}`,
     componentsDir: srcDir,
     styleEntryPath: join(srcDir, "tailwind-entry.css"),
     registry,

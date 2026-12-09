@@ -87,7 +87,7 @@ describe("start-menu goals", () => {
       {
         value: "antd",
         label: "Ant Design",
-        hint: "Real antd v5, inline style objects.",
+        hint: "Real antd v6, inline style objects.",
       },
       {
         value: "chakra",

@@ -4,17 +4,17 @@
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
-  "description": "Ant Design v5 provider for Velloo — a first-class FrameworkAdapter (inline style channel, cssinjs SSR, antd ConfigProvider theme).",
+  "description": "Ant Design v6 provider for Velloo — a first-class FrameworkAdapter (inline style channel, cssinjs SSR, antd ConfigProvider theme).",
   "exports": {
     ".": "./src/index.ts",
     "./version": "./src/version.ts"
   },
   "dependencies": {
-    "@ant-design/cssinjs": "1.24.0",
+    "@ant-design/cssinjs": "2.1.2",
     "@velloo/helpers": "workspace:*",
     "@velloo/provider": "workspace:*",
     "@velloo/schema": "workspace:*",
-    "antd": "5.29.3",
+    "antd": "6.7.2",
     "culori": "4.0.2",
     "react": "19.3.1",
     "react-dom": "19.3.1",

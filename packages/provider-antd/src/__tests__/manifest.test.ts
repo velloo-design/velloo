@@ -8,9 +8,9 @@ import { ANTD_MANIFEST } from "../manifest.ts";
  * audit against antd's own `<Name>Props` types.
  */
 const REAL_PROPS: Record<string, string[]> = {
-  Progress: ["strokeColor", "trailColor", "size", "showInfo", "strokeWidth", "steps"],
-  Statistic: ["valueStyle", "precision", "prefix", "suffix"],
-  Tag: ["bordered", "icon", "closable"],
+  Progress: ["strokeColor", "railColor", "size", "showInfo", "strokeWidth", "steps"],
+  Statistic: ["styles", "precision", "prefix", "suffix"],
+  Tag: ["variant", "icon", "closable"],
   Card: ["styles", "variant", "hoverable", "cover", "actions"],
   Button: ["icon", "shape", "loading", "variant", "htmlType"],
   Input: ["prefix", "suffix", "allowClear", "status", "variant"],
@@ -20,7 +20,35 @@ const REAL_PROPS: Record<string, string[]> = {
   TypographyText: ["italic", "underline", "ellipsis"],
 };
 
+/**
+ * Props antd 6 deprecated for a renamed one (removed in 7). Listing one would
+ * teach the agent the old name, and the emitted code would warn in the app.
+ */
+const DEPRECATED_IN_6: Record<string, string[]> = {
+  Space: ["direction", "split"],
+  Card: ["bordered"],
+  Alert: ["message"],
+  Tag: ["bordered"],
+  Divider: ["type", "orientationMargin"],
+  Statistic: ["valueStyle"],
+  Progress: ["trailColor"],
+  Button: ["iconPosition"],
+  Input: ["addonBefore", "addonAfter"],
+  Select: ["suffixIcon"],
+  Tabs: ["tabPosition"],
+  Steps: ["direction", "labelPlacement", "progressDot"],
+  Drawer: ["width", "height"],
+};
+
 describe("antd manifest", () => {
+  test.each(Object.entries(DEPRECATED_IN_6))(
+    "%s lists antd 6's names, not the deprecated ones",
+    (id, props) => {
+      const names = new Set(ANTD_MANIFEST.find((c) => c.id === id)?.props.map((p) => p.name));
+      expect(props.filter((name) => names.has(name))).toEqual([]);
+    },
+  );
+
   test.each(Object.entries(REAL_PROPS))("%s lists antd's real props", (id, props) => {
     const descriptor = ANTD_MANIFEST.find((c) => c.id === id);
     expect(descriptor).toBeDefined();

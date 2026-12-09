@@ -33,7 +33,7 @@ export function createServerProviderLoader(folderRoot?: string, hostApp?: HostAp
     // MUI is a first-class FrameworkAdapter: real MUI components SSR'd
     // in-process, sx styling, emotion render pass.
     mui: async () => (await import("@velloo/provider-mui")).createProvider(),
-    // Ant Design v5, same stance: real antd components SSR'd in-process,
+    // Ant Design v6, same stance: real antd components SSR'd in-process,
     // inline-`style` channel, cssinjs render pass.
     antd: async () => (await import("@velloo/provider-antd")).createProvider(),
     // Chakra UI v2, same stance: real chakra components SSR'd in-process,
