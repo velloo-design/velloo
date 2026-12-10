@@ -894,6 +894,21 @@ export function recordBuild(
   });
 }
 
+/** Boards a build made before it failed, recorded without moving the stage on. */
+export function recordBuildBoards(
+  ctx: MutationContext,
+  id: string,
+  boards: Record<string, string>,
+): Promise<Result<SketchbookFile, MutationError>> {
+  return change(ctx, id, (current) => {
+    const next: SketchbookFile = {
+      ...current,
+      buildBoards: { ...current.buildBoards, ...boards },
+    };
+    return ok({ next, value: next });
+  });
+}
+
 /**
  * A screen that lands on a direction's build board while the agent works is
  * linked to that direction while it has fewer screens recorded than the

@@ -373,6 +373,11 @@ describe("setTokens (bulk)", () => {
     if (r.ok || r.error.kind !== "BulkTokensInvalid") return;
     expect(r.error.failed.map((f) => f.path)).toEqual(["colors.primary.DEFAULT", "palette.nope"]);
     expect(r.error.failed[0]?.reason).toContain('"banana" is not a CSS colour');
+    const blank = await setTokens(ctx, [{ path: "colors.accent", value: "  " }]);
+    expect(blank.ok).toBe(false);
+    if (!blank.ok && blank.error.kind === "BulkTokensInvalid") {
+      expect(blank.error.failed[0]?.reason).toContain("A blank value is not a CSS colour");
+    }
     const fine = unwrap(
       await setTokens(ctx, [
         { path: "colors.ring", value: "var(--brand)" },
