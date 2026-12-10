@@ -19,6 +19,7 @@ import { nearestRefs } from "../mutations/errors.ts";
 import { providerForScreen, registryForScreen } from "../mutations/lookup.ts";
 import { isExecutableReactAttribute } from "../mutations/snippet-params.ts";
 import { iconSources, type RepoCatalog } from "../repo/catalog.ts";
+import { packageOf } from "../repo/discover.ts";
 import {
   ElementValue,
   type ModuleLoader,
@@ -895,11 +896,21 @@ async function prepareCompile(
       }
     }
   }
+  // The screen's own components under their dotted export (`Typography.Text`
+  // is antd's `TypographyText`), claimed before the app's install is asked:
+  // that would answer for the same package and draw a labelled frame instead.
+  const nativeIds = new Map(
+    manifest.flatMap((descriptor) =>
+      descriptor.nativeExport && components.has(descriptor.id)
+        ? [[descriptor.nativeExport, descriptor.id] as const]
+        : [],
+    ),
+  );
   // A tag nothing claims may still be an export of a package the app renders
   // from (an icon it picks from data); ask before calling it unknown.
   if (ctx.repo) {
     for (const tag of tagsIn(root)) {
-      if (components.has(tag) || snippets.has(tag) || repo.has(tag)) continue;
+      if (components.has(tag) || snippets.has(tag) || repo.has(tag) || nativeIds.has(tag)) continue;
       const entry = await ctx.repo.resolveName(tag).catch(() => null);
       if (entry)
         repo.set(tag, { name: entry.name, identity: entry.identity, styleProps: entry.styleProps });
@@ -930,20 +941,20 @@ async function prepareCompile(
       }
     }
   }
-  const nativeIds = new Map(
-    manifest.flatMap((descriptor) =>
-      descriptor.nativeExport && components.has(descriptor.id)
-        ? [[descriptor.nativeExport, descriptor.id] as const]
-        : [],
-    ),
-  );
   if (nativeIds.size > 0) {
     const renamed = new Map<string, string>();
-    renameNativeTags(root, (tag) => {
-      if (components.has(tag) || snippets.has(tag) || repo.has(tag)) return null;
-      const id = nativeIds.get(tag);
-      if (id !== undefined) renamed.set(tag, id);
-      return id ?? null;
+    // The library's own package, or no import at all: `<Typography.Text>`
+    // imported from "antd" is the adapter's, even where the catalog also lists
+    // the app's install of it. One imported from another package is that one's.
+    const owned = new Set((provider as Partial<FrameworkAdapter>).ownedModules?.packages ?? []);
+    renameNativeTags(root, (element) => {
+      const tag = element.tag;
+      const id = tag === null ? undefined : nativeIds.get(tag);
+      if (tag === null || id === undefined || components.has(tag) || snippets.has(tag)) return null;
+      const from = element.from?.module ?? repo.get(tag)?.identity.importPath;
+      if (from !== undefined && !owned.has(packageOf(from))) return null;
+      renamed.set(tag, id);
+      return id;
     });
     for (const [tag, id] of renamed) {
       notes.push(
@@ -1019,9 +1030,13 @@ function lowerIntrinsics(element: Element, components: Set<string>, target: stri
  * A `$ref` can't carry a dot, so it composes under the flat id the manifest
  * gives it and emits back as the dotted export.
  */
-function renameNativeTags(element: Element, idFor: (tag: string) => string | null): void {
-  const id = element.tag === null ? null : idFor(element.tag);
-  if (id !== null) element.tag = id;
+function renameNativeTags(element: Element, idFor: (element: Element) => string | null): void {
+  const id = idFor(element);
+  if (id !== null) {
+    element.tag = id;
+    // Renamed to the screen's own component: its import no longer says which.
+    delete element.from;
+  }
   for (const attr of element.attributes) {
     if (attr.value instanceof ElementValue) renameNativeTags(attr.value.element, idFor);
   }

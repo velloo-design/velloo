@@ -85,18 +85,33 @@ describe("detectHost uiLibrary", () => {
     }
   });
 
-  test("a @chakra-ui/react dependency ⇒ chakra (adopted, no longer 'unsupported')", async () => {
-    await writePkg({ "@chakra-ui/react": "^2.8.0", react: "19.2.6" });
+  test("a @chakra-ui/react v3 dependency ⇒ chakra (adopted, no longer 'unsupported')", async () => {
+    await writePkg({ "@chakra-ui/react": "^3.2.0", react: "19.2.6" });
     const d = detectHost(tmp);
     expect(d.uiLibrary).toBe("chakra");
     expect(d.unsupportedUi).toBeUndefined();
   });
 
-  test("chakra (a real dependency) wins over a stray components.json; antd wins over chakra", async () => {
+  test("a Chakra v2 app is not handed the v3 adapter: its own components, like an unadapted framework", async () => {
     await writePkg({ "@chakra-ui/react": "^2.8.0", react: "19.2.6" });
+    expect(detectHost(tmp)).toMatchObject({ unsupportedUi: "Chakra UI v2" });
+    expect(detectHost(tmp).uiLibrary).toBeUndefined();
+    // The installed copy outranks a loose range.
+    await writePkg({ "@chakra-ui/react": "*", react: "19.2.6" });
+    await mkdir(join(tmp, "node_modules", "@chakra-ui", "react"), { recursive: true });
+    await writeFile(
+      join(tmp, "node_modules", "@chakra-ui", "react", "package.json"),
+      JSON.stringify({ version: "2.10.4" }),
+      "utf8",
+    );
+    expect(detectHost(tmp).unsupportedUi).toBe("Chakra UI v2");
+  });
+
+  test("chakra (a real dependency) wins over a stray components.json; antd wins over chakra", async () => {
+    await writePkg({ "@chakra-ui/react": "^3.0.0", react: "19.2.6" });
     await writeFile(join(tmp, "components.json"), JSON.stringify({ style: "default" }), "utf8");
     expect(detectHost(tmp).uiLibrary).toBe("chakra");
-    await writePkg({ antd: "^5.20.0", "@chakra-ui/react": "^2.8.0", react: "19.2.6" });
+    await writePkg({ antd: "^5.20.0", "@chakra-ui/react": "^3.0.0", react: "19.2.6" });
     expect(detectHost(tmp).uiLibrary).toBe("antd");
   });
 

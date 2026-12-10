@@ -81,8 +81,11 @@ export async function updateProps(
       const target = located.ok
         ? getComponentNode(screen.tree, located.value, args.screenId)
         : null;
-      const channel = target?.ok ? yield* $(channelFor(target.value, style)) : screenChannel;
-      yield* $(validateStylePayload(channel, style));
+      // A path that finds no node is the problem to report, and the write
+      // below reports it with its hint; judging the style against a channel
+      // guessed for no node said "expects a className string" instead.
+      if (!target?.ok) continue;
+      yield* $(validateStylePayload(yield* $(channelFor(target.value, style)), style));
     }
 
     // Every patched node at once, before anything is written. A `null` removes

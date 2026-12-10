@@ -14,6 +14,7 @@ import {
   type Library,
   LibrarySchema,
   type Node,
+  repoKey,
   type Snippet,
 } from "@velloo/schema";
 import { createProvider as createShadcnProvider } from "@velloo/shadcn-snapshot";
@@ -1647,6 +1648,69 @@ describe("a library component written as its dotted export", () => {
         $ref: "TypographyTitle",
         props: { level: 2, children: "Hi" },
       });
+    } finally {
+      await cleanup();
+    }
+  });
+
+  test("antd: the adapter's Typography.Title wins over the app's own install of antd", async () => {
+    const { ctx: antd, cleanup } = await libraryContext("antd");
+    try {
+      // An antd app has antd installed, so asking its install about
+      // `Typography.Title` answers too — and its copy drew a labelled frame.
+      const asked: string[] = [];
+      const withInstall = {
+        ...antd,
+        repo: {
+          catalog: () => Promise.resolve({ entries: [], byId: new Map(), byKey: new Map() }),
+          resolveName: (name: string) => {
+            asked.push(name);
+            return Promise.resolve({
+              name,
+              identity: { importPath: "antd", exportName: "Typography", member: "Title" },
+            });
+          },
+          host: () => undefined,
+          preview: () => undefined,
+          recipes: () => [],
+        },
+      } as never;
+      const result = await compileRestrictedJsx(
+        withInstall,
+        designScreen("home"),
+        "<Typography.Title level={2}>Hi</Typography.Title>",
+      );
+      if (!result.ok) throw new Error(JSON.stringify(result.issues));
+      expect(result.node).toMatchObject({ $ref: "TypographyTitle" });
+      expect(result.node).not.toHaveProperty("$repo");
+      expect(asked).not.toContain("Typography.Title");
+
+      // Written out with its import, and the catalog listing the app's copy.
+      const identity = { importPath: "antd", exportName: "Typography", member: "Title" };
+      const listed = { id: "Typography.Title", name: "Typography.Title", identity };
+      const withCatalog = {
+        ...antd,
+        repo: {
+          catalog: () =>
+            Promise.resolve({
+              entries: [listed],
+              byId: new Map([[listed.id, listed]]),
+              byKey: new Map([[repoKey(identity), listed]]),
+            }),
+          resolveName: () => Promise.resolve(null),
+          host: () => undefined,
+          preview: () => undefined,
+          recipes: () => [],
+        },
+      } as never;
+      const imported = await compileRestrictedJsx(
+        withCatalog,
+        designScreen("home"),
+        'import { Typography } from "antd";\nexport default function Page() {\n  return <Typography.Title level={2}>Hi</Typography.Title>;\n}',
+      );
+      if (!imported.ok) throw new Error(JSON.stringify(imported.issues));
+      expect(imported.node).toMatchObject({ $ref: "TypographyTitle" });
+      expect(imported.node).not.toHaveProperty("$repo");
     } finally {
       await cleanup();
     }

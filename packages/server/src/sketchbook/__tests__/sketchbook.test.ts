@@ -743,6 +743,48 @@ test("keeping the look: the first directions get a layouts board, and a sketch m
   expect(t.ctx.folder.screens.has("sketch-poster")).toBe(false);
 });
 
+test("sketches composed before the directions end up on the layouts board, and the board compose made goes", async () => {
+  await updateSketchbook(t.ctx, id, { scope: "layout", brief: BRIEF });
+  // compose placed each sketch on a board of its own making, as it does for a screen on no board.
+  const stray = await addBoard(t.ctx, { name: "screens" });
+  if (!stray.ok) throw new Error(JSON.stringify(stray.error));
+  const mine = await boardWithPage();
+  for (const s of ["sketch-a", "sketch-b"]) {
+    await addScreen(t.ctx, { name: s, id: s });
+    await addFrame(t.ctx, { boardId: stray.value.boardId, screenId: s, w: 1440, h: 900 });
+  }
+  // One the person also framed on a board of theirs keeps that frame.
+  await addFrame(t.ctx, { boardId: mine.boardId, screenId: "sketch-b", w: 1440, h: 900 });
+  const proposed = await updateSketchbook(t.ctx, id, {
+    directions: DIRECTIONS.slice(0, 2).map((d, i) => ({
+      ...d,
+      sketch: ["sketch-a", "sketch-b"][i],
+    })),
+  });
+  if (!proposed.ok) throw new Error(JSON.stringify(proposed.error));
+  const board = t.ctx.folder.boards.get(proposed.value.sketchBoard as string);
+  expect(board?.frames.map((f) => f.screen).sort()).toEqual(["sketch-a", "sketch-b"]);
+  expect(t.ctx.folder.boards.has(stray.value.boardId)).toBe(false);
+  expect(t.ctx.folder.boards.get(mine.boardId)?.frames.map((f) => f.screen)).toContain("sketch-b");
+});
+
+test("a board the person wrote on gives up its sketches but stays", async () => {
+  await updateSketchbook(t.ctx, id, { scope: "layout", brief: BRIEF });
+  const ideas = await addBoard(t.ctx, { name: "Ideas" });
+  if (!ideas.ok) throw new Error(JSON.stringify(ideas.error));
+  await addScreen(t.ctx, { name: "sketch-a", id: "sketch-a" });
+  await addFrame(t.ctx, { boardId: ideas.value.boardId, screenId: "sketch-a", w: 1440, h: 900 });
+  t.ctx.folder.notes.set(ideas.value.boardId, [{ id: "n1" } as never]);
+  const proposed = await updateSketchbook(t.ctx, id, {
+    directions: [{ ...DIRECTIONS[0], sketch: "sketch-a" }] as never,
+  });
+  if (!proposed.ok) throw new Error(JSON.stringify(proposed.error));
+  expect(
+    t.ctx.folder.boards.get(proposed.value.sketchBoard as string)?.frames.map((f) => f.screen),
+  ).toEqual(["sketch-a"]);
+  expect(t.ctx.folder.boards.has(ideas.value.boardId)).toBe(true);
+});
+
 test("a sketch goes when another screen replaces it, and stays while a direction still shows it", async () => {
   await updateSketchbook(t.ctx, id, { scope: "layout", brief: BRIEF });
   await updateSketchbook(t.ctx, id, { directions: DIRECTIONS.slice(0, 2) });

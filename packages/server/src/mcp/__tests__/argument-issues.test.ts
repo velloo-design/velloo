@@ -56,15 +56,23 @@ describe("summarizeIssues", () => {
   test("names the shape a near-miss branch wanted, not just its sibling's type", () => {
     const schema = z.object({ t: z.union([z.string(), z.object({ a: z.string() })]) });
     const problem = summarizeIssues(issuesOf(schema, { t: {} }), ["t"]);
-    expect(problem).toContain("it takes `string`");
+    expect(problem).toContain("it takes a string");
     expect(problem).toContain("`t.a` to be string");
   });
 
   test("quotes a union's literal values once", () => {
     const schema = z.object({ mode: z.union([z.literal("a"), z.literal("b")]) });
     const problem = summarizeIssues(issuesOf(schema, { mode: 3 }), ["mode"]);
-    expect(problem).toContain("`a` and `b`");
+    expect(problem).toContain('"a" or "b"');
     expect(problem).not.toContain("``");
+  });
+
+  test("a union left out is missing, not a mismatch", () => {
+    const schema = z.object({
+      from: z.union([z.literal("source"), z.object({ captureId: z.string() })]),
+    });
+    const problem = summarizeIssues(issuesOf(schema, {}), ["from"], "store_host_files", {});
+    expect(problem).toContain('`from` is required: it takes "source" or an object.');
   });
 
   test("stops after a handful of sentences and points at the issues", () => {

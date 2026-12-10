@@ -50,11 +50,13 @@ export const SKETCHBOOK_LIMITS = {
 
 /**
  * The fields whose limit is a target, not a wall: the brief's copy, its page
- * name and a direction's layout. Many image models take far longer prompts, so
- * a write past the limit is kept (with a warning), and a draw crops the copy
- * only as far as the chosen model needs. The cap is only a storage bound.
+ * name and notes, and a direction's layout. Many image models take far longer
+ * prompts, so a write past the limit is kept (with a warning), and a draw crops
+ * the copy only as far as the chosen model needs. The cap is only a storage
+ * bound. Notes are soft because they carry the person's own words — a custom
+ * change typed on the canvas goes into them — which an agent can't shorten.
  */
-const SOFT_SKETCHBOOK_FIELDS = ["content", "page", "layout"] as const;
+const SOFT_SKETCHBOOK_FIELDS = ["content", "page", "notes", "layout"] as const;
 type SoftField = (typeof SOFT_SKETCHBOOK_FIELDS)[number];
 const SOFT_CAP = 4;
 const isSoft = (field: keyof typeof SKETCHBOOK_LIMITS): field is SoftField =>

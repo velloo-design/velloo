@@ -1437,12 +1437,30 @@ const CLASS_JOINERS = new Set([
   "twJoin",
 ]);
 
-/** A prop's value with every component it names as a type (`{ icon: IconHome }`) made a {@link TypeValue}. */
-function types(value: unknown): unknown {
+/**
+ * A prop's value with every component it names as a type (`{ icon: IconHome }`)
+ * made a {@link TypeValue}. A function inside it (antd's `columns[].render`) has
+ * no place in design JSON and would reach the component as a bare object, so it
+ * is left out and named to `drop` by its path (`columns[].render`).
+ */
+function types(value: unknown, drop: (path: string) => void, path: string): unknown {
   if (value instanceof ComponentName) return new TypeValue(value.name, value.source);
-  if (Array.isArray(value)) return value.map(types);
+  if (Array.isArray(value)) {
+    return value.flatMap((item) => {
+      if (item instanceof Closure || item instanceof Native) {
+        drop(`${path}[]`);
+        return [];
+      }
+      return [types(item, drop, `${path}[]`)];
+    });
+  }
   if (!isPlainObject(value)) return value;
-  return Object.fromEntries(Object.entries(value).map(([key, nested]) => [key, types(nested)]));
+  const kept: [string, unknown][] = [];
+  for (const [key, nested] of Object.entries(value)) {
+    if (nested instanceof Closure || nested instanceof Native) drop(`${path}.${key}`);
+    else kept.push([key, types(nested, drop, `${path}.${key}`)]);
+  }
+  return Object.fromEntries(kept);
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -2327,7 +2345,11 @@ class Evaluator {
         const values = elements.map((element) => new ElementValue(element));
         return values.length === 1 ? values[0] : values;
       };
-      const value = types(Array.isArray(raw) ? raw.flatMap((item) => held(item)) : held(raw));
+      const value = types(
+        Array.isArray(raw) ? raw.flatMap((item) => held(item)) : held(raw),
+        (path) => this.dropped.set(path, (this.dropped.get(path) ?? 0) + 1),
+        name,
+      );
       if (raw instanceof Host) {
         this.fail(
           `The prop \`${name}\` holds a formatter or date, not its text; call \`.format(…)\` or \`.toLocaleDateString()\`.`,

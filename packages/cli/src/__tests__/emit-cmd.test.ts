@@ -1,8 +1,12 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Library } from "@velloo/schema";
+
+// Each case runs the emit command end to end. Under `bun test --parallel` on a busy machine those queue behind
+// every other worker's, and the 5s default starts tripping.
+setDefaultTimeout(30_000);
 
 /**
  * `velloo emit` e2e: the real command against a scaffolded folder, for each

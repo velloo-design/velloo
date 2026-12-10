@@ -185,13 +185,14 @@ export async function renderScreen(
   ThemeSchema.parse(theme);
 
   const pass = options.renderPass;
-  const { html: bodyHtml, failures } = renderGuarded(options.registry, (active) => {
+  const { html: bodyHtml, failures: bodyFailures } = renderGuarded(options.registry, (active) => {
     const element = buildRoot(screen.tree, { registry: active, snippets: options.snippets });
     return renderToString(pass ? pass.wrap(element) : element);
   });
   const themeCss = themeToCss(theme);
 
   const staticHtml: string[] = [];
+  const staticFailures: RenderFailure[] = [];
   // Resolve the screen to plain JSON for the client mount only when a bundle is
   // supplied; null (an unresolvable tree) drops back to SSR-only cleanly.
   const canvasBundle = options.canvasBundle
@@ -206,17 +207,22 @@ export async function renderScreen(
                   // Inside the same render pass as the body: a stand-in rendered
                   // bare has no cssinjs/emotion cache or theme provider, so its
                   // markup carries class hashes no collected rule matches.
+                  // Guarded like the body: one stand-in that throws would
+                  // otherwise fail the whole capture, not just its own node.
                   render: (node, path, lockedPath) => {
-                    const element = buildTree(
-                      node,
-                      { registry: options.registry, snippets: options.snippets },
-                      path,
-                      [],
-                      lockedPath,
-                    );
-                    const html = renderToString(pass ? pass.wrap(element) : element);
-                    staticHtml.push(html);
-                    return html;
+                    const guarded = renderGuarded(options.registry, (active) => {
+                      const element = buildTree(
+                        node,
+                        { registry: active, snippets: options.snippets },
+                        path,
+                        [],
+                        lockedPath,
+                      );
+                      return renderToString(pass ? pass.wrap(element) : element);
+                    });
+                    staticFailures.push(...guarded.failures);
+                    staticHtml.push(guarded.html);
+                    return guarded.html;
                   },
                 },
               }
@@ -259,5 +265,17 @@ export async function renderScreen(
     ...(options.appCss ? { appCss: options.appCss } : {}),
   });
 
+  // A node the body already stood in for can't fail again in the mount; one
+  // only the mount's stand-in rendered is reported once.
+  const failures = [
+    ...bodyFailures,
+    ...staticFailures.filter(
+      (f, i) =>
+        !bodyFailures.some((b) => b.componentId === f.componentId && b.nodePath === f.nodePath) &&
+        staticFailures.findIndex(
+          (o) => o.componentId === f.componentId && o.nodePath === f.nodePath,
+        ) === i,
+    ),
+  ];
   return { html, bodyHtml, themeCss, failures };
 }

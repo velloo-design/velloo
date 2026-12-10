@@ -1,4 +1,9 @@
-import { kindLabel, SKETCHBOOK_LIMITS, type SketchbookState } from "@velloo/protocol";
+import {
+  kindLabel,
+  SKETCHBOOK_LIMITS,
+  type SketchbookState,
+  sketchbookMax,
+} from "@velloo/protocol";
 import {
   activeDirections,
   designDirections,
@@ -106,9 +111,11 @@ function briefWords(sketchbook: SketchbookFile): string {
   }
   const wishes =
     sketchbook.scope === "layout"
-      ? ` Start \`notes\` with "Look stays: ${keptLook(sketchbook)}." (notes are at most ${SKETCHBOOK_LIMITS.notes} characters).`
+      ? ` Start \`notes\` with "Look stays: ${keptLook(sketchbook)}." (keep notes to about ${SKETCHBOOK_LIMITS.notes} characters).`
       : sketchbook.scope === "custom" && sketchbook.changes.trim()
-        ? ` Put what they want changed in \`notes\`: "${sketchbook.changes.trim()}".`
+        ? sketchbook.changes.trim().length <= sketchbookMax("notes")
+          ? ` Put what they want changed in \`notes\`: "${sketchbook.changes.trim()}".`
+          : ` Put what they want changed in \`notes\`, in at most ${sketchbookMax("notes")} characters of your own that keep every change they ask for: "${sketchbook.changes.trim()}".`
         : "";
   // Both eval models overran these on their first brief; every image prompt carries them.
   const write = `then write the brief (update_sketchbook { brief: { origin: "existing" | "new", product, page, content, notes } }; \`page\` is a short name of at most ${SKETCHBOOK_LIMITS.page} characters, \`content\` the page's copy in about ${SKETCHBOOK_LIMITS.content}, past which a model that takes shorter prompts gets its end cropped: keep every heading, button and label, shorten long paragraphs).${wishes} Then ${STOP_AFTER_BRIEF.replace(/^then /, "")}`;
