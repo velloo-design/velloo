@@ -27,6 +27,7 @@ import { PathSchema, RenderModeSchema, ThemeNameSchema, ViewportArgSchema } from
 import {
   browserErrorMessage,
   captureTimeoutMessage,
+  collapsedImages,
   contentHeightFromRects,
   defaultViewport,
   framesShorterThan,
@@ -308,6 +309,7 @@ export function registerScreenshotCaptureTool(
             const contentHeight = contentHeightFromRects(capture.nodeRects);
             const shortFrames = framesShorterThan(ctx, screenId, contentHeight, viewport.w);
             const notOnBoard = notOnBoardNote(ctx, screenId);
+            const blankImages = collapsedImages(screen.tree, capture.nodeRects);
             const components = mountSummary(capture.canvas);
             const hostStyles = hostStylesheetsWarning(capture.missingHostStylesheets);
             contentText = JSON.stringify(
@@ -317,6 +319,7 @@ export function registerScreenshotCaptureTool(
                 viewport: { w: viewport.w, h: viewport.h },
                 ...(shortFrames.length ? { framesShorterThanContent: shortFrames } : {}),
                 ...(notOnBoard ? { notOnBoard } : {}),
+                ...(blankImages.length ? { blankImages } : {}),
                 ...(components ? { components } : {}),
                 ...(hostStyles ? { hostStyles } : {}),
               }),
