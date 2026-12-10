@@ -64,16 +64,19 @@ or the MCP surface bump the **minor**; everything else bumps the **patch**.
    - attests the artifacts' build provenance,
    - mirrors them to the download bucket (while that is configured),
    - publishes `velloo` to npm through trusted publishing,
-   - lists that version on the [MCP Registry](https://registry.modelcontextprotocol.io)
-     as `io.github.velloo-design/velloo`, from `server.json` with the version
-     stamped in (OIDC sign-in; a failure here doesn't fail the release),
    - creates the `vX.Y.Z` tag and GitHub release with the notes and artifacts,
    - pushes the agent plugin (`scripts/build-agent-plugin.ts`) to
      [velloo-design/velloo-plugin](https://github.com/velloo-design/velloo-plugin)
      and tags it `vX.Y.Z`, through a write deploy key on that repository whose
      private half is the `prod` environment's `PLUGIN_DEPLOY_KEY` secret (a failure
      here doesn't fail the release),
-   - notifies the downstream repositories (docs site, website, cloud).
+   - notifies the downstream repositories (docs site, website, cloud),
+   - and last, in its own job (`mcp-registry.yml`), waits for npm to serve the
+     new version and lists it on the [MCP Registry](https://registry.modelcontextprotocol.io)
+     as `io.github.velloo-design/velloo`, from `server.json` with the version
+     stamped in (OIDC sign-in). A failure there leaves the release as it is;
+     list a version that is already on npm with
+     `gh workflow run mcp-registry.yml -f version=X.Y.Z`.
 
    Re-running a failed release is safe: once `main`'s head carries the new
    tag the version is reused rather than bumped again, npm is skipped when the
