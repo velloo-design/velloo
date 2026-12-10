@@ -158,8 +158,9 @@ const DEFERRED_COLOR =
 function colorProblem(path: string, value: string | number): string | null {
   if (!COLOR_GROUPS.test(path) || typeof value !== "string") return null;
   const v = value.trim();
-  if (v === "" || DEFERRED_COLOR.test(v) || parseColor(v) !== undefined) return null;
-  return `${JSON.stringify(value)} is not a CSS colour, so ${path} was not set. Write hex ("#ff5a00"), oklch(…), rgb(…) or hsl(…).`;
+  if (DEFERRED_COLOR.test(v) || parseColor(v) !== undefined) return null;
+  const said = v === "" ? "A blank value" : JSON.stringify(value);
+  return `${said} is not a CSS colour, so ${path} was not set. Write hex ("#ff5a00"), oklch(…), rgb(…) or hsl(…).`;
 }
 
 /**
