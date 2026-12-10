@@ -10,7 +10,7 @@ import {
 import { imagesOf, type SketchbookDirection } from "@velloo/schema";
 import { PNG as Png } from "pngjs";
 import { expandPrompt } from "../../agent/context.ts";
-import { addBoard } from "../../mutations/api/boards.ts";
+import { addBoard, removeBoard } from "../../mutations/api/boards.ts";
 import { addFrame } from "../../mutations/api/frames.ts";
 import { addScreen } from "../../mutations/api/screens.ts";
 import { createSketchbookRouter } from "../../routes/sketchbook.ts";
@@ -682,6 +682,58 @@ test("a build a direction isn't ready for makes no board, so the retry makes eac
   expect(t.ctx.folder.boards.size).toBe(boardsBefore + 2);
   const looksFromHere = [...t.ctx.folder.looks.values()].filter((l) => l.origin?.sketchbook === id);
   expect(looksFromHere).toHaveLength(2);
+});
+
+/** Two directions, each with a proposal, so a build makes a Look and a board for both. */
+async function readyToBuild(): Promise<void> {
+  await updateSketchbook(t.ctx, id, { brief: BRIEF, directions: DIRECTIONS.slice(0, 2) });
+  await generateSketchbook(t.ctx, cloud(), id, { kind: "mock", directions: ["poster"], count: 1 });
+  await updateSketchbook(t.ctx, id, {
+    directions: [
+      {
+        id: "instrument",
+        proposal: { tokens: { "colors.primary.DEFAULT": "#ff5a00" }, fonts: [] },
+      },
+    ],
+  });
+}
+
+test("two builds at once make each direction's board once", async () => {
+  await readyToBuild();
+  const before = t.ctx.folder.boards.size;
+  const body = { generateImages: false, instructions: "" };
+  const [a, b] = await Promise.all([
+    buildSketchbook(t.ctx, id, body),
+    buildSketchbook(t.ctx, id, body),
+  ]);
+  if (!a.ok || !b.ok) throw new Error(JSON.stringify([a, b]));
+  expect(b.value.boards).toEqual(a.value.boards);
+  expect(t.ctx.folder.boards.size).toBe(before + 2);
+});
+
+test("a board that can't be made keeps the ones before it, so the retry doesn't make them twice", async () => {
+  await readyToBuild();
+  // Every id the second direction's board could take is in use.
+  for (let i = 0; i < 100; i++)
+    await addBoard(t.ctx, { name: "the landing page · Field instrument" });
+  const before = t.ctx.folder.boards.size;
+  const body = { generateImages: false, instructions: "" };
+  const failed = await buildSketchbook(t.ctx, id, body);
+  expect(failed.ok).toBe(false);
+  expect(t.ctx.folder.boards.size).toBe(before + 1);
+  const { sketchbook } = await read();
+  expect(Object.keys(sketchbook.buildBoards)).toEqual(["poster"]);
+  expect(sketchbook.stage).not.toBe("screens");
+
+  for (const board of [...t.ctx.folder.boards.values()]
+    .filter((b) => b.name === "the landing page · Field instrument")
+    .slice(0, 1)) {
+    await removeBoard(t.ctx, { boardId: board.id });
+  }
+  const retried = await buildSketchbook(t.ctx, id, body);
+  if (!retried.ok) throw new Error(JSON.stringify(retried.error));
+  expect(retried.value.boards.poster).toBe(sketchbook.buildBoards.poster as string);
+  expect(t.ctx.folder.boards.size).toBe(before + 1);
 });
 
 /** A board of the design's, holding one screen, on the default theme. */

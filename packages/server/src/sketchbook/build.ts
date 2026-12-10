@@ -12,7 +12,7 @@ import { addBoard } from "../mutations/api/boards.ts";
 import { badRequest, type MutationError, sketchbookNotFound } from "../mutations/errors.ts";
 import type { MutationContext } from "../mutations/index.ts";
 import { lookFromSketchbook } from "../theme/looks.ts";
-import { readSketchbook, recordBuild, updateSketchbook } from "./sketchbook.ts";
+import { readSketchbook, recordBuild, recordBuildBoards, updateSketchbook } from "./sketchbook.ts";
 
 /** Board names are short; the sketchbook's name and the direction's title are cut to fit. */
 function boardName(name: string, d: SketchbookDirection): string {
@@ -64,16 +64,36 @@ async function keptBoard(
  * the agent works. A sketchbook that keeps the look makes no Look: its
  * screens go on its own board ({@link keptBoard}).
  */
-export async function buildSketchbook(
+type Built = Result<
+  { boardId: string; boards: Record<string, string>; looks: Record<string, string> },
+  MutationError
+>;
+
+/** Builds in flight, by design root and sketchbook id. */
+const building = new Map<string, Promise<unknown>>();
+
+export function buildSketchbook(
   ctx: MutationContext,
   id: string,
   body: BuildSketchbookBody,
-): Promise<
-  Result<
-    { boardId: string; boards: Record<string, string>; looks: Record<string, string> },
-    MutationError
-  >
-> {
+): Promise<Built> {
+  // One build of a sketchbook at a time: two at once (the person's Build and
+  // an agent's) each read no boards yet and made a set apiece. The second
+  // runs after the first and reuses the boards it recorded.
+  const key = `${ctx.folder.root}\0${id}`;
+  const next = (building.get(key) ?? Promise.resolve()).then(
+    () => build(ctx, id, body),
+    () => build(ctx, id, body),
+  );
+  const settled = next.catch(() => {});
+  building.set(key, settled);
+  void settled.then(() => {
+    if (building.get(key) === settled) building.delete(key);
+  });
+  return next;
+}
+
+async function build(ctx: MutationContext, id: string, body: BuildSketchbookBody): Promise<Built> {
   const updated = await updateSketchbook(ctx, id, {
     generateImages: body.generateImages,
     ...(body.count ? { screenCount: body.count } : {}),
@@ -126,7 +146,12 @@ export async function buildSketchbook(
       name: boardName(name, d),
       ...(look === "default" ? {} : { theme: look }),
     });
-    if (!made.ok) return made;
+    if (!made.ok) {
+      // The boards made so far are the sketchbook's: a retry reuses them
+      // rather than making a second of each.
+      if (Object.keys(boards).length > 0) await recordBuildBoards(ctx, id, boards);
+      return made;
+    }
     boards[d.id] = made.value.boardId;
   }
   const recorded = await recordBuild(ctx, id, { boards, notes: body.instructions });
