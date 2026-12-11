@@ -7,7 +7,8 @@
   "description": "Headless renderer: design JSON → HTML + screenshot",
   "exports": {
     ".": "./src/index.ts",
-    "./iframe-protocol": "./src/iframe-protocol.ts"
+    "./iframe-protocol": "./src/iframe-protocol.ts",
+    "./velloo-command": "./src/velloo-command.ts"
   },
   "dependencies": {
     "@velloo/provider": "workspace:*",

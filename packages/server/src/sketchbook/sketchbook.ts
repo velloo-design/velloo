@@ -13,6 +13,7 @@ import {
   type SketchbookSummary,
   type UpdateSketchbookBody,
 } from "@velloo/protocol";
+import { vellooCommand } from "@velloo/renderer/velloo-command";
 import { err, ok, type Result } from "@velloo/result";
 import {
   activeDirections,
@@ -1232,7 +1233,7 @@ export async function generateSketchbook(
   if (!cloud?.url) {
     return err(
       badRequest(
-        "Image generation needs velloo-cloud: ask the user to run `velloo login`, then try again.",
+        `Image generation needs velloo-cloud: ask the user to run \`${vellooCommand("login")}\`, then try again.`,
       ),
     );
   }

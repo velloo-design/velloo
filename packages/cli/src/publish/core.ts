@@ -21,6 +21,7 @@ import type { ComponentProvider, FrameworkAdapter } from "@velloo/provider";
 import {
   captureMountedDocument,
   captureScreenshot,
+  chromiumInstallCmd,
   type FrozenDocument,
   type FrozenStyle,
   renderScreen,
@@ -846,7 +847,7 @@ export async function publishDesign(
   if (notFrozen.size > 0) {
     report({
       kind: "warn",
-      message: `the share will not match the canvas for ${[...notFrozen].sort().join(", ")}: the canvas draws ${notFrozen.size === 1 ? "it" : "them"} with the app's own components, which could not be mounted here, so a viewer sees velloo's stand-ins instead. ${browserMissing ? "Run `velloo browser install` and publish again." : "component_status says what stopped them mounting."}`,
+      message: `the share will not match the canvas for ${[...notFrozen].sort().join(", ")}: the canvas draws ${notFrozen.size === 1 ? "it" : "them"} with the app's own components, which could not be mounted here, so a viewer sees velloo's stand-ins instead. ${browserMissing ? `Run \`${chromiumInstallCmd()}\` and publish again.` : "component_status says what stopped them mounting."}`,
     });
   }
 

@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join, win32 } from "node:path";
 import pkg from "../package.json" with { type: "json" };
+import { vellooCommand } from "./velloo-command.ts";
 
 /**
  * The command that installs the headless browser screenshots need. Read from
@@ -26,7 +27,8 @@ export const CHROMIUM_INSTALL_ARGV = [
   "chromium",
   "--only-shell",
 ] as const;
-export const CHROMIUM_INSTALL_CMD = "velloo browser install";
+/** The install command as this machine runs it — see `vellooCommand`. */
+export const chromiumInstallCmd = (): string => vellooCommand("browser install");
 
 /**
  * The full Chrome-for-Testing install (~300MB) — the fallback for the *headed*
@@ -41,7 +43,7 @@ export const CHROMIUM_FULL_INSTALL_ARGV = [
   "install",
   "chromium",
 ] as const;
-export const CHROMIUM_FULL_INSTALL_CMD = "velloo browser install --full";
+export const chromiumFullInstallCmd = (): string => vellooCommand("browser install --full");
 
 /**
  * Linux only: the browser download can succeed while the host is missing the
@@ -56,22 +58,22 @@ export const CHROMIUM_DEPS_INSTALL_ARGV = [
   "install-deps",
   "chromium",
 ] as const;
-export const CHROMIUM_DEPS_INSTALL_CMD = "velloo browser install --with-deps";
+export const chromiumDepsInstallCmd = (): string => vellooCommand("browser install --with-deps");
 
-const INSTALL_HINT =
+const installHint = (): string =>
   "Velloo screenshots need a headless browser. Install it once with:\n" +
-  `  ${CHROMIUM_INSTALL_CMD}\n` +
+  `  ${chromiumInstallCmd()}\n` +
   "Then just retry the tool — the browser is picked up on the next call, no server restart needed. " +
   "(It's an on-demand extra; the canvas itself never needs it.)";
 
 /**
  * Thrown when the headless browser is unavailable — either `playwright-core`
  * is missing or its Chromium binary hasn't been installed. Callers with a TTY
- * (the CLI) can catch this, offer to run `CHROMIUM_INSTALL_CMD`, and retry;
+ * (the CLI) can catch this, offer to run `chromiumInstallCmd()`, and retry;
  * agent-facing callers (MCP) surface `.message` as the actionable hint.
  */
 export class BrowserMissingError extends Error {
-  constructor(message = INSTALL_HINT) {
+  constructor(message = installHint()) {
     super(message);
     this.name = "BrowserMissingError";
   }

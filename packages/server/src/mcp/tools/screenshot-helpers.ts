@@ -2,8 +2,8 @@ import type { FrameworkAdapter } from "@velloo/provider";
 import {
   type CanvasMountState,
   type CaptureNodeRect,
-  CHROMIUM_INSTALL_CMD,
   captureScreenshot,
+  chromiumInstallCmd,
   collectSerializedRefs,
   type DiffRegion,
   isCaptureTimeout,
@@ -37,7 +37,7 @@ import type { RepoComponents } from "../../repo/catalog.ts";
 import type { DesignDiagnostic } from "../diagnostics.ts";
 
 function playwrightMissingMessage(msg: string): string {
-  return `screenshot: Playwright is not installed. Run \`${CHROMIUM_INSTALL_CMD}\`, then retry — no server restart needed. Underlying error: ${msg}`;
+  return `screenshot: Playwright is not installed. Run \`${chromiumInstallCmd()}\`, then retry — no server restart needed. Underlying error: ${msg}`;
 }
 
 /**

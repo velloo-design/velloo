@@ -11,6 +11,7 @@ import type {
   CanvasStyleRuntime,
   FrameworkRecipe,
 } from "@velloo/provider";
+import { vellooCommand } from "@velloo/renderer/velloo-command";
 import { parseRepoKey, type RepoComponentRef, STATIC_REF } from "@velloo/schema";
 import { schemaSrcDir } from "@velloo/schema/paths";
 import type { BunPlugin } from "bun";
@@ -829,7 +830,7 @@ function resolveRuntime(
   const reactDomClientPath = need("react-dom/client");
   if (!reactPath || !reactDomClientPath) {
     errors.push({
-      message: `No React resolves from the application root ${hostRoot}, so nothing mounts. Install the app's dependencies; or, if the app lives in a folder below this one, point the design at it with \`velloo design set-app-root\`.`,
+      message: `No React resolves from the application root ${hostRoot}, so nothing mounts. Install the app's dependencies; or, if the app lives in a folder below this one, point the design at it with \`${vellooCommand("design set-app-root")}\`.`,
     });
     return undefined;
   }

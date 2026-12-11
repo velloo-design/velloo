@@ -3,6 +3,7 @@ import {
   CHROMIUM_DEPS_INSTALL_ARGV,
   CHROMIUM_FULL_INSTALL_ARGV,
   CHROMIUM_INSTALL_ARGV,
+  chromiumInstallCmd,
 } from "@velloo/renderer";
 import {
   type BrowserHost,
@@ -43,9 +44,10 @@ describe("browserInstallPlan", () => {
 
   test("names the command that does the same install by hand", () => {
     expect(browserInstallCommand({ full: true, withDeps: true })).toBe(
-      "velloo browser install --full --with-deps",
+      `${chromiumInstallCmd()} --full --with-deps`,
     );
-    expect(browserInstallCommand({ full: false, withDeps: false })).toBe("velloo browser install");
+    expect(browserInstallCommand({ full: false, withDeps: false })).toBe(chromiumInstallCmd());
+    expect(chromiumInstallCmd()).toEndWith("velloo browser install");
   });
 
   test("the question says what it downloads, and warns about sudo when it will use it", () => {

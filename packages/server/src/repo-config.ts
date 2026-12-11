@@ -1,3 +1,4 @@
+import { vellooCommand } from "@velloo/renderer/velloo-command";
 import type { FeedbackPrefs } from "@velloo/schema";
 import { type FoundRepoManifest, findOwningManifest, readRepoManifestAt } from "./designs.ts";
 import { writeJsonAtomic } from "./fs.ts";
@@ -47,7 +48,7 @@ export async function writeRepoFeedback(
   if (!found) return null;
   if (found.legacy)
     throw new Error(
-      `${found.path} is in the pre-designs format — run \`velloo upgrade\` to migrate it first.`,
+      `${found.path} is in the pre-designs format — run \`${vellooCommand("upgrade")}\` to migrate it first.`,
     );
   await writeJsonAtomic(found.path, {
     ...found.manifest,

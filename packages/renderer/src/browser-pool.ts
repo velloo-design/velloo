@@ -1,5 +1,5 @@
 import type { Browser, BrowserContext } from "playwright-core";
-import { BrowserMissingError, CHROMIUM_INSTALL_CMD } from "./browser-install.ts";
+import { BrowserMissingError, chromiumInstallCmd } from "./browser-install.ts";
 
 /**
  * Launch headless Chromium via `playwright-core`. We depend on
@@ -32,7 +32,7 @@ async function launchBrowser(): Promise<Browser> {
         .find((l) => l.trim() !== "")
         ?.trim() ?? msg;
     throw new BrowserMissingError(
-      `Chromium failed to launch: ${firstLine}\nIf the browser isn't installed, run:\n  ${CHROMIUM_INSTALL_CMD}\nThen retry — no server restart needed.`,
+      `Chromium failed to launch: ${firstLine}\nIf the browser isn't installed, run:\n  ${chromiumInstallCmd()}\nThen retry — no server restart needed.`,
     );
   }
 }

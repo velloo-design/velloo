@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
+import { vellooCommand } from "@velloo/renderer/velloo-command";
 import { type DesignEntry, type DesignPickReason, type DesignSet, designsFor } from "../designs.ts";
 
 /**
@@ -96,7 +97,7 @@ export function designsInstruction(designs: SessionDesigns): string[] {
   const { current, names } = designs;
   const move = designs.switchable
     ? "`switch_design` moves to another; tell the user when you do"
-    : "to work on another, the user reconnects with `velloo mcp <name>`";
+    : `to work on another, the user reconnects with \`${vellooCommand("mcp <name>")}\``;
   const lines = [
     `**Design: \`${current}\`**, one of ${names.length} here (\`list_designs\`); ${move}.`,
   ];

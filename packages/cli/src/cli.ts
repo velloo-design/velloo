@@ -1,8 +1,13 @@
 #!/usr/bin/env bun
+import { registerVellooVersion } from "@velloo/renderer/velloo-command";
 import { defineCommand, runMain } from "citty";
 import { COMMANDS } from "./commands/registry.ts";
 import { maybeNotifyAboutUpdate } from "./update.ts";
 import { TOOL_VERSION } from "./version.ts";
+
+// Hints the server and commands print ("run `velloo …`") pin an npx command to
+// this version when no `velloo` is on PATH — the plugin install.
+registerVellooVersion(TOOL_VERSION);
 
 const main = defineCommand({
   meta: {

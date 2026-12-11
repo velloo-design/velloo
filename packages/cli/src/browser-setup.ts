@@ -3,11 +3,11 @@ import { confirm, isCancel } from "@clack/prompts";
 import {
   BrowserMissingError,
   CHROMIUM_DEPS_INSTALL_ARGV,
-  CHROMIUM_DEPS_INSTALL_CMD,
   CHROMIUM_FULL_INSTALL_ARGV,
   CHROMIUM_INSTALL_ARGV,
-  CHROMIUM_INSTALL_CMD,
   chromeInstalled,
+  chromiumDepsInstallCmd,
+  chromiumInstallCmd,
 } from "@velloo/renderer";
 import pc from "picocolors";
 import { fail } from "./fail.ts";
@@ -99,7 +99,7 @@ export function browserInstallPlan(host: BrowserHost = browserHost()): BrowserIn
 }
 
 export function browserInstallCommand(plan: BrowserInstallPlan): string {
-  return [CHROMIUM_INSTALL_CMD, plan.full && "--full", plan.withDeps && "--with-deps"]
+  return [chromiumInstallCmd(), plan.full && "--full", plan.withDeps && "--with-deps"]
     .filter(Boolean)
     .join(" ");
 }
@@ -108,7 +108,8 @@ export function browserInstallCommand(plan: BrowserInstallPlan): string {
  * Not `sudo velloo …`: Playwright's `install-deps` asks for sudo itself, and
  * the whole CLI under sudo would put the browser in root's cache instead.
  */
-const DEPS_RETRY = `Rerun ${pc.cyan(CHROMIUM_DEPS_INSTALL_CMD)} — it asks for your sudo password.`;
+const depsRetry = (): string =>
+  `Rerun ${pc.cyan(chromiumDepsInstallCmd())} — it asks for your sudo password.`;
 
 export interface InstallRunners {
   /** Runs a command on this terminal, returning its exit code. */
@@ -136,13 +137,13 @@ export async function installBrowser(
     const code = await run.inherited(CHROMIUM_DEPS_INSTALL_ARGV);
     if (code !== 0)
       console.log(
-        `  ${pc.yellow("⚠")} The system libraries didn't install (status ${code}). ${DEPS_RETRY}`,
+        `  ${pc.yellow("⚠")} The system libraries didn't install (status ${code}). ${depsRetry()}`,
       );
   }
   const result = await run.browser(plan.full ? CHROMIUM_FULL_INSTALL_ARGV : CHROMIUM_INSTALL_ARGV);
   if (result.missingSystemLibs)
     console.log(
-      `  ${pc.yellow("⚠")} Browser downloaded, but your system is missing libraries it needs to run. ${DEPS_RETRY}`,
+      `  ${pc.yellow("⚠")} Browser downloaded, but your system is missing libraries it needs to run. ${depsRetry()}`,
     );
   return result.ok;
 }
@@ -166,16 +167,16 @@ export async function installChromiumInteractive(full = false): Promise<boolean>
     `  ${pc.yellow("⚠")} Browser downloaded, but your system is missing libraries it needs to run.`,
   );
   const proceed = await confirm({
-    message: `Install the missing system libraries now? ${pc.dim(`(${CHROMIUM_DEPS_INSTALL_CMD} — uses your distro's package manager, asks for sudo)`)}`,
+    message: `Install the missing system libraries now? ${pc.dim(`(${chromiumDepsInstallCmd()} — uses your distro's package manager, asks for sudo)`)}`,
     initialValue: true,
   });
   if (isCancel(proceed) || !proceed) {
-    console.log(pc.dim(`  Install them later with: ${pc.cyan(CHROMIUM_DEPS_INSTALL_CMD)}`));
+    console.log(pc.dim(`  Install them later with: ${pc.cyan(chromiumDepsInstallCmd())}`));
     return false;
   }
   const code = await spawnRunners.inherited(CHROMIUM_DEPS_INSTALL_ARGV);
   if (code !== 0) {
-    console.log(pc.dim(`  That didn't finish. ${DEPS_RETRY}`));
+    console.log(pc.dim(`  That didn't finish. ${depsRetry()}`));
     return false;
   }
   return true;
@@ -199,7 +200,7 @@ export async function captureWithBrowserSetup(
     if (!(e instanceof BrowserMissingError)) throw e;
     if (!process.stdin.isTTY) fail(cmd, e.message);
     const proceed = await confirm({
-      message: `Chromium isn't installed — \`${CHROMIUM_INSTALL_CMD}\` now? ${BROWSER_PROMPT_SIZE}\n${BROWSER_PROMPT_DETAIL}`,
+      message: `Chromium isn't installed — \`${chromiumInstallCmd()}\` now? ${BROWSER_PROMPT_SIZE}\n${BROWSER_PROMPT_DETAIL}`,
       initialValue: true,
     });
     if (isCancel(proceed) || !proceed) fail(cmd, e.message);

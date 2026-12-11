@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { extname, join, normalize } from "node:path";
-import type { RepoStandIn } from "@velloo/renderer";
+import { chromiumInstallCmd, type RepoStandIn } from "@velloo/renderer";
 
 /**
  * Standalone-HTML inlining: make a rendered screen document fully
@@ -111,7 +111,7 @@ export function repoFidelityWarning(components: readonly RepoStandIn[]): string[
     ...(framed.length > 0 ? [`${names(framed)} as ${plural(framed, "labelled frame")}`] : []),
   ];
   return [
-    `the app's own components are not in this file — drawing them takes Velloo's headless browser, and it wasn't available: ${parts.join(", and ")}. Run \`velloo browser install\` and export again.`,
+    `the app's own components are not in this file — drawing them takes Velloo's headless browser, and it wasn't available: ${parts.join(", and ")}. Run \`${chromiumInstallCmd()}\` and export again.`,
   ];
 }
 
