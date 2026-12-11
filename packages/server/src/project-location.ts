@@ -2,7 +2,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import { vellooCommand } from "@velloo/renderer/velloo-command";
+import { shellArg, vellooCommand } from "@velloo/renderer/velloo-command";
 import { APP_PATH_PREFIX } from "@velloo/schema";
 import { z } from "zod";
 import { writeJsonAtomic } from "./fs.ts";
@@ -179,7 +179,7 @@ export function resolveAppPath(folder: string, path: string): string {
   const design = localDesignOf(folder);
   if (!design)
     throw new Error(
-      `App-relative reference ${path} has no application on this machine for ${folder}. Run \`${vellooCommand(`design bind ${folder}`)}\` from the application checkout.`,
+      `App-relative reference ${path} has no application on this machine for ${folder}. Run \`${vellooCommand(`design bind ${shellArg(folder)}`)}\` from the application checkout.`,
     );
   const rel = path.slice(APP_PATH_PREFIX.length);
   if (/^(?:[\\/]|[A-Za-z]:)/.test(rel)) throw new Error(`Invalid app-relative path: ${path}`);

@@ -24,6 +24,18 @@ export function vellooCommand(subcommand: string, env: VellooCommandEnv = liveEn
   return subcommand ? `${runner} ${subcommand}` : runner;
 }
 
+/**
+ * A value as one argument of a command a person pastes into a shell: left as
+ * is when it holds only characters no shell treats specially, else wrapped in
+ * single quotes with each embedded `'` written as `'\''`. These are POSIX
+ * quoting rules; Windows shells (cmd, PowerShell) quote differently, so on
+ * Windows a path with a space or metacharacter may still need adjusting.
+ */
+export function shellArg(value: string): string {
+  if (/^[A-Za-z0-9_@%+=:,./~-]+$/.test(value)) return value;
+  return `'${value.replaceAll("'", "'\\''")}'`;
+}
+
 export interface VellooCommandEnv {
   /** A `velloo` resolves on PATH. */
   onPath: boolean;
