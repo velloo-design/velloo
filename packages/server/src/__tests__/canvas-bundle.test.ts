@@ -30,20 +30,16 @@ const MUI_SPEC: CanvasBundleSpec = {
 describe("buildCanvasBundle", () => {
   // Previously skipped under VELLOO_E2E due to a Bun resolver-cache fd bug
   // (oven-sh/bun#11123, fixed in oven-sh/bun#33102, included in Bun 1.4.5).
-  test(
-    "bundles the host's real MUI + emotion into a mountScreen module",
-    async () => {
-      const ids = ["Box", "Paper", "Card", "CardContent", "Button", "Typography", "DialogTitle"];
-      const { code, errors } = await buildCanvasBundle(HOST_ROOT, MUI_SPEC, ids);
-      expect(errors).toEqual([]);
-      // A real, non-trivial browser bundle (not the empty fallback stub).
-      expect(code).toContain("mountScreen");
-      expect(code.length).toBeGreaterThan(20_000);
-      // The interpreter + overlay shims made it in.
-      expect(code).toContain("createTheme");
-    },
-    30_000,
-  );
+  test("bundles the host's real MUI + emotion into a mountScreen module", async () => {
+    const ids = ["Box", "Paper", "Card", "CardContent", "Button", "Typography", "DialogTitle"];
+    const { code, errors } = await buildCanvasBundle(HOST_ROOT, MUI_SPEC, ids);
+    expect(errors).toEqual([]);
+    // A real, non-trivial browser bundle (not the empty fallback stub).
+    expect(code).toContain("mountScreen");
+    expect(code.length).toBeGreaterThan(20_000);
+    // The interpreter + overlay shims made it in.
+    expect(code).toContain("createTheme");
+  }, 30_000);
 
   test("missing host framework ⇒ empty module + structured errors, never throws", async () => {
     const bogus: CanvasBundleSpec = {
