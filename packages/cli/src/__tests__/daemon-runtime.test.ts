@@ -3,15 +3,18 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CURRENT_SCHEMA_VERSION } from "@velloo/schema";
+import { defaultCloudUrl } from "../cloud.ts";
 import {
   assertFolderFormatCurrent,
   type DaemonRecord,
   DEFAULT_CANVAS_PORT,
   DesignFolderFormatError,
   daemonMatchesRuntime,
+  daemonOutranksRuntime,
   daemonRoot,
   derivedPort,
   ensureDaemon,
+  newerDaemonNote,
   portCandidates,
   readLock,
   readRememberedPort,
@@ -221,5 +224,79 @@ describe("design-folder format gate", () => {
     // The pre-spawn gate, not the 15s health timeout.
     expect(Date.now() - start).toBeLessThan(2000);
     expect(await readLock(root)).toBeNull();
+  });
+});
+
+/**
+ * A plugin's pinned `npx velloo@<version> mcp` and a global CLI of another
+ * version share one folder's daemon. When each replaced any daemon not its
+ * own version, every start of one stopped the other's canvas.
+ */
+describe("version skew between two velloos", () => {
+  const cloud = "http://localhost:7400";
+
+  test("only a strictly newer release on the same cloud outranks this binary", () => {
+    expect(daemonOutranksRuntime(rec({ version: "0.12.0" }), cloud, "0.11.0")).toBe(true);
+    expect(daemonOutranksRuntime(rec({ version: "1.0.0" }), cloud, "0.11.3")).toBe(true);
+    expect(daemonOutranksRuntime(rec({ version: "0.11.0" }), cloud, "0.11.0-dev.4")).toBe(true);
+    expect(daemonOutranksRuntime(rec({ version: "0.11.0" }), cloud, "0.12.0")).toBe(false);
+    expect(daemonOutranksRuntime(rec({ version: "0.11.0" }), cloud, "0.11.0")).toBe(false);
+    // Another cloud target is still replaced, whatever its version.
+    expect(
+      daemonOutranksRuntime(rec({ version: "0.12.0" }), "https://api.velloo.ai", "0.11.0"),
+    ).toBe(false);
+    // Two builds of one version (the dev and local channels) differ only in
+    // the stamp: the one starting now replaces the other, as before.
+    expect(
+      daemonOutranksRuntime(
+        rec({ version: "0.1.0 (abc1234 · 2026-12-11)" }),
+        cloud,
+        "0.1.0 (def5678 · 2026-12-10)",
+      ),
+    ).toBe(false);
+    expect(daemonOutranksRuntime(rec({ version: "garbage" }), cloud, "0.11.0")).toBe(false);
+  });
+
+  test("the note names both versions only when attached to a newer daemon", () => {
+    expect(newerDaemonNote(rec({ version: "0.12.0" }), "0.11.0")).toContain(
+      "velloo 0.12.0, newer than this 0.11.0",
+    );
+    expect(newerDaemonNote(rec({ version: "0.11.0" }), "0.11.0")).toBeNull();
+    expect(newerDaemonNote(rec({ version: "0.10.0" }), "0.11.0")).toBeNull();
+  });
+
+  test("ensureDaemon attaches to a newer live daemon instead of stopping it", async () => {
+    // The newer daemon: a live health endpoint for this folder, and a process
+    // of its own for the pid, so a regression signals that, not this test.
+    const realRoot = daemonRoot(root);
+    const server = Bun.serve({
+      port: 0,
+      hostname: "127.0.0.1",
+      fetch: () => Response.json({ app: "velloo", root: realRoot }),
+    });
+    const holder = Bun.spawn(["sleep", "30"]);
+    try {
+      const port = server.port as number;
+      const newer = rec({
+        root: realRoot,
+        pid: holder.pid,
+        canvasPort: port,
+        canvasUrl: `http://127.0.0.1:${port}`,
+        cloudUrl: defaultCloudUrl(),
+        version: "999.0.0",
+      });
+      await writeLock(newer);
+
+      const start = Date.now();
+      const got = await ensureDaemon(root);
+      expect(got.version).toBe("999.0.0");
+      expect(got.pid).toBe(holder.pid);
+      expect(Date.now() - start).toBeLessThan(2000);
+      expect(holder.exitCode).toBeNull();
+      expect((await readLock(realRoot))?.version).toBe("999.0.0");
+    } finally {
+      holder.kill();
+      server.stop(true);
+    }
   });
 });

@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
+import { vellooCommand } from "@velloo/renderer/velloo-command";
 import {
   MCP_SURFACE_MODES,
   parseMcpSurfaceSelection,
@@ -14,6 +15,7 @@ import {
   DesignFolderFormatError,
   daemonRoot,
   ensureDaemon,
+  newerDaemonNote,
   stopDaemon,
 } from "../daemon/runtime.ts";
 import { DESIGN_ARG_DESCRIPTION, resolveDesignForSession, trySessionDesign } from "../design.ts";
@@ -21,7 +23,6 @@ import { fail } from "../fail.ts";
 import { assertLoopbackHost } from "../host-security.ts";
 import { traceEnabled } from "../trace/env.ts";
 import { upgradeFolder } from "../upgrade-folder.ts";
-import { TOOL_VERSION } from "../version.ts";
 
 type SessionStart = Awaited<ReturnType<typeof resolveDesignForSession>>;
 
@@ -46,19 +47,13 @@ async function sessionStart(arg: string | undefined, http: boolean): Promise<Ses
   return null;
 }
 
-/** How the agent should run the CLI: by name when installed, else through npx. */
-function cliCommand(): string {
-  return Bun.which("velloo") ? "velloo" : `npx -y velloo@${TOOL_VERSION.split(" ")[0]}`;
-}
-
 function noDesignMessage(path: string, reason: string): string {
-  const cli = cliCommand();
   // --no-connect: this server already reached the agent (usually through its
   // plugin); wiring Velloo into the agent's config as well would list the
   // tools twice.
   return (
     `No Velloo design in ${path}: ${reason}\n\n` +
-    `If the user wants one, ask first, then run \`${cli} init --nonInteractive --no-connect\` ` +
+    `If the user wants one, ask first, then run \`${vellooCommand("init --nonInteractive --no-connect")}\` ` +
     `in ${path} (it reads the app's framework and components; with no app there it starts ` +
     "from Velloo's sample), then call `open_design` again."
   );
@@ -167,6 +162,8 @@ export default defineCommand({
         // Anything else (and --http mode) surfaces as one clean CLI error line.
         throw err;
       }
+      const newer = newerDaemonNote(rec);
+      if (newer) console.error(newer);
     }
 
     // Diagnostics to stderr only (stdout is the JSON-RPC stream). The recorder
