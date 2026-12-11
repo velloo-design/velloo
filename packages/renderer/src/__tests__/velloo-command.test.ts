@@ -1,5 +1,10 @@
 import { describe, expect, test } from "bun:test";
-import { pinnableVersion, startedFromPackageRunner, vellooCommand } from "../velloo-command.ts";
+import {
+  pinnableVersion,
+  shellArg,
+  startedFromPackageRunner,
+  vellooCommand,
+} from "../velloo-command.ts";
 
 describe("vellooCommand", () => {
   test("names the installed CLI when there is one", () => {
@@ -83,5 +88,24 @@ describe("startedFromPackageRunner", () => {
         "/Users/a/.velloo/bin/velloo",
       ]),
     ).toBe(false);
+  });
+});
+
+describe("shellArg", () => {
+  test("leaves a plain path unquoted", () => {
+    expect(shellArg("/Users/a/web-app_1/.design")).toBe("/Users/a/web-app_1/.design");
+  });
+
+  test("quotes a path with a space", () => {
+    expect(shellArg("/Users/a/My Designs/web")).toBe("'/Users/a/My Designs/web'");
+  });
+
+  test("escapes an embedded single quote", () => {
+    expect(shellArg("/Users/a/Bob's designs")).toBe("'/Users/a/Bob'\\''s designs'");
+  });
+
+  test("quotes shell metacharacters and the empty string", () => {
+    expect(shellArg("/tmp/a$(id)&b")).toBe("'/tmp/a$(id)&b'");
+    expect(shellArg("")).toBe("''");
   });
 });
