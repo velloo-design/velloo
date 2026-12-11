@@ -861,7 +861,11 @@ export function registerCompareToUrlTool(
         const tm = captureTimeoutMessage(err, "compare_to_url");
         if (tm) return errorResult(tm);
         const msg = err instanceof Error ? err.message : String(err);
-        if (/net::|ERR_CONNECTION|Timeout.*exceeded|goto/.test(msg)) {
+        // `Timeout … exceeded` by index, not `Timeout.*exceeded`: that regex
+        // backtracks quadratically on a message that repeats "Timeout".
+        const timeoutAt = msg.indexOf("Timeout");
+        const timedOut = timeoutAt >= 0 && msg.indexOf("exceeded", timeoutAt) >= 0;
+        if (timedOut || /net::|ERR_CONNECTION|goto/.test(msg)) {
           return errorResult(
             `compare_to_url: could not load ${url ?? captureId} — is the app's dev server running? Underlying error: ${msg}`,
           );

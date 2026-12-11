@@ -6,7 +6,6 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { ToolListChangedNotificationSchema } from "@modelcontextprotocol/sdk/types.js";
-import { vellooCommand } from "@velloo/renderer/velloo-command";
 import { createProvider as createShadcnProvider } from "@velloo/shadcn-snapshot";
 import { loadDesignFolder } from "../../design-folder.ts";
 import { CanvasBundler } from "../../live/canvas-bundler.ts";
@@ -152,9 +151,7 @@ describe("several designs", () => {
   test("a connection no proxy can move gets no switch_design, and is told how to reconnect", async () => {
     const client = await direct(`${(await daemonFor(web)).url}?surface=full`);
     try {
-      expect(client.getInstructions()).toContain(
-        `reconnects with \`${vellooCommand("mcp <name>")}\``,
-      );
+      expect(client.getInstructions()).toContain("reconnects with `velloo mcp <name>`");
       const names = (await client.listTools()).tools.map((t) => t.name);
       expect(names).toContain("list_designs");
       expect(names).not.toContain("switch_design");

@@ -274,7 +274,7 @@ describe("version skew between two velloos", () => {
       hostname: "127.0.0.1",
       fetch: () => Response.json({ app: "velloo", root: realRoot }),
     });
-    const holder = Bun.spawn(["sleep", "30"]);
+    const holder = Bun.spawn([process.execPath, "-e", "setTimeout(() => {}, 30_000)"]);
     try {
       const port = server.port as number;
       const newer = rec({

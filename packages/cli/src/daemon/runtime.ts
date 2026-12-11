@@ -12,6 +12,7 @@ import {
 import { mkdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { vellooCommand } from "@velloo/renderer/velloo-command";
 import { CURRENT_SCHEMA_VERSION, schemaVersionOf } from "@velloo/schema";
 import { writeJsonAtomic } from "@velloo/server";
 import { z } from "zod";
@@ -89,7 +90,8 @@ export function newerDaemonNote(rec: DaemonRecord, toolVersion = TOOL_VERSION): 
   }
   return (
     `velloo: the canvas for ${rec.root} is already running on velloo ${rec.version}, newer than ` +
-    `this ${toolVersion}; using it instead of replacing it with an older one.`
+    `this ${toolVersion}; using it instead of replacing it with an older one. ` +
+    `To run this version instead, stop it first with \`${vellooCommand("stop")}\`.`
   );
 }
 

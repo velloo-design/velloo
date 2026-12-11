@@ -1,5 +1,3 @@
-import { sep } from "node:path";
-
 /**
  * How a person or an agent on this machine should run a Velloo command, for
  * the hints Velloo prints ("run `velloo browser install`"). Installed as an
@@ -14,8 +12,11 @@ import { sep } from "node:path";
  * playwright, which this process then refuses to launch.
  */
 export function vellooCommand(subcommand: string, env: VellooCommandEnv = liveEnv()): string {
+  // An installed or from-source velloo that is not on this process's PATH (a
+  // GUI app's, or a developer's checkout) is still named bare unless a real
+  // release can be pinned: `npx -y velloo@0.0.0` names nothing on npm.
   const runner =
-    env.onPath && !env.fromPackageRunner
+    !env.fromPackageRunner && (env.onPath || !env.version)
       ? "velloo"
       : env.version
         ? `npx -y velloo@${env.version}`
@@ -40,19 +41,38 @@ let registeredVersion: string | undefined;
  * the MCP proxy, the daemon, a command — is that CLI.
  */
 export function registerVellooVersion(toolVersion: string): void {
-  registeredVersion = toolVersion.split(" ")[0] || undefined;
+  registeredVersion = pinnableVersion(toolVersion);
 }
 
-const PACKAGE_RUNNER_DIRS = [`${sep}_npx${sep}`, `${sep}bunx-`];
+/**
+ * The npm version a build can be pinned to, or undefined. A from-source run is
+ * 0.0.0, and the local channel stamps every build 0.1.0 plus a commit: neither
+ * is on npm. A stamped prerelease (the dev channel) is published as itself.
+ */
+export function pinnableVersion(toolVersion: string): string | undefined {
+  const [release = "", ...stamp] = toolVersion.trim().split(" ");
+  if (!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(release) || release === "0.0.0") return undefined;
+  if (stamp.length > 0 && !release.includes("-")) return undefined;
+  return release;
+}
+
+/** npx's cache (`…/_npx/<hash>/…`) and bunx's (`…/bunx-<uid>-<pkg>/…`), with either separator. */
+const PACKAGE_RUNNER_PATH = /[\\/]_npx[\\/]|[\\/]bunx-/;
 
 export function startedFromPackageRunner(paths: readonly string[]): boolean {
-  return paths.some((path) => PACKAGE_RUNNER_DIRS.some((dir) => path.includes(dir)));
+  return paths.some((path) => PACKAGE_RUNNER_PATH.test(path));
 }
 
+/**
+ * Where this process came from doesn't change, and PATH is read once: a PATH
+ * scan per hint is slow on Windows, and a session writes many hints.
+ */
+let detected: Omit<VellooCommandEnv, "version"> | undefined;
+
 function liveEnv(): VellooCommandEnv {
-  return {
+  detected ??= {
     onPath: Boolean(Bun.which("velloo")),
     fromPackageRunner: startedFromPackageRunner([Bun.main, process.execPath]),
-    version: registeredVersion,
   };
+  return { ...detected, version: registeredVersion };
 }
