@@ -1,0 +1,87 @@
+# List a published npm version on the MCP Registry as
+# io.github.velloo-design/velloo, from server.json with the version stamped in.
+#
+# release.yml calls this after it publishes to npm. Run it by hand to list a
+# version that is already on npm:
+#   gh workflow run mcp-registry.yml -f version=0.11.0
+#
+# The registry proves we own the npm package by reading `mcpName` from that
+# version, so this waits until npm serves it: a fresh publish took ~6 minutes
+# to appear for 0.11.0. OIDC grants the io.github.velloo-design namespace;
+# nothing long-lived is involved.
+name: MCP Registry
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      version:
+        description: A version already on npm, e.g. 0.11.0
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  publish:
+    name: Publish
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write # mcp-publisher login github-oidc
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Wait for npm to serve the version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Not a release version: $VERSION"; exit 1; }
+          for _ in $(seq 1 60); do
+            if curl --fail --silent --output /dev/null "https://registry.npmjs.org/velloo/${VERSION}"; then
+              echo "npm serves velloo@${VERSION}"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "npm still doesn't serve velloo@${VERSION} after 20 minutes"
+          exit 1
+
+      - name: Publish
+        env:
+          VERSION: ${{ inputs.version }}
+          MCP_PUBLISHER_VERSION: v1.8.9
+        run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          cd "$RUNNER_TEMP"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+          # Stamped outside the checkout.
+          jq --arg v "$VERSION" '.version = $v | .packages[0].version = $v' \
+            "$GITHUB_WORKSPACE/server.json" > server.json
+          ./mcp-publisher login github-oidc
+          # The registry reads npm through its own cache, which can lag the
+          # package page polled above.
+          for attempt in 1 2 3 4 5; do
+            ./mcp-publisher publish server.json && exit 0
+            echo "MCP Registry publish attempt ${attempt} failed"
+            sleep 60
+          done
+          exit 1

@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import {
@@ -8,6 +8,10 @@ import {
   type ScaffoldOptions,
   scaffoldDesignFolder,
 } from "@velloo/server/testing";
+
+// Each case renders through the CLI. Under `bun test --parallel` on a busy machine those queue behind
+// every other worker's, and the 5s default starts tripping.
+setDefaultTimeout(30_000);
 
 // `velloo render` drew every screen in the default theme, so a screen on a board
 // pinned to a Look rendered in the wrong colours. It now resolves the theme the

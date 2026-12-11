@@ -811,6 +811,7 @@ export {
   storedHostSource,
 } from "./host-file-sources.ts";
 export { shipHostFiles } from "./host-files.ts";
+export { resolveHostPackage } from "./host-resolve.ts";
 export { hostAppRootFrom, tsconfigAliases } from "./live/bundle-core.ts";
 export { LiveBundler, liveExtensions } from "./live/component-bundler.ts";
 export { LocalCommentsService, localCommentsPath } from "./local-comments.ts";

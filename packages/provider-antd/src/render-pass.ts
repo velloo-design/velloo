@@ -9,7 +9,7 @@ import { antdDocumentCss, antdThemeConfig } from "./theme.ts";
 /**
  * A fresh cssinjs + antd render pass for one SSR. `wrap` nests the tree under
  * a per-render cssinjs StyleProvider + an antd ConfigProvider carrying the
- * projected velloo tokens (with `cssVar: true`, so `--ant-*` variables reach
+ * projected velloo tokens (published as `--ant-*` variables, so they reach
  * inline styles); `css()` extracts the style rules the render registered in
  * the cache. The renderer injects that CSS into a `data-velloo-adapter`
  * <style>, led by antd's own `reset.css` — the global sheet every antd app

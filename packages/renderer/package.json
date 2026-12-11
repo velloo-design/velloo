@@ -7,22 +7,23 @@
   "description": "Headless renderer: design JSON → HTML + screenshot",
   "exports": {
     ".": "./src/index.ts",
-    "./iframe-protocol": "./src/iframe-protocol.ts"
+    "./iframe-protocol": "./src/iframe-protocol.ts",
+    "./velloo-command": "./src/velloo-command.ts"
   },
   "dependencies": {
     "@velloo/provider": "workspace:*",
     "@velloo/schema": "workspace:*",
-    "pixelmatch": "7.2.0",
+    "pixelmatch": "8.0.0",
     "pngjs": "7.0.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },
   "devDependencies": {
     "@types/pngjs": "6.0.5",
-    "@types/react": "19.3.0",
+    "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@velloo/shadcn-snapshot": "workspace:*",
-    "playwright": "1.64.1",
-    "playwright-core": "1.64.1"
+    "playwright": "1.65.2",
+    "playwright-core": "1.65.2"
   }
 }

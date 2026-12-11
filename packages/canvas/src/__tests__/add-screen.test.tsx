@@ -1,14 +1,16 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { AgentContextCard } from "@velloo/protocol/agent";
-import type { Board, SketchbookPage, Theme } from "@velloo/schema";
+import type { Board, Theme } from "@velloo/schema";
 import { LookSchema } from "@velloo/schema";
-import { $, $$, domSuite, interact, mount, settle, text } from "./dom.ts";
+import type { StartKind, StartRequest } from "../components/start-kinds.ts";
+import { $, $$, domSuite, interact, mount, settle, text, typeInto } from "./dom.ts";
 import { type FakeServer, serveFolder } from "./fake-server.ts";
 
 /**
- * A board's first screen starts three ways: blank, from one of the design's
- * Looks (the board is put on it and an agent is asked), or ported from a page
- * of the app — offered only when there is an app.
+ * A screen comes onto a board three ways: a frame of a screen the design
+ * already has, a new one an agent designs (described, or recreated from a
+ * page of the app, in a Look, with the agent picked in the dialog), or a
+ * sketchbook first.
  */
 
 mock.module("../toast.ts", () => ({
@@ -23,7 +25,8 @@ const { setApiConnected } = await import("../api/connection.ts");
 let server: FakeServer;
 const views: { unmount(): Promise<void> }[] = [];
 let asked: { text: string; card: AgentContextCard }[];
-let explored: SketchbookPage[];
+let designed: { text: string; card: AgentContextCard; start: unknown }[];
+let explored: (StartKind | StartRequest)[];
 
 const IMAGE = "assets/sketchbook/sb1/poster/board-1.png";
 
@@ -37,6 +40,7 @@ beforeEach(() => {
     images: [{ path: IMAGE, kind: "moodboard" }],
   });
   asked = [];
+  designed = [];
   explored = [];
   useCanvas.setState({
     view: "boards",
@@ -47,11 +51,17 @@ beforeEach(() => {
     looks: null,
     lookFocus: null,
     wsConnected: true,
+    agentProviders: [{ id: "codex", label: "Codex", status: "ready" } as never],
+    agentSessions: [],
+    agentActiveSessionId: null,
     askAgentAbout: async (text: string, card: AgentContextCard) => {
       asked.push({ text, card });
     },
-    exploreLooksFor: async (page: SketchbookPage) => {
-      explored.push(page);
+    askAgentWith: async (text: string, card: AgentContextCard, start: unknown) => {
+      designed.push({ text, card, start });
+    },
+    startSketchbook: async (start: StartKind | StartRequest) => {
+      explored.push(start);
     },
   });
 });
@@ -70,16 +80,82 @@ async function emptyBoard() {
 const button = (label: string) =>
   $$("button").find((b) => text(b).trim() === label) as HTMLElement | undefined;
 
-domSuite("starting a board's first screen", () => {
-  test("with no app, the empty board offers blank and a look, not porting", async () => {
+const way = async (name: string) => {
+  await interact(() => ($(`[data-add-screen-way="${name}"]`) as HTMLElement).click());
+  await settle(10);
+};
+const pickCodex = async () => {
+  await interact(() => ($('[data-agent-choice="codex"]') as HTMLElement).click());
+  await settle(10);
+};
+
+domSuite("adding a screen to a board", () => {
+  test("the empty board offers an existing screen, a new one, or a sketchbook", async () => {
     await emptyBoard();
     expect($$("[data-empty-board-starts] button").map((b) => text(b).trim())).toEqual([
-      "Blank",
-      "From a theme look",
+      "Existing screen",
+      "New screen",
+      "Sketchbook",
     ]);
   });
 
-  test("with an app, porting a page asks the agent with the page on a card", async () => {
+  test("with no screens yet there is no existing one to offer", async () => {
+    useCanvas.setState({ design: { ...(server.design as object), screens: [] } as never });
+    await emptyBoard();
+    expect(button("Existing screen")).toBeUndefined();
+  });
+
+  test("an existing screen is added as a frame, said plainly", async () => {
+    await emptyBoard();
+    await interact(() => button("Existing screen")?.click());
+    await settle(10);
+    expect(text($("[data-add-screen]"))).toContain("already has");
+    await interact(() => button("Add frame")?.click());
+    await settle(10);
+    expect(server.mutations.map((m) => m.op)).toEqual(["add_frame"]);
+  });
+
+  test("a new screen waits for what it should be, then starts the agent picked on it", async () => {
+    await emptyBoard();
+    await interact(() => button("New screen")?.click());
+    await settle(10);
+    expect(text($("[data-sketchbook-blocked]"))).toContain("Say what it should be");
+    // With no app there is nothing to recreate: no choice of where to start.
+    expect($("#sketchbook-page")).toBeNull();
+    await interact(() => typeInto($("#add-screen-what") as HTMLTextAreaElement, "A pricing page"));
+    await pickCodex();
+    expect(designed).toEqual([
+      {
+        text: "Design this screen in the “Default” look: A pricing page",
+        card: {
+          kind: "look",
+          ref: { boardId: "main", theme: "default" },
+          label: "Design in Default",
+        },
+        start: expect.objectContaining({ provider: "codex" }),
+      },
+    ]);
+    // Already on that look: the board is left as it is.
+    expect(server.mutations).toEqual([]);
+  });
+
+  test("a board not opened yet keeps its own look, read from the board", async () => {
+    (server.boards as Record<string, Board>).main = {
+      ...(server.boards as Record<string, Board>).main,
+      theme: "Poster",
+    } as Board;
+    useCanvas.setState({ boards: {} });
+    await emptyBoard();
+    await interact(() => button("New screen")?.click());
+    await settle(20);
+    expect(text($("#add-screen-look"))).toContain("Poster");
+    await interact(() => typeInto($("#add-screen-what") as HTMLTextAreaElement, "A pricing page"));
+    await pickCodex();
+    expect(designed[0]?.text).toBe("Design this screen in the “Poster” look: A pricing page");
+    expect(server.mutations).toEqual([]);
+  });
+
+  test("with an app, a new screen can recreate one of its pages, with the page on a card", async () => {
     server.sketchbookPages = {
       hasApp: true,
       pages: [
@@ -92,10 +168,13 @@ domSuite("starting a board's first screen", () => {
       ],
     };
     await emptyBoard();
-    expect(button("Port from app")).toBeDefined();
-    await interact(() => button("Port from app")?.click());
+    await interact(() => button("New screen")?.click());
     await settle(10);
-    expect($("[data-add-screen]")).not.toBeNull();
+    const from = $$("[data-add-screen] label")
+      .find((l) => text(l).includes("A page of your app"))
+      ?.querySelector("input");
+    await interact(() => from?.click());
+    await settle(10);
     // Only the app's pages are offered, not the canvas's screens.
     const select = $("#sketchbook-page") as HTMLSelectElement;
     expect([...select.options].map((o) => o.textContent)).not.toContain("home");
@@ -103,60 +182,65 @@ domSuite("starting a board's first screen", () => {
       select.value = "0";
       select.dispatchEvent(new Event("change", { bubbles: true }));
     });
-    await interact(() => button("Port it")?.click());
-    await settle(10);
-    expect(asked).toEqual([
+    await pickCodex();
+    expect(designed).toEqual([
       {
-        text: "Port /pricing from the app onto this board.",
+        text: "Port /pricing from the app onto this board, in the “Default” look.",
         card: {
           kind: "port",
           ref: { boardId: "main", route: "/pricing", file: "app/pricing/page.tsx" },
           label: "Port · /pricing",
         },
+        start: expect.objectContaining({ provider: "codex" }),
       },
     ]);
   });
 
-  test("a look puts the board on it and asks the agent to design in it", async () => {
-    await emptyBoard();
-    await interact(() => button("From a theme look")?.click());
-    await settle(10);
-    const looks = $$("[data-start-look]").map((el) => el.getAttribute("data-start-look"));
-    // The Look with imagery comes first.
-    expect(looks).toEqual(["Poster", "default"]);
-    expect($('[data-start-look="Poster"] img')?.getAttribute("src")).toBe(`/${IMAGE}`);
-    const what = $("#add-screen-what") as HTMLInputElement;
-    await interact(() => {
-      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-      setter?.call(what, "A pricing page");
-      what.dispatchEvent(new Event("input", { bubbles: true }));
+  test("without an app, a board's own screen can still be redesigned in a sketchbook", async () => {
+    useCanvas.setState({
+      boards: {
+        main: {
+          ...(server.boards as Record<string, Board>).main,
+          frames: [{ id: "f1", screen: "home", x: 0, y: 0, w: 1280, h: 800 }],
+        } as Board,
+      },
     });
-    await interact(() => ($('[data-start-look="Poster"]') as HTMLElement).click());
-    await interact(() => button("Design it")?.click());
-    await settle(10);
-    expect(server.mutations).toEqual([
-      { op: "update_board", args: { boardId: "main", patch: { theme: "Poster" } } },
-    ]);
-    expect(asked).toEqual([
-      {
-        text: "Design this screen in the “Poster” look: A pricing page",
-        card: {
-          kind: "look",
-          ref: { boardId: "main", theme: "Poster" },
-          label: "Design in Poster",
-        },
-      },
-    ]);
+    await emptyBoard();
+    await interact(() => button("Sketchbook")?.click());
+    await settle(20);
+    expect(
+      $$("[data-add-screen-sketchbook] [data-sketchbook-flow]").map((el) =>
+        el.getAttribute("data-sketchbook-flow"),
+      ),
+    ).toEqual(["page", "new", "capture", "look"]);
+    expect(text($('[data-sketchbook-flow="page"]'))).toContain("“home”");
   });
 
-  test("explore new looks starts a sketchbook for the screen", async () => {
+  test("the sketchbook way lists the starts, and a page start opens on the board's page", async () => {
+    useCanvas.setState({
+      boards: {
+        main: {
+          ...(server.boards as Record<string, Board>).main,
+          frames: [{ id: "f1", screen: "home", x: 0, y: 0, w: 1280, h: 800 }],
+        } as Board,
+      },
+    });
+    server.sketchbookPages = { hasApp: true, pages: [] };
     await emptyBoard();
-    await interact(() => button("From a theme look")?.click());
+    await interact(() => button("Sketchbook")?.click());
     await settle(10);
-    await interact(() => ($("[data-explore-new-looks]") as HTMLElement).click());
+    expect(
+      $$("[data-add-screen-sketchbook] [data-sketchbook-flow]").map((el) =>
+        el.getAttribute("data-sketchbook-flow"),
+      ),
+    ).toEqual(["page", "new", "component", "capture", "look"]);
+    await way("existing");
+    await way("sketchbook");
+    await interact(() => ($('[data-sketchbook-flow="page"]') as HTMLElement).click());
     await settle(10);
-    expect(explored).toEqual([{ label: "main" }]);
-    expect(server.mutations).toEqual([]);
+    expect(explored).toEqual([
+      { kind: "page", board: "main", page: { label: "home", screenId: "home" } },
+    ]);
   });
 });
 
@@ -176,8 +260,9 @@ domSuite("an empty board on a Look", () => {
     await settle(20);
     expect($$("[data-empty-board-starts] button").map((b) => text(b).trim())).toEqual([
       "Design a first screen in Poster",
-      "Blank",
-      "From a theme look",
+      "Existing screen",
+      "New screen",
+      "Sketchbook",
     ]);
     const design = button("Design a first screen in Poster") as HTMLButtonElement;
     await interact(() => design.click());

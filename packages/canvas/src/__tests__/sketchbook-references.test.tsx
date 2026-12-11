@@ -155,6 +155,21 @@ domSuite("sketchbook references, custom images and nudges", () => {
     expect(document.body.textContent).toContain("Your agent is writing the brief");
     expect($('[data-sketchbook-mark="animated"]')).not.toBeNull();
     expect($("[data-sketchbook-references]")).toBeNull();
+    await interact(() =>
+      useCanvas.setState({
+        sketchbookStep: "directions",
+        sketchbook: {
+          id: "sb1",
+          sketchbook: { ...sketchbook, directions: [] },
+          pending: [],
+          failures: [],
+          promptChars: {},
+        },
+      }),
+    );
+    await settle(10);
+    expect(document.body.textContent).toContain("Your agent is proposing directions");
+    expect($('[data-sketchbook-mark="animated"]')).not.toBeNull();
   });
 
   test("a direction toggles the references it is drawn from", async () => {

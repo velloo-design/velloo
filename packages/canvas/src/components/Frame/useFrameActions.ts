@@ -53,6 +53,39 @@ export function useFrameActions({
   const onFitChange = (fit: boolean) =>
     updateFrame({ fit: fit ? "content" : null }, "Could not change how the frame is sized");
 
+  // A frame whose screen file is gone shows the screen's id; renaming the
+  // screen would fail, so that frame gets a label of its own instead.
+  const screenKnown = useCanvas(
+    (s) =>
+      frame.screen in s.screens || (s.design?.screens.some((m) => m.id === frame.screen) ?? false),
+  );
+
+  // The header shows the frame's own label when it has one, else its screen's
+  // name, so Rename changes whichever of the two is on show. Resolves false
+  // when the rename didn't happen, so the header can drop the name it showed.
+  const onRename = async (name: string): Promise<boolean> => {
+    const next = name.trim();
+    if (!next || next === frameLabel) return false;
+    try {
+      if (frame.label !== undefined || !screenKnown) {
+        await mutate.updateFrame({ boardId, frameId: frame.id, patch: { label: next } });
+        return true;
+      }
+      await mutate.updateScreen({ screenId: frame.screen, patch: { name: next } });
+      // The summary's screen list (search, Add a screen) carries the name too.
+      await useCanvas.getState().refreshDesignSummary();
+      return true;
+    } catch (err) {
+      toastError(
+        err,
+        frame.label !== undefined || !screenKnown
+          ? "Could not rename frame"
+          : "Could not rename screen",
+      );
+      return false;
+    }
+  };
+
   const doRemove = () => {
     setConfirmRemove(false);
     void mutate
@@ -130,6 +163,7 @@ export function useFrameActions({
     onResize,
     onSchemeChange,
     onFitChange,
+    onRename,
     onExport,
     onPreview,
     onAddSibling,

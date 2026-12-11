@@ -5,4 +5,4 @@
  * bundled CLI lazy-loads the full provider per folder config; see
  * `packages/server/src/providers.ts`.
  */
-export const MUI_VERSION = "6" as const;
+export const MUI_VERSION = "9" as const;

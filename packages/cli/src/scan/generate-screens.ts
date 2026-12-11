@@ -275,48 +275,48 @@ function buildAntdPlaceholderTree(route: ScannedRoute, source: string): Screen["
 }
 
 /**
- * Chakra placeholder tree — chakra shares the shadcn ids (`Heading`/`Text`/
- * `Badge`/`Card`) but not the Tailwind `className` channel, so the shadcn
+ * Chakra placeholder tree — chakra shares some shadcn ids (`Heading`/`Text`/
+ * `Badge`) but not the Tailwind `className` channel, so the shadcn
  * placeholder's classes would be inert. Uses only Container / Stack / Badge /
- * Heading / Text / Card / CardBody + `sx`, all in the chakra registry.
+ * Heading / Text / Card.Root / Card.Body + `css`, all in the chakra registry.
  */
 function buildChakraPlaceholderTree(route: ScannedRoute, source: string): Screen["tree"] {
   return {
     $ref: "Container",
-    props: { maxW: "4xl", sx: { py: 16 } },
+    props: { maxW: "4xl", css: { py: 16 } },
     children: [
       {
         $ref: "Stack",
-        props: { spacing: 6, sx: { alignItems: "center", textAlign: "center" } },
+        props: { gap: 6, css: { alignItems: "center", textAlign: "center" } },
         children: [
           { $ref: "Badge", props: { variant: "outline", children: route.routePath } },
           { $ref: "Heading", props: { size: "xl", children: route.name } },
           {
             $ref: "Text",
             props: {
-              sx: { maxW: "xl", color: "chakra-subtle-text" },
+              css: { maxW: "xl", color: "fg.muted" },
               children: PLACEHOLDER_NOTE,
             },
           },
           {
-            $ref: "Card",
-            props: { variant: "outline", sx: { mt: 2, w: "100%", textAlign: "left" } },
+            $ref: "CardRoot",
+            props: { variant: "outline", css: { mt: 2, w: "100%", textAlign: "left" } },
             children: [
               {
                 $ref: "CardBody",
                 children: [
                   {
                     $ref: "Stack",
-                    props: { spacing: 1 },
+                    props: { gap: 1 },
                     children: [
                       {
                         $ref: "Text",
                         props: {
-                          sx: {
+                          css: {
                             fontSize: "xs",
                             textTransform: "uppercase",
                             letterSpacing: "wider",
-                            color: "chakra-subtle-text",
+                            color: "fg.muted",
                           },
                           children: SOURCE_LABEL,
                         },
@@ -324,7 +324,7 @@ function buildChakraPlaceholderTree(route: ScannedRoute, source: string): Screen
                       {
                         $ref: "Text",
                         props: {
-                          sx: { fontFamily: "mono", fontSize: "sm" },
+                          css: { fontFamily: "mono", fontSize: "sm" },
                           children: source,
                         },
                       },

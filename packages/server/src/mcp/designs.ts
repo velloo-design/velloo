@@ -96,7 +96,8 @@ export function designsInstruction(designs: SessionDesigns): string[] {
   const { current, names } = designs;
   const move = designs.switchable
     ? "`switch_design` moves to another; tell the user when you do"
-    : "to work on another, the user reconnects with `velloo mcp <name>`";
+    : // The server's arguments, not a terminal command; and the brief has no room for an npx prefix.
+      "to work on another, the user reconnects with `velloo mcp <name>`";
   const lines = [
     `**Design: \`${current}\`**, one of ${names.length} here (\`list_designs\`); ${move}.`,
   ];

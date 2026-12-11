@@ -43,7 +43,9 @@ export async function emitNativeTheme(
   const { spec } = options;
   const themePath = join(options.outputDir, options.themePath ?? spec.defaultPath);
   const wrap = (value: unknown): string =>
-    spec.factory ? `${spec.factory}(${jsLiteral(value)})` : jsLiteral(value);
+    spec.factory
+      ? `${spec.factory}(${[...(spec.leadingArgs ?? []), jsLiteral(value)].join(", ")})`
+      : jsLiteral(value);
   const darkBlock =
     options.darkThemeOptions !== undefined
       ? `\nexport const darkTheme = ${wrap(options.darkThemeOptions)};\n`

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import type { Board } from "@velloo/schema";
+import type { Board, Node } from "@velloo/schema";
 import type { MutationContext } from "../../../mutations/context.ts";
-import { framesShorterThan, unmountedDiagnostics } from "../screenshot-helpers.ts";
+import { collapsedImages, framesShorterThan, unmountedDiagnostics } from "../screenshot-helpers.ts";
 
 function ctxWithBoards(boards: Board[]): MutationContext {
   return {
@@ -73,5 +73,38 @@ describe("unmountedDiagnostics", () => {
     const [found] = unmountedDiagnostics({ mounted: false, diagnostics: [] });
     expect(found?.code).toBe("render/server-fallback");
     expect(found?.message).toContain("did not commit.");
+  });
+});
+
+describe("collapsedImages", () => {
+  const tree: Node = {
+    $ref: "Box",
+    children: [
+      { $ref: "Image", $id: "hero", props: { src: "/a.png" } },
+      { $ref: "Image", props: { src: "/b.png" } },
+      { $ref: "Image", props: { src: "/c.png" } },
+    ],
+  };
+  const rect = (path: string, h: number, fillImage = true) => ({
+    path,
+    x: 0,
+    y: 0,
+    w: 400,
+    h,
+    ...(fillImage ? { fillImage: true as const } : {}),
+  });
+
+  test("names a 0px fill image by its id, else by its path", () => {
+    const blank = collapsedImages(tree, [
+      rect("", 600, false),
+      rect("0", 0),
+      rect("1", 0),
+      rect("2", 300),
+    ]);
+    expect(blank.map((b) => b.node)).toEqual(["@hero", [1]]);
+  });
+
+  test("leaves alone a 0px node that is not a fill image", () => {
+    expect(collapsedImages(tree, [rect("0", 0, false)])).toEqual([]);
   });
 });

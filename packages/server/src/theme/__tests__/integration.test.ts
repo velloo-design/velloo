@@ -347,6 +347,50 @@ describe("setTokens (bulk)", () => {
     expect((await diskTheme()).colors.background).toBe("#f6f7fb");
   });
 
+  test("a colour written to a pair slot whole lands on its DEFAULT, keeping the foreground", async () => {
+    const r = unwrap(
+      await setTokens(ctx, [
+        { path: "colors.primary", value: "#fef9c3" },
+        { path: "colorsDark.primary", value: "#854d0e" },
+      ]),
+    );
+    expect(r.applied).toEqual(["colors.primary.DEFAULT", "colorsDark.primary.DEFAULT"]);
+    expect(r.readAs).toEqual({
+      "colors.primary": "colors.primary.DEFAULT",
+      "colorsDark.primary": "colorsDark.primary.DEFAULT",
+    });
+    const onDisk = await diskTheme();
+    expect(onDisk.colors.primary).toEqual({ DEFAULT: "#fef9c3", foreground: "oklch(0.985 0 0)" });
+    expect(onDisk.colorsDark?.primary).toEqual({ DEFAULT: "#854d0e" });
+  });
+
+  test("a colour token takes only a colour", async () => {
+    const r = await setTokens(ctx, [
+      { path: "colors.primary", value: "banana" },
+      { path: "colors.nope", value: "not-a-colour" },
+    ]);
+    expect(r.ok).toBe(false);
+    if (r.ok || r.error.kind !== "BulkTokensInvalid") return;
+    expect(r.error.failed.map((f) => f.path)).toEqual(["colors.primary.DEFAULT", "palette.nope"]);
+    expect(r.error.failed[0]?.reason).toContain('"banana" is not a CSS colour');
+    const blank = await setTokens(ctx, [{ path: "colors.accent", value: "  " }]);
+    expect(blank.ok).toBe(false);
+    if (!blank.ok && blank.error.kind === "BulkTokensInvalid") {
+      expect(blank.error.failed[0]?.reason).toContain("A blank value is not a CSS colour");
+    }
+    const fine = unwrap(
+      await setTokens(ctx, [
+        { path: "colors.ring", value: "var(--brand)" },
+        { path: "colors.border", value: "oklch(1 0 0 / 10%)" },
+        { path: "palette.brand", value: "rebeccapurple" },
+        { path: "colors.input", value: "color-mix(in oklch, red 40%, white)" },
+        { path: "colors.primary.DEFAULT", value: "hsl(var(--primary))" },
+        { path: "palette.brand-soft", value: "oklch(from var(--brand) l c h / 50%)" },
+      ]),
+    );
+    expect(fine.applied).toHaveLength(6);
+  });
+
   test("a one-colour slot given a foreground becomes the pair, keeping its colour", async () => {
     unwrap(await setTokens(ctx, [{ path: "colors.muted", value: "#5b6b61" }]));
     const r = unwrap(

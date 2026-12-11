@@ -47,6 +47,10 @@ export const mutate = {
       patches: [{ frameId, patch }],
     });
   },
+  /** The screen's id stays, so every frame and link to it follows the new name. */
+  updateScreen(args: { screenId: string; patch: { name?: string } }) {
+    return postMutate<{ screen: unknown }>("update_screen", args);
+  },
   removeFrame(args: { boardId: string; frameId: string }) {
     return postMutate<{ removedFrameId: string }>("remove_frame", args);
   },

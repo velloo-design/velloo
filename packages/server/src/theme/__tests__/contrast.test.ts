@@ -133,4 +133,23 @@ describe("scoreThemeContrast", () => {
     // Every result should have a numeric ratio.
     for (const r of results) expect(r.ratio).toBeGreaterThan(0);
   });
+
+  test("a dark slot that sets only its colour is scored against the light foreground", () => {
+    const theme: Theme = {
+      name: "dark-colour-only",
+      colors: {
+        background: "#ffffff",
+        foreground: "#000000",
+        primary: { DEFAULT: "#000000", foreground: "#ffffff" },
+      },
+      colorsDark: { background: "#000000", foreground: "#ffffff", primary: { DEFAULT: "#fef9c3" } },
+      typography: {},
+      spacing: {},
+      radius: {},
+    };
+    const pair = scoreThemeContrast(theme, "dark").find(
+      (r) => r.label === "primary-foreground on primary",
+    );
+    expect(pair).toMatchObject({ fg: "#ffffff", bg: "#fef9c3", tier: "Fail" });
+  });
 });

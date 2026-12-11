@@ -1,5 +1,6 @@
 import type {
   BuildSketchbookBody,
+  CreateSketchbookBody,
   GenerateSketchbookBody,
   ImageModels,
   IntentPrice,
@@ -12,18 +13,12 @@ import type {
   UpdateSketchbookBody,
 } from "@velloo/protocol";
 import type { AgentContextCard } from "@velloo/protocol/agent";
-import {
-  designDirections,
-  type SketchbookPage,
-  type SketchbookStage,
-  type SketchbookSubject,
-  sketchbookDrawPlan,
-} from "@velloo/schema";
+import { designDirections, type SketchbookStage, sketchbookDrawPlan } from "@velloo/schema";
 import type { StateCreator } from "zustand";
 import { sketchbookCard } from "../agent-context.ts";
 import { agent } from "../api/agent.ts";
 import { sketchbook } from "../api/sketchbook.ts";
-import { START_FROM_APP } from "../components/Sketchbook/prompts.ts";
+import type { StartKind, StartRequest } from "../components/start-kinds.ts";
 import { pushToast, toastError } from "../toast.ts";
 import { type AgentLaunch, liveAgentSession } from "./agent.ts";
 import type { CanvasState } from "./index.ts";
@@ -46,7 +41,7 @@ export interface SketchbookSlice {
    * While no sketchbook is open: the flow whose start page is shown, where
    * the person says what they want before an agent starts. Null is the home.
    */
-  sketchbookStart: SketchbookSubject | null;
+  sketchbookStart: StartRequest | null;
   sketchbook: SketchbookState | null;
   /** Null until read, or while the daemon isn't signed in (then `sketchbookModelsProblem` says why). */
   sketchbookModels: ImageModels | null;
@@ -68,11 +63,12 @@ export interface SketchbookSlice {
   /** Open the stage on one sketchbook, or on the home with `null`/nothing. */
   openSketchbook(id?: string | null): Promise<void>;
   /**
-   * Open the start page of a flow: "page" finds a look for a page, "look"
-   * explores palettes and type. Nothing is created until the person starts.
-   * From the language stage it leaves the stage first, keeping its edits as Done does.
+   * Open the start page for a start (a page, something new, a component, a
+   * capture, a Look), with what the entry point already knows filled in.
+   * Nothing is created until the person picks an agent. From the language
+   * stage it leaves the stage first, keeping its edits as Done does.
    */
-  startSketchbook(subject: SketchbookSubject): Promise<void>;
+  startSketchbook(start: StartKind | StartRequest): Promise<void>;
   closeSketchbook(): void;
   loadSketchbooks(): Promise<SketchbookSummary[]>;
   refreshSketchbook(): Promise<void>;
@@ -93,7 +89,7 @@ export interface SketchbookSlice {
    * session already open.
    */
   beginSketchbook(
-    body: Pick<UpdateSketchbookBody, "origin" | "page" | "subject">,
+    body: CreateSketchbookBody,
     text: string,
     start: AgentLaunch | null,
     references?: ReferencePatch[],
@@ -122,11 +118,11 @@ export interface SketchbookSlice {
    * the Agent tab, else the person picks one. The card carries the work; the text is the person's one line.
    */
   askAgentAbout(text: string, card: AgentContextCard): Promise<void>;
+  /** Ask with `card` on the agent already picked: a new session, or null for the one open. */
+  askAgentWith(text: string, card: AgentContextCard, start: AgentLaunch | null): Promise<void>;
   /** What each screen and board came from; null until read. */
   sketchbookLinks: SketchbookLinks | null;
   loadSketchbookLinks(): Promise<void>;
-  /** Start a sketchbook redesigning `page` (a screen on the canvas), open it, and ask the agent to begin. */
-  exploreLooksFor(page: SketchbookPage): Promise<void>;
   /** Start an agent in the Agent tab on `text`, and show the tab. */
   runSketchbookAgent(start: AgentLaunch, text: string): Promise<boolean>;
   cancelSketchbookAsk(): void;
@@ -305,14 +301,14 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
       showAgent();
     },
 
-    async startSketchbook(subject) {
+    async startSketchbook(start) {
       if (get().view === "language") await get().finishLanguage();
       visit++;
       set({
         view: "sketchbook",
         sketchbookId: null,
         sketchbook: null,
-        sketchbookStart: subject,
+        sketchbookStart: typeof start === "string" ? { kind: start } : start,
         sketchbookStep: null,
       });
       await Promise.all([get().loadSketchbookModels(), get().loadSketchbooks()]);
@@ -476,14 +472,20 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
       await get().askSketchbookAgent(text, [card]);
     },
 
-    async loadSketchbookLinks() {
-      set({ sketchbookLinks: await sketchbook.links() });
+    async askAgentWith(text, card, start) {
+      if (!start) return get().askAgentAbout(text, card);
+      set({ sketchbookAskCards: [card] });
+      let sent = false;
+      try {
+        sent = await get().runSketchbookAgent(start, text);
+      } finally {
+        // A start that failed sent nothing: its card must not ride on a later message.
+        if (!sent) set({ sketchbookAskCards: null });
+      }
     },
 
-    async exploreLooksFor(page) {
-      const state = await sketchbook.create({ origin: "existing", page });
-      await get().openSketchbook(state.id);
-      await get().askSketchbookAgent(START_FROM_APP);
+    async loadSketchbookLinks() {
+      set({ sketchbookLinks: await sketchbook.links() });
     },
 
     async runSketchbookAgent(start, text) {

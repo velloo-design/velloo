@@ -1,5 +1,6 @@
 import {
   BuildSketchbookBodySchema,
+  CreateSketchbookBodySchema,
   GenerateSketchbookBodySchema,
   type ProposalCheck,
   type SketchbookPageOption,
@@ -145,10 +146,7 @@ export function createSketchbookRouter(
   const withId = { id: z.string().min(1).max(80) };
   r.post(
     "/create",
-    route(
-      UpdateSketchbookBodySchema.pick({ origin: true, page: true, name: true, subject: true }),
-      (args, ctx) => createSketchbook(ctx, args),
-    ),
+    route(CreateSketchbookBodySchema, (args, ctx) => createSketchbook(ctx, args)),
   );
   r.post(
     "/update",

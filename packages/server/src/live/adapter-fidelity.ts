@@ -5,6 +5,7 @@ import type {
   FrameworkAdapter,
   Manifest,
 } from "@velloo/provider";
+import { vellooCommand } from "@velloo/renderer/velloo-command";
 import type { CanvasComponentDiagnostic } from "./canvas-bundle.ts";
 import type { CanvasBundler } from "./canvas-bundler.ts";
 
@@ -112,13 +113,13 @@ const NO_BUNDLER = {
   remedy: "Ask again through the running canvas daemon (velloo run), or pass `screen`.",
 };
 
-const NO_MANIFEST = {
+const noManifest = () => ({
   note: "This library's component manifest failed to load, so how this component renders has not been established.",
-  remedy: "Check the library's install (velloo upgrade), then ask again.",
-};
+  remedy: `Check the library's install (${vellooCommand("upgrade")}), then ask again.`,
+});
 
 export function uncheckedForManifest(id: string): ObservedDiagnostic {
-  return unchecked(id, NO_MANIFEST);
+  return unchecked(id, noManifest());
 }
 
 /** A component whose fidelity nothing has established — say so, don't guess one. */
@@ -254,7 +255,7 @@ export async function unmountedScreenStatus(
     return {
       hostMount,
       note: "This screen is rendered on the server and nothing on it client-mounts. Its library's component manifest failed to load, so what renders each component has not been established.",
-      diagnostics: refs.map((id) => unchecked(id, NO_MANIFEST)),
+      diagnostics: refs.map((id) => unchecked(id, noManifest())),
       errors: [{ message: `The ${provider.label} component manifest failed to load.` }],
     };
   }

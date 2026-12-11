@@ -1,4 +1,5 @@
-import type { SketchbookBrief, SketchbookDirection } from "@velloo/schema";
+import type { SketchbookBrief, SketchbookDirection, Theme } from "@velloo/schema";
+import { formatHex, parse as parseColor } from "culori";
 
 /**
  * The words sent to the image models. Generalized from the prompts the
@@ -326,3 +327,71 @@ export function revisePrompt(brief: SketchbookBrief, instruction: string, kind =
  * of the copy.
  */
 export const MAX_IMAGE_PROMPT = 3000;
+
+/** A colour as an image model reads it best: hex, whatever the theme wrote. */
+function hexOf(value: string | { DEFAULT: string } | undefined): string | undefined {
+  const raw = typeof value === "string" ? value : value?.DEFAULT;
+  const parsed = raw ? parseColor(raw) : undefined;
+  return parsed ? formatHex(parsed) : undefined;
+}
+
+/** Families that name no typeface an image model could draw. */
+const GENERIC =
+  /^(var\(|(ui-)?(sans-serif|serif|monospace|rounded)$|system-ui$|-apple-system$|cursive$|fantasy$)/i;
+
+/**
+ * A font stack's first named typeface, unquoted: `"Inter", sans-serif` is
+ * Inter. A CSS variable (an imported next/font stack) or a generic family
+ * names none, so it is "".
+ */
+const family = (stack: string): string =>
+  stack
+    .split(",")
+    .map((f) => f.trim().replace(/^["']|["']$/g, ""))
+    .find((f) => f && !GENERIC.test(f))
+    // `var(--font-sans, Inter)` splits into `Inter)`.
+    ?.replace(/\)+$/, "")
+    .replace(/^["']|["']$/g, "") ?? "";
+
+/**
+ * A Look in the words an image model draws from: its main colours as hex, its
+ * typefaces and its corners. A sketchbook that keeps the look sends this with
+ * each direction, whose own words are about layout and name no colour.
+ */
+export function lookInWords(theme: Theme): string {
+  const c = theme.colors;
+  const colours = (
+    [
+      ["background", c.background],
+      ["text", c.foreground],
+      ["primary", c.primary],
+      ["accent", c.accent],
+    ] as const
+  ).flatMap(([name, value]) => {
+    const hex = hexOf(value);
+    return hex ? [`${name} ${hex}`] : [];
+  });
+  const faces = [
+    ...new Set(
+      Object.values(theme.typography?.fontFamily ?? {})
+        .map(family)
+        .filter(Boolean),
+    ),
+  ].slice(0, 2);
+  const radius = theme.radius.md;
+  return [
+    "In the app's own look, unchanged",
+    colours.length > 0 ? colours.join(", ") : "",
+    faces.length > 0 ? `${faces.join(" and ")} type` : "",
+    radius !== undefined ? `${typeof radius === "number" ? `${radius}px` : radius} corners` : "",
+  ]
+    .filter(Boolean)
+    .join("; ")
+    .concat(".");
+}
+
+/** A layout direction as it is drawn: its words, then the look it keeps. */
+export const withKeptLook = (d: SketchbookDirection, theme: Theme): SketchbookDirection => ({
+  ...d,
+  description: `${d.description.trim().replace(/\.?$/, ".")} ${lookInWords(theme)}`,
+});

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync } from "node:fs";
 import type { Browser, Page } from "playwright-core";
-import { CHROMIUM_FULL_INSTALL_CMD } from "./browser-install.ts";
+import { chromiumFullInstallCmd } from "./browser-install.ts";
 import { capturePage, TOOLBAR_TAG } from "./capture-page.ts";
 import type { StorageState } from "./capture-session-state.ts";
 import type { CaptureManifest } from "./capture-store.ts";
@@ -16,7 +16,7 @@ export class HeadedBrowserMissingError extends Error {
   constructor(detail: string) {
     super(
       `A capture session needs a browser window, and none could be opened.\n${detail}\n` +
-        `Either install Google Chrome (velloo will use it directly, no download), or run:\n  ${CHROMIUM_FULL_INSTALL_CMD}\n` +
+        `Either install Google Chrome (velloo will use it directly, no download), or run:\n  ${chromiumFullInstallCmd()}\n` +
         "(That's the full ~300MB browser — the one velloo already installs for screenshots is a headless shell with no window.)",
     );
     this.name = "HeadedBrowserMissingError";

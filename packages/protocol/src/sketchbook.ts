@@ -50,11 +50,13 @@ export const SKETCHBOOK_LIMITS = {
 
 /**
  * The fields whose limit is a target, not a wall: the brief's copy, its page
- * name and a direction's layout. Many image models take far longer prompts, so
- * a write past the limit is kept (with a warning), and a draw crops the copy
- * only as far as the chosen model needs. The cap is only a storage bound.
+ * name and notes, and a direction's layout. Many image models take far longer
+ * prompts, so a write past the limit is kept (with a warning), and a draw crops
+ * the copy only as far as the chosen model needs. The cap is only a storage
+ * bound. Notes are soft because they carry the person's own words — a custom
+ * change typed on the canvas goes into them — which an agent can't shorten.
  */
-const SOFT_SKETCHBOOK_FIELDS = ["content", "page", "layout"] as const;
+const SOFT_SKETCHBOOK_FIELDS = ["content", "page", "notes", "layout"] as const;
 type SoftField = (typeof SOFT_SKETCHBOOK_FIELDS)[number];
 const SOFT_CAP = 4;
 const isSoft = (field: keyof typeof SKETCHBOOK_LIMITS): field is SoftField =>
@@ -109,7 +111,7 @@ export const BriefBodySchema = SketchbookBriefSchema.extend({
 export const DirectionPatchSchema = z.object({
   id: slug,
   title: z.string().min(1).max(80).optional(),
-  description: limited("description", "A direction's look").min(1).optional(),
+  description: limited("description", "A direction's description").min(1).optional(),
   layout: limited("layout", "A direction's layout").optional(),
   dropped: z.boolean().optional(),
   picked: z.boolean().optional(),
@@ -126,6 +128,8 @@ export const DirectionPatchSchema = z.object({
   proposal: SketchbookProposalSchema.nullable().optional(),
   /** The sketchbook's references it is drawn from, by id, replacing the list; [] clears it. */
   references: z.array(z.string()).max(3).optional(),
+  /** The screen showing its layout when the look is kept. */
+  sketch: z.string().min(1).max(200).nullable().optional(),
 });
 export type DirectionPatch = z.infer<typeof DirectionPatchSchema>;
 
@@ -182,6 +186,10 @@ export const UpdateSketchbookBodySchema = z.object({
   /** `layout` keeps the app's palette and type; `custom` changes what `changes` says. */
   scope: SketchbookScopeSchema.optional(),
   changes: z.string().max(2000).optional(),
+  /** The board it follows. */
+  board: z.string().min(1).max(200).nullable().optional(),
+  /** The Look a `layout` sketchbook keeps. */
+  look: z.string().min(1).max(200).nullable().optional(),
   /** The Agent-tab session running the sketchbook (the canvas sets it). */
   agentSession: z.string().max(200).nullable().optional(),
   /** The whole brief; replaces the one there. */
@@ -222,6 +230,29 @@ export const UpdateSketchbookBodySchema = z.object({
     .optional(),
 });
 export type UpdateSketchbookBody = z.infer<typeof UpdateSketchbookBodySchema>;
+
+/**
+ * A sketchbook as a start sets it up, before any agent reads it: what it is
+ * for (a page, a new page, something new in the person's words, a component)
+ * and what the directions may change. The count of directions is not here:
+ * it is picked once the brief is written.
+ */
+export const CreateSketchbookBodySchema = UpdateSketchbookBodySchema.pick({
+  origin: true,
+  page: true,
+  name: true,
+  subject: true,
+  scope: true,
+  changes: true,
+  board: true,
+  look: true,
+}).extend({
+  /** Something new for the app, in the person's words. */
+  request: z.string().max(10_000).optional(),
+  /** A component or region of the page to redesign, the rest of the page kept. */
+  component: z.string().max(2000).optional(),
+});
+export type CreateSketchbookBody = z.infer<typeof CreateSketchbookBodySchema>;
 
 const kindArg = z.string().min(1).max(40);
 
@@ -342,6 +373,8 @@ export const SketchbookSummarySchema = z.object({
   agentSession: z.string().nullable(),
   /** The boards its screens go on, by direction. */
   buildBoards: z.record(z.string(), z.string()),
+  /** The board its layout sketches are on, which is no board to follow. */
+  sketchBoard: z.string().nullable().optional(),
   /** The newest image, to show it by. */
   cover: z.string().optional(),
   directions: z.number().int(),

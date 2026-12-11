@@ -189,7 +189,7 @@ export const WIZARD_PROVIDERS: Record<LibraryId, WizardProviderEntry> = {
     // repository components once the setup agent writes the preview entry.
     scanMatch: (detected) => Boolean(detected.unsupportedUi),
     scanNote: (detected) =>
-      `Detected ${detected.unsupportedUi} (no Velloo adapter) — the no-framework adapter supplies the primitives, and your ${detected.unsupportedUi} components render from your own install once the setup step writes their preview entry.`,
+      `Detected ${detected.unsupportedUi} (${detected.unsupportedUi?.startsWith("Chakra UI v") ? `Velloo's Chakra adapter is for Chakra UI ${CHAKRA_VERSION}` : "no Velloo adapter"}) — the no-framework adapter supplies the primitives, and your ${detected.unsupportedUi} components render from your own install once the setup step writes their preview entry.`,
     readmeComponentsSection: () => [
       "## Components",
       "",
@@ -266,7 +266,7 @@ export const WIZARD_PROVIDERS: Record<LibraryId, WizardProviderEntry> = {
   },
   antd: {
     label: "Ant Design",
-    hint: "Real antd v5, inline style objects.",
+    hint: "Real antd v6, inline style objects.",
     order: 2,
     defaultSource: "binary",
     scanScreenOpts: { hasBadge: true, tree: "antd" },
@@ -300,7 +300,7 @@ export const WIZARD_PROVIDERS: Record<LibraryId, WizardProviderEntry> = {
   },
   chakra: {
     label: "Chakra UI",
-    hint: "Real Chakra v2, sx styling.",
+    hint: "Real Chakra v3, css styling.",
     order: 3,
     defaultSource: "binary",
     scanScreenOpts: { hasBadge: true, tree: "chakra" },
@@ -323,17 +323,18 @@ export const WIZARD_PROVIDERS: Record<LibraryId, WizardProviderEntry> = {
     readmeComponentsSection: () => [
       "## Chakra UI in your app",
       "",
-      "The canvas renders **real Chakra UI v2** components (bundled with velloo,",
+      "The canvas renders **real Chakra UI v3** components (bundled with velloo,",
       "emotion-rendered) — no files were written to your app. When you implement",
-      "a screen, `emit_code` emits idiomatic chakra (`sx` props +",
-      "`@chakra-ui/react` imports) and `emit_theme` emits an `extendTheme(...)`",
-      "module. For that code to build, install the runtime deps in your app:",
+      "a screen, `emit_code` emits idiomatic chakra (`css` props +",
+      "`@chakra-ui/react` imports) and `emit_theme` emits a",
+      "`createSystem(defaultConfig, …)` module. For that code to build, install",
+      "the runtime deps in your app:",
       "",
       "```bash",
-      "npm install @chakra-ui/react@2 @emotion/react @emotion/styled framer-motion",
+      "npm install @chakra-ui/react@3 @emotion/react",
       "```",
       "",
-      "Style nodes with the `sx` editor (canvas) or `update_props`'s `style` (agent).",
+      "Style nodes with the `css` editor (canvas) or `update_props`'s `style` (agent).",
       "",
     ],
   },

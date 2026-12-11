@@ -5,6 +5,10 @@ import { join } from "node:path";
 import { RSABSSA } from "@cloudflare/blindrsa-ts";
 import { sendAnonymousFeedback, TOKEN_SCHEME, topUpTokens } from "../feedback-tokens.ts";
 
+// Blinding a batch of tokens is BigInt RSA work: on a machine busy with other
+// test workers it has taken past 20s, so it gets room on top of the default.
+const BLINDING_TIMEOUT = 60_000;
+
 /**
  * Exercises the client half of the blind-token flow against a stub cloud
  * that runs the REAL issuer side (same RFC 9474 suite) — so the test proves
@@ -13,9 +17,12 @@ import { sendAnonymousFeedback, TOKEN_SCHEME, topUpTokens } from "../feedback-to
  */
 
 const suite = RSABSSA.SHA384.PSS.Randomized();
+// The stub cloud signs in this process, and at 2048 bits a batch of blind
+// signatures outlasted the client's own 15s fetch on a busy machine. The client
+// takes whatever key the cloud publishes, so a smaller one tests the same flow.
 const pair = await suite.generateKey({
   publicExponent: Uint8Array.from([1, 0, 1]),
-  modulusLength: 2048,
+  modulusLength: 1024,
 });
 const spkiB64 = Buffer.from(await crypto.subtle.exportKey("spki", pair.publicKey)).toString(
   "base64",
@@ -84,54 +91,66 @@ afterAll(async () => {
 });
 
 describe("feedback tokens (client)", () => {
-  test("topUpTokens blinds, fetches, verifies, and stores a batch", async () => {
-    await topUpTokens({ url: cloudUrl, token: "vlk_test" }, 1, storePath);
-    const store = JSON.parse(await readFile(storePath, "utf8")) as Record<
-      string,
-      { publicKey: string; tokens: unknown[] }
-    >;
-    const entry = store[cloudUrl];
-    expect(entry?.tokens.length).toBe(10);
-    expect(entry?.publicKey).toBe(spkiB64);
-    // Issuance is the authenticated half.
-    expect(seen.issueAuthHeaders).toEqual(["Bearer vlk_test"]);
-    // Enough already stored → a second call is a no-op.
-    await topUpTokens({ url: cloudUrl, token: "vlk_test" }, 1, storePath);
-    expect(seen.issueAuthHeaders.length).toBe(1);
-  }, 20_000);
+  test(
+    "topUpTokens blinds, fetches, verifies, and stores a batch",
+    async () => {
+      await topUpTokens({ url: cloudUrl, token: "vlk_test" }, 1, storePath);
+      const store = JSON.parse(await readFile(storePath, "utf8")) as Record<
+        string,
+        { publicKey: string; tokens: unknown[] }
+      >;
+      const entry = store[cloudUrl];
+      expect(entry?.tokens.length).toBe(10);
+      expect(entry?.publicKey).toBe(spkiB64);
+      // Issuance is the authenticated half.
+      expect(seen.issueAuthHeaders).toEqual(["Bearer vlk_test"]);
+      // Enough already stored → a second call is a no-op.
+      await topUpTokens({ url: cloudUrl, token: "vlk_test" }, 1, storePath);
+      expect(seen.issueAuthHeaders.length).toBe(1);
+    },
+    BLINDING_TIMEOUT,
+  );
 
-  test("sendAnonymousFeedback carries no credential and burns one token", async () => {
-    await topUpTokens({ url: cloudUrl, token: "vlk_test" }, 1, storePath);
-    const result = await sendAnonymousFeedback(
-      { url: cloudUrl, token: "vlk_test" },
-      { body: "the style pane confused me", toolVersion: "0.1.0" },
-      storePath,
-    );
-    expect(result.ok).toBe(true);
-    // THE property: the anonymous request has no authorization header.
-    expect(seen.anonAuthHeaders).toEqual([null]);
-    expect(seen.anonBodies[0]?.body).toBe("the style pane confused me");
-    const store = JSON.parse(await readFile(storePath, "utf8")) as Record<
-      string,
-      { tokens: unknown[] }
-    >;
-    expect(store[cloudUrl]?.tokens.length).toBe(9);
-  }, 20_000);
+  test(
+    "sendAnonymousFeedback carries no credential and burns one token",
+    async () => {
+      await topUpTokens({ url: cloudUrl, token: "vlk_test" }, 1, storePath);
+      const result = await sendAnonymousFeedback(
+        { url: cloudUrl, token: "vlk_test" },
+        { body: "the style pane confused me", toolVersion: "0.1.0" },
+        storePath,
+      );
+      expect(result.ok).toBe(true);
+      // THE property: the anonymous request has no authorization header.
+      expect(seen.anonAuthHeaders).toEqual([null]);
+      expect(seen.anonBodies[0]?.body).toBe("the style pane confused me");
+      const store = JSON.parse(await readFile(storePath, "utf8")) as Record<
+        string,
+        { tokens: unknown[] }
+      >;
+      expect(store[cloudUrl]?.tokens.length).toBe(9);
+    },
+    BLINDING_TIMEOUT,
+  );
 
-  test("an issuer key change after first issuance is refused (TOFU)", async () => {
-    await topUpTokens({ url: cloudUrl, token: "vlk_test" }, 1, storePath);
-    const rotated = await suite.generateKey({
-      publicExponent: Uint8Array.from([1, 0, 1]),
-      modulusLength: 2048,
-    });
-    publicKeyB64 = Buffer.from(await crypto.subtle.exportKey("spki", rotated.publicKey)).toString(
-      "base64",
-    );
-    // Force a top-up past the stored batch: ask for more than we hold.
-    await expect(topUpTokens({ url: cloudUrl, token: "vlk_test" }, 11, storePath)).rejects.toThrow(
-      /issuer key changed/,
-    );
-  }, 20_000);
+  test(
+    "an issuer key change after first issuance is refused (TOFU)",
+    async () => {
+      await topUpTokens({ url: cloudUrl, token: "vlk_test" }, 1, storePath);
+      const rotated = await suite.generateKey({
+        publicExponent: Uint8Array.from([1, 0, 1]),
+        modulusLength: 2048,
+      });
+      publicKeyB64 = Buffer.from(await crypto.subtle.exportKey("spki", rotated.publicKey)).toString(
+        "base64",
+      );
+      // Force a top-up past the stored batch: ask for more than we hold.
+      await expect(
+        topUpTokens({ url: cloudUrl, token: "vlk_test" }, 11, storePath),
+      ).rejects.toThrow(/issuer key changed/);
+    },
+    BLINDING_TIMEOUT,
+  );
 
   test("signed out with an empty store fails with a kinded reason, not a crash", async () => {
     const result = await sendAnonymousFeedback({ url: cloudUrl }, { body: "hello" }, storePath);

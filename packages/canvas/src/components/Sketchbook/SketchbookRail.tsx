@@ -1,6 +1,7 @@
 import {
   activeDirections,
   designDirections,
+  keepsLook,
   PAGE_IMAGE_KINDS,
   SKETCHBOOK_STAGES,
   type SketchbookDirection,
@@ -18,7 +19,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useState } from "react";
-import { SKETCHBOOK_STEP_LABELS } from "../../sketchbook-steps.ts";
+import { sketchbookStepLabel, sketchbookSteps } from "../../sketchbook-steps.ts";
 import { openBusy } from "../../store/sketchbook.ts";
 import { useCanvas } from "../../store.ts";
 import { toastError } from "../../toast.ts";
@@ -36,11 +37,16 @@ const ICONS: Record<SketchbookStage, LucideIcon> = {
   screens: Frame,
 };
 
-/** The step the person is on: the one they picked, else the sketchbook's own stage. */
+/**
+ * The step the person is on: the one they picked, else the sketchbook's own
+ * stage. One that keeps the look has no inspiration step: its layouts stand in.
+ */
 export function useSketchbookStep(): SketchbookStage {
   const picked = useCanvas((s) => s.sketchbookStep);
   const stage = useCanvas((s) => s.sketchbook?.sketchbook.stage);
-  return picked ?? stage ?? "brief";
+  const keeps = useCanvas((s) => (s.sketchbook ? keepsLook(s.sketchbook.sketchbook) : false));
+  const step = picked ?? stage ?? "brief";
+  return keeps && step === "inspiration" ? "directions" : step;
 }
 
 /** The sketchbook's steps down the left, each with where it stands. */
@@ -56,11 +62,12 @@ export function SketchbookRail() {
   const wsConnected = useCanvas((s) => s.wsConnected);
   const step = useSketchbookStep();
   const sketchbook = state?.sketchbook;
-  const stages = SKETCHBOOK_STAGES;
-  const reached = sketchbook ? Math.max(0, stages.indexOf(sketchbook.stage)) : 0;
+  const keeps = sketchbook ? keepsLook(sketchbook) : false;
+  const stages = sketchbookSteps(keeps);
+  const reached = sketchbook ? Math.max(0, SKETCHBOOK_STAGES.indexOf(sketchbook.stage)) : 0;
   const active = sketchbook ? activeDirections(sketchbook) : [];
   const picked = active.filter((d) => d.picked);
-  const passed = (stage: SketchbookStage) => reached > stages.indexOf(stage);
+  const passed = (stage: SketchbookStage) => reached > SKETCHBOOK_STAGES.indexOf(stage);
   const drawn = (of: SketchbookDirection[], keep: (kind: string) => boolean) =>
     of.reduce((n, d) => n + d.images.filter((i) => keep(i.kind)).length, 0);
   const inspiration = drawn(picked, (k) => !PAGE_IMAGE_KINDS.includes(k));
@@ -85,6 +92,7 @@ export function SketchbookRail() {
     mocks: drawingFor(true),
   };
   const proposed = active.filter((d) => d.proposal).length;
+  const sketched = active.filter((d) => d.sketch).length;
   const boards = sketchbook ? Object.keys(sketchbook.buildBoards).length : 0;
   const built = sketchbook?.outputs.length ?? 0;
   const kept = sketchbook ? designDirections(sketchbook).length : 0;
@@ -92,7 +100,9 @@ export function SketchbookRail() {
     brief: sketchbook?.brief ? sketchbook.brief.page || "Written" : "Not written yet",
     directions:
       sketchbook && sketchbook.directions.length > 0
-        ? `${picked.length} picked, tokens ${proposed}/${active.length}`
+        ? keeps
+          ? `${picked.length} kept, sketched ${sketched}/${active.length}`
+          : `${picked.length} picked, tokens ${proposed}/${active.length}`
         : "None yet",
     inspiration:
       inspiration > 0 ? `${inspiration} drawn` : passed("inspiration") ? "Skipped" : "0 drawn",
@@ -145,12 +155,12 @@ export function SketchbookRail() {
       ) : null}
       {id ? (
         <nav aria-label="Sketchbook" className="flex flex-col gap-0.5 p-2">
-          {stages.map((id, i) => {
-            const label = SKETCHBOOK_STEP_LABELS[id];
+          {stages.map((id) => {
+            const label = sketchbookStepLabel(id, keeps);
             const Icon = ICONS[id];
             const busy = drawing[id] ?? 0;
             // A step drawing its images is open even before the first one lands.
-            const locked = i > reached && busy === 0;
+            const locked = SKETCHBOOK_STAGES.indexOf(id) > reached && busy === 0;
             return (
               <Item
                 key={id}

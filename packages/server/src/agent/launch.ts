@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import type { DesignFolder } from "../design-folder.ts";
 import { hostAppRootFrom } from "../live/bundle-core.ts";
@@ -10,13 +11,17 @@ const VELLOO_MCP_NAME = "velloo";
 /**
  * Where a session works: the app the design belongs to, so the same agent
  * that edits the design can implement it. A design bound to an `app:` root
- * with no checkout here falls back to the folder's parent.
+ * with no checkout here, or to an app that was moved or deleted, falls back
+ * to the folder's parent: a missing directory fails the spawn with an ENOENT
+ * that names the agent's executable, never the directory.
  */
-function agentCwd(folder: DesignFolder): string {
+export function agentCwd(folder: Pick<DesignFolder, "root" | "config">): string {
+  const fallback = resolve(folder.root, "..");
   try {
-    return hostAppRootFrom(folder.root, folder.config.hostApp);
+    const root = hostAppRootFrom(folder.root, folder.config.hostApp);
+    return existsSync(root) ? root : fallback;
   } catch {
-    return resolve(folder.root, "..");
+    return fallback;
   }
 }
 

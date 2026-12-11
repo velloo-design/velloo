@@ -889,6 +889,24 @@ describe("renderScreen adapter renderPass", () => {
     expect(plain.html).not.toContain(".tag-hashed{color:teal}");
   });
 
+  test("a static stand-in that throws is stood in for, not the end of the capture", async () => {
+    const Tag = (): never => {
+      throw new Error("render is not a function");
+    };
+    const withTag = screenWith({
+      $ref: "Box",
+      props: { children: [{ $ref: "Tag", props: { children: "tagged" } }] },
+    });
+    const { html, failures } = await renderScreen(withTag, sampleTheme, {
+      ...opts,
+      registry: { ...registry, Tag },
+      canvasBundle: { url: "/api/canvas/bundle.js?v=1", themeOptions: null, staticRefs: ["Tag"] },
+    });
+    expect(html).toContain("velloo-canvas-data");
+    // The body stood in for it already; the mount's render reports nothing new.
+    expect(failures.map((f) => f.componentId)).toEqual(["Tag"]);
+  });
+
   test("no render pass → unchanged output (no adapter style block)", async () => {
     const { html } = await renderScreen(screen, sampleTheme, opts);
     expect(html).not.toContain("data-velloo-adapter");

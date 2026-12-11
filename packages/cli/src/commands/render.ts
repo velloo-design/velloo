@@ -20,6 +20,9 @@ import { findDesignConfig } from "../design-config.ts";
 import { fail } from "../fail.ts";
 import { createProgress } from "../progress.ts";
 import { loadPipeline } from "../render-pipeline.ts";
+import { isBareFormat } from "./output-path.ts";
+
+const RENDER_FORMATS = ["html", "png"] as const;
 
 export default defineCommand({
   meta: {
@@ -92,6 +95,13 @@ export default defineCommand({
     // write ./<screen>.<ext> (HTML needs no browser, so it's the non-TTY default).
     let outPath: string;
     if (args.to) {
+      const bare = isBareFormat(args.to, RENDER_FORMATS);
+      if (bare) {
+        fail(
+          "render",
+          `--to takes a file path, not a format. For example --to=./${screen.id}.${bare}`,
+        );
+      }
       outPath = isAbsolute(args.to) ? args.to : resolve(args.to);
     } else {
       let ext = "html";

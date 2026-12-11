@@ -2,8 +2,8 @@ import type { FrameworkAdapter } from "@velloo/provider";
 import {
   type CanvasMountState,
   type CaptureNodeRect,
-  CHROMIUM_INSTALL_CMD,
   captureScreenshot,
+  chromiumInstallCmd,
   collectSerializedRefs,
   type DiffRegion,
   isCaptureTimeout,
@@ -13,6 +13,7 @@ import {
 import {
   isArchived,
   isComponentNode,
+  type Node,
   nodeId,
   parseRepoKey,
   type Screen,
@@ -30,13 +31,13 @@ import {
   registryForScreen,
   renderPassForScreen,
 } from "../../mutations/lookup.ts";
-import { pathAt } from "../../path.ts";
+import { pathAt, pathFromString } from "../../path.ts";
 import { appStylesheetFor } from "../../repo/app-stylesheet.ts";
 import type { RepoComponents } from "../../repo/catalog.ts";
 import type { DesignDiagnostic } from "../diagnostics.ts";
 
 function playwrightMissingMessage(msg: string): string {
-  return `screenshot: Playwright is not installed. Run \`${CHROMIUM_INSTALL_CMD}\`, then retry — no server restart needed. Underlying error: ${msg}`;
+  return `screenshot: Playwright is not installed. Run \`${chromiumInstallCmd()}\`, then retry — no server restart needed. Underlying error: ${msg}`;
 }
 
 /**
@@ -400,6 +401,31 @@ export function contentHeightFromRects(rects: CaptureNodeRect[]): number {
   let max = 0;
   for (const r of rects) max = Math.max(max, r.y + r.h);
   return Math.round(max);
+}
+
+/**
+ * `Image` nodes that came out 0px tall. An `Image` fills its wrapper unless
+ * `fill: false`, so `<Image className="w-full">` with nothing giving the wrapper
+ * a height draws nothing at all, and a screenshot of it only shows a gap.
+ */
+export function collapsedImages(
+  root: Node,
+  rects: CaptureNodeRect[],
+): { node: string | number[]; note: string }[] {
+  const out: { node: string | number[]; note: string }[] = [];
+  for (const rect of rects) {
+    if (!rect.fillImage || rect.h >= 1 || rect.w < 1) continue;
+    const path = pathFromString(rect.path);
+    const node = pathAt(root, path);
+    const id = node ? nodeId(node) : undefined;
+    out.push({
+      node: id ? `@${id}` : path,
+      note:
+        "This Image is 0px tall: it fills its wrapper by default, and nothing gives the wrapper a height. " +
+        'Give it `aspect` ("1/1", "4/3", "3/4", "16/9" or "21/9"), a height in its className, or `fill: false` to show the image at its own size.',
+    });
+  }
+  return out;
 }
 
 /**

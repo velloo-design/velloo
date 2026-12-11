@@ -10,12 +10,17 @@ import {
 import { imagesOf, type SketchbookDirection } from "@velloo/schema";
 import { PNG as Png } from "pngjs";
 import { expandPrompt } from "../../agent/context.ts";
+import { addBoard, removeBoard } from "../../mutations/api/boards.ts";
+import { addFrame } from "../../mutations/api/frames.ts";
+import { addScreen } from "../../mutations/api/screens.ts";
+import { createSketchbookRouter } from "../../routes/sketchbook.ts";
 import { type TestContext, testContext } from "../../testing/design-folder.ts";
 import { lookFromSketchbook } from "../../theme/looks.ts";
 import { buildSketchbook } from "../build.ts";
 import { screensStep } from "../next.ts";
 import {
   kindPrompt,
+  lookInWords,
   MAX_IMAGE_PROMPT,
   PROMPTED_KINDS,
   promptWithin,
@@ -394,6 +399,28 @@ test("deleting a sketchbook takes its images and leaves the others", async () =>
   expect((await listSketchbooks(t.root)).map((a) => a.id)).toEqual([other.value.id]);
 });
 
+test("a start's scope, changes, request and component are written when it is created", async () => {
+  const made = await createSketchbook(t.ctx, {
+    origin: "existing",
+    page: { label: "/pricing" },
+    scope: "custom",
+    changes: "  a bolder hero  ",
+    component: "the plan cards",
+  });
+  if (!made.ok) throw new Error("could not begin");
+  const book = (await readSketchbook(t.root, made.value.id))?.sketchbook;
+  expect(book?.scope).toBe("custom");
+  expect(book?.changes).toBe("a bolder hero");
+  expect(book?.component).toBe("the plan cards");
+  expect(book?.directionCount).toBe(2);
+
+  const fresh = await createSketchbook(t.ctx, { origin: "new", request: "a changelog page" });
+  if (!fresh.ok) throw new Error("could not begin");
+  const other = (await readSketchbook(t.root, fresh.value.id))?.sketchbook;
+  expect(other?.request).toBe("a changelog page");
+  expect(other?.scope).toBe("all");
+});
+
 test("a cloud that sends JPEG gets .jpg files, sized from the JPEG", async () => {
   await updateSketchbook(t.ctx, id, { brief: BRIEF, directions: DIRECTIONS.slice(0, 1) });
   jpeg = true;
@@ -509,6 +536,7 @@ test("the longest brief and direction the limits allow still fit one image promp
     images: [],
     proposal: null,
     references: [],
+    sketch: null,
   };
   for (const kind of PROMPTED_KINDS) {
     for (const fromBoard of [true, false]) {
@@ -631,6 +659,252 @@ test("building keeps each kept direction as a Look with its own board, once, and
   if (!again.ok) throw new Error(JSON.stringify(again.error));
   expect(again.value.boards).toEqual(boards);
   expect(again.value.looks).toEqual(looks);
+});
+
+test("a build a direction isn't ready for makes no board, so the retry makes each one once", async () => {
+  await updateSketchbook(t.ctx, id, { brief: BRIEF, directions: DIRECTIONS.slice(0, 2) });
+  await generateSketchbook(t.ctx, cloud(), id, { kind: "mock", directions: ["poster"], count: 1 });
+  const boardsBefore = t.ctx.folder.boards.size;
+  const refused = await buildSketchbook(t.ctx, id, { generateImages: false, instructions: "" });
+  expect(refused.ok).toBe(false);
+  expect(t.ctx.folder.boards.size).toBe(boardsBefore);
+
+  await updateSketchbook(t.ctx, id, {
+    directions: [
+      {
+        id: "instrument",
+        proposal: { tokens: { "colors.primary.DEFAULT": "#ff5a00" }, fonts: [] },
+      },
+    ],
+  });
+  const built = await buildSketchbook(t.ctx, id, { generateImages: false, instructions: "" });
+  if (!built.ok) throw new Error(JSON.stringify(built.error));
+  expect(t.ctx.folder.boards.size).toBe(boardsBefore + 2);
+  const looksFromHere = [...t.ctx.folder.looks.values()].filter((l) => l.origin?.sketchbook === id);
+  expect(looksFromHere).toHaveLength(2);
+});
+
+/** Two directions, each with a proposal, so a build makes a Look and a board for both. */
+async function readyToBuild(): Promise<void> {
+  await updateSketchbook(t.ctx, id, { brief: BRIEF, directions: DIRECTIONS.slice(0, 2) });
+  await generateSketchbook(t.ctx, cloud(), id, { kind: "mock", directions: ["poster"], count: 1 });
+  await updateSketchbook(t.ctx, id, {
+    directions: [
+      {
+        id: "instrument",
+        proposal: { tokens: { "colors.primary.DEFAULT": "#ff5a00" }, fonts: [] },
+      },
+    ],
+  });
+}
+
+test("two builds at once make each direction's board once", async () => {
+  await readyToBuild();
+  const before = t.ctx.folder.boards.size;
+  const body = { generateImages: false, instructions: "" };
+  const [a, b] = await Promise.all([
+    buildSketchbook(t.ctx, id, body),
+    buildSketchbook(t.ctx, id, body),
+  ]);
+  if (!a.ok || !b.ok) throw new Error(JSON.stringify([a, b]));
+  expect(b.value.boards).toEqual(a.value.boards);
+  expect(t.ctx.folder.boards.size).toBe(before + 2);
+});
+
+test("a board that can't be made keeps the ones before it, so the retry doesn't make them twice", async () => {
+  await readyToBuild();
+  // Every id the second direction's board could take is in use.
+  for (let i = 0; i < 100; i++)
+    await addBoard(t.ctx, { name: "the landing page · Field instrument" });
+  const before = t.ctx.folder.boards.size;
+  const body = { generateImages: false, instructions: "" };
+  const failed = await buildSketchbook(t.ctx, id, body);
+  expect(failed.ok).toBe(false);
+  expect(t.ctx.folder.boards.size).toBe(before + 1);
+  const { sketchbook } = await read();
+  expect(Object.keys(sketchbook.buildBoards)).toEqual(["poster"]);
+  expect(sketchbook.stage).not.toBe("screens");
+
+  for (const board of [...t.ctx.folder.boards.values()]
+    .filter((b) => b.name === "the landing page · Field instrument")
+    .slice(0, 1)) {
+    await removeBoard(t.ctx, { boardId: board.id });
+  }
+  const retried = await buildSketchbook(t.ctx, id, body);
+  if (!retried.ok) throw new Error(JSON.stringify(retried.error));
+  expect(retried.value.boards.poster).toBe(sketchbook.buildBoards.poster as string);
+  expect(t.ctx.folder.boards.size).toBe(before + 1);
+});
+
+/** A board of the design's, holding one screen, on the default theme. */
+async function boardWithPage(): Promise<{ boardId: string; screenId: string }> {
+  const board = await addBoard(t.ctx, { name: "Pricing" });
+  if (!board.ok) throw new Error(JSON.stringify(board.error));
+  const screen = await addScreen(t.ctx, { name: "Pricing page", id: "pricing" });
+  if (!screen.ok) throw new Error(JSON.stringify(screen.error));
+  const frame = await addFrame(t.ctx, {
+    boardId: board.value.boardId,
+    screenId: "pricing",
+    w: 1440,
+    h: 900,
+  });
+  if (!frame.ok) throw new Error(JSON.stringify(frame.error));
+  return { boardId: board.value.boardId, screenId: "pricing" };
+}
+
+test("a sketchbook that follows a board keeps that board's Look, and refuses one the design hasn't", async () => {
+  const { boardId } = await boardWithPage();
+  const made = await createSketchbook(t.ctx, { scope: "layout", board: boardId });
+  if (!made.ok) throw new Error(JSON.stringify(made.error));
+  expect(made.value.sketchbook.board).toBe(boardId);
+  expect(made.value.sketchbook.look).toBe("default");
+  const unknown = await createSketchbook(t.ctx, { scope: "layout", look: "nope" });
+  expect(unknown.ok).toBe(false);
+  if (!unknown.ok) expect(JSON.stringify(unknown.error)).toContain('no Look \\"nope\\"');
+  const noBoard = await createSketchbook(t.ctx, { board: "missing" });
+  expect(noBoard.ok).toBe(false);
+});
+
+test("keeping the look: the first directions get a layouts board, and a sketch must be a screen", async () => {
+  await updateSketchbook(t.ctx, id, { scope: "layout", brief: BRIEF });
+  const proposed = await updateSketchbook(t.ctx, id, { directions: DIRECTIONS.slice(0, 2) });
+  if (!proposed.ok) throw new Error(JSON.stringify(proposed.error));
+  const sketchBoard = proposed.value.sketchBoard as string;
+  expect(t.ctx.folder.boards.get(sketchBoard)?.name).toBe("the landing page · Layouts");
+  // A second write keeps the board it has.
+  const again = await updateSketchbook(t.ctx, id, { directions: [{ id: "poster", title: "P" }] });
+  if (!again.ok) throw new Error(JSON.stringify(again.error));
+  expect(again.value.sketchBoard).toBe(sketchBoard);
+
+  const missing = await updateSketchbook(t.ctx, id, {
+    directions: [{ id: "poster", sketch: "sketch-poster" }],
+  });
+  expect(missing.ok).toBe(false);
+  await addScreen(t.ctx, { name: "Home", id: "home" });
+  await addScreen(t.ctx, { name: "Sketch poster", id: "sketch-poster" });
+  await addFrame(t.ctx, { boardId: sketchBoard, screenId: "sketch-poster", w: 1440, h: 900 });
+  const sketched = await updateSketchbook(t.ctx, id, {
+    directions: [{ id: "poster", sketch: "sketch-poster" }],
+  });
+  if (!sketched.ok) throw new Error(JSON.stringify(sketched.error));
+  expect(sketched.value.directions.find((d) => d.id === "poster")?.sketch).toBe("sketch-poster");
+
+  // Removing the direction takes its sketch, which only the layouts board held.
+  const removed = await updateSketchbook(t.ctx, id, { removeDirections: ["poster"] });
+  if (!removed.ok) throw new Error(JSON.stringify(removed.error));
+  expect(t.ctx.folder.screens.has("sketch-poster")).toBe(false);
+});
+
+test("sketches composed before the directions end up on the layouts board, and the board compose made goes", async () => {
+  await updateSketchbook(t.ctx, id, { scope: "layout", brief: BRIEF });
+  // compose placed each sketch on a board of its own making, as it does for a screen on no board.
+  const stray = await addBoard(t.ctx, { name: "screens" });
+  if (!stray.ok) throw new Error(JSON.stringify(stray.error));
+  const mine = await boardWithPage();
+  for (const s of ["sketch-a", "sketch-b"]) {
+    await addScreen(t.ctx, { name: s, id: s });
+    await addFrame(t.ctx, { boardId: stray.value.boardId, screenId: s, w: 1440, h: 900 });
+  }
+  // One the person also framed on a board of theirs keeps that frame.
+  await addFrame(t.ctx, { boardId: mine.boardId, screenId: "sketch-b", w: 1440, h: 900 });
+  const proposed = await updateSketchbook(t.ctx, id, {
+    directions: DIRECTIONS.slice(0, 2).map((d, i) => ({
+      ...d,
+      sketch: ["sketch-a", "sketch-b"][i],
+    })),
+  });
+  if (!proposed.ok) throw new Error(JSON.stringify(proposed.error));
+  const board = t.ctx.folder.boards.get(proposed.value.sketchBoard as string);
+  expect(board?.frames.map((f) => f.screen).sort()).toEqual(["sketch-a", "sketch-b"]);
+  expect(t.ctx.folder.boards.has(stray.value.boardId)).toBe(false);
+  expect(t.ctx.folder.boards.get(mine.boardId)?.frames.map((f) => f.screen)).toContain("sketch-b");
+});
+
+test("a board the person wrote on gives up its sketches but stays", async () => {
+  await updateSketchbook(t.ctx, id, { scope: "layout", brief: BRIEF });
+  const ideas = await addBoard(t.ctx, { name: "Ideas" });
+  if (!ideas.ok) throw new Error(JSON.stringify(ideas.error));
+  await addScreen(t.ctx, { name: "sketch-a", id: "sketch-a" });
+  await addFrame(t.ctx, { boardId: ideas.value.boardId, screenId: "sketch-a", w: 1440, h: 900 });
+  t.ctx.folder.notes.set(ideas.value.boardId, [{ id: "n1" } as never]);
+  const proposed = await updateSketchbook(t.ctx, id, {
+    directions: [{ ...DIRECTIONS[0], sketch: "sketch-a" }] as never,
+  });
+  if (!proposed.ok) throw new Error(JSON.stringify(proposed.error));
+  expect(
+    t.ctx.folder.boards.get(proposed.value.sketchBoard as string)?.frames.map((f) => f.screen),
+  ).toEqual(["sketch-a"]);
+  expect(t.ctx.folder.boards.has(ideas.value.boardId)).toBe(true);
+});
+
+test("a sketch goes when another screen replaces it, and stays while a direction still shows it", async () => {
+  await updateSketchbook(t.ctx, id, { scope: "layout", brief: BRIEF });
+  await updateSketchbook(t.ctx, id, { directions: DIRECTIONS.slice(0, 2) });
+  for (const s of ["home", "sketch-a", "sketch-b"]) await addScreen(t.ctx, { name: s, id: s });
+  await updateSketchbook(t.ctx, id, {
+    directions: [
+      { id: "poster", sketch: "sketch-a" },
+      { id: "instrument", sketch: "sketch-a" },
+    ],
+  });
+  // Both show sketch-a: removing one leaves it for the other.
+  await updateSketchbook(t.ctx, id, { removeDirections: ["poster"] });
+  expect(t.ctx.folder.screens.has("sketch-a")).toBe(true);
+  // A new sketch recorded in its place takes the old one with it.
+  await updateSketchbook(t.ctx, id, { directions: [{ id: "instrument", sketch: "sketch-b" }] });
+  expect(t.ctx.folder.screens.has("sketch-a")).toBe(false);
+  expect(t.ctx.folder.screens.has("sketch-b")).toBe(true);
+});
+
+test("a sketchbook that keeps the look builds on its own board and makes no Look", async () => {
+  const { boardId } = await boardWithPage();
+  const made = await createSketchbook(t.ctx, { scope: "layout", board: boardId });
+  if (!made.ok) throw new Error(JSON.stringify(made.error));
+  const kept = made.value.id;
+  await updateSketchbook(t.ctx, kept, { brief: BRIEF, directions: DIRECTIONS.slice(0, 2) });
+  await addScreen(t.ctx, { name: "Sketch poster", id: "sketch-poster" });
+  await updateSketchbook(t.ctx, kept, { directions: [{ id: "poster", sketch: "sketch-poster" }] });
+  const looksBefore = t.ctx.folder.themes.size;
+  const built = await buildSketchbook(t.ctx, kept, { generateImages: false, instructions: "" });
+  if (!built.ok) throw new Error(JSON.stringify(built.error));
+  expect(built.value.boardId).toBe(boardId);
+  expect(built.value.boards).toEqual({ poster: boardId, instrument: boardId });
+  expect(built.value.looks).toEqual({ poster: "default", instrument: "default" });
+  expect(t.ctx.folder.themes.size).toBe(looksBefore);
+  const sketchbook = (await readSketchbook(t.root, kept))?.sketchbook;
+  if (!sketchbook) throw new Error("no sketchbook");
+  const step = screensStep(sketchbook);
+  expect(step).toContain("its layout sketch (screen sketch-poster)");
+  expect(step).toContain('Every direction keeps the Look "default"');
+  expect(step).toContain("Don't change the Look's tokens");
+  expect(step).not.toContain("its tokens,");
+});
+
+test("a Look's typefaces are named, never a CSS variable or a generic family", () => {
+  const theme = t.ctx.folder.theme;
+  const words = (fontFamily: Record<string, string>) =>
+    lookInWords({ ...theme, typography: { ...theme.typography, fontFamily } });
+  expect(
+    words({ sans: "var(--font-grotesk), sans-serif", serif: "var(--font-serif, Lora)" }),
+  ).toContain("; Lora type");
+  expect(words({ sans: '"Inter", system-ui', mono: "ui-monospace" })).toContain("; Inter type");
+});
+
+test("a layout's mock is drawn in the look it keeps: its colours as hex, its type and corners", async () => {
+  expect(lookInWords(t.ctx.folder.theme)).toMatch(
+    /^In the app's own look, unchanged; background #[0-9a-f]{6}, text #[0-9a-f]{6}, primary #[0-9a-f]{6}/,
+  );
+  await updateSketchbook(t.ctx, id, {
+    scope: "layout",
+    brief: BRIEF,
+    directions: [{ id: "split", title: "Split", description: "Plans lead, the FAQ follows" }],
+  });
+  await generateSketchbook(t.ctx, cloud(), id, { kind: "mock", directions: ["split"], count: 1 });
+  const prompt = String(requests[0]?.prompt);
+  expect(prompt).toContain("Plans lead, the FAQ follows. In the app's own look, unchanged;");
+  // The sketchbook keeps the direction's own words.
+  const { sketchbook } = await read();
+  expect(sketchbook.directions[0]?.description).toBe("Plans lead, the FAQ follows");
 });
 
 test("images are recorded as each lands, not when the last one does", async () => {
@@ -1215,4 +1489,22 @@ test("a removed direction's image names are retired with it", async () => {
   const r = await generateSketchbook(t.ctx, cloud(), id, { kind: "moodboard" });
   if (!r.ok) throw new Error(refusal(r));
   expect(r.value.made.map((m) => m.path)).toEqual([`assets/sketchbook/${id}/poster/board-2.png`]);
+});
+
+test("a sketchbook that isn't there is not found, whether read, changed, built or deleted", async () => {
+  const router = createSketchbookRouter(() => t.ctx, cloud());
+  const post = (path: string, body: object) =>
+    router.request(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  expect((await router.request("/state?id=gone")).status).toBe(404);
+  const updated = await post("/update", { id: "gone", brief: BRIEF });
+  expect(updated.status).toBe(404);
+  expect(await updated.text()).toContain('There\'s no sketchbook \\"gone\\"');
+  expect(
+    (await post("/build", { id: "gone", generateImages: false, instructions: "" })).status,
+  ).toBe(404);
+  expect((await post("/delete", { id: "gone" })).status).toBe(404);
 });

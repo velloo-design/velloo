@@ -34,6 +34,7 @@ import { appStylesheetFor } from "../repo/app-stylesheet.ts";
 import { proposalTheme } from "../sketchbook/sketchbook.ts";
 import { classNamesIn, specimenScreen } from "../specimen.ts";
 import type { TailwindJit } from "../styles/tailwind-jit.ts";
+import { surfaceComponent } from "../surface-component.ts";
 import { renderErrorDocument } from "./render-error.ts";
 
 /**
@@ -246,7 +247,7 @@ export function createRenderRouter(
       id: `${snippet.id}__preview`,
       name: `${snippet.name} preview`,
       tree: {
-        $ref: "Card",
+        $ref: surfaceComponent(ctx.defaultProvider),
         props: {
           className:
             "min-h-screen w-full flex items-center justify-center p-6 ring-0 shadow-none bg-transparent rounded-none",
@@ -335,7 +336,7 @@ export function createRenderRouter(
     // `min-h-screen` makes the wrapper fill whatever viewport size the
     // Library tile / variants matrix asked for via `?w` / `?h`.
     const tree: Node = {
-      $ref: "Card",
+      $ref: surfaceComponent(ctx.defaultProvider),
       props: {
         className:
           "min-h-screen w-full flex items-center justify-center p-4 ring-0 shadow-none bg-transparent rounded-none",

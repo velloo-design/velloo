@@ -8,13 +8,13 @@ export {
 export {
   BrowserMissingError,
   CHROMIUM_DEPS_INSTALL_ARGV,
-  CHROMIUM_DEPS_INSTALL_CMD,
   CHROMIUM_FULL_INSTALL_ARGV,
-  CHROMIUM_FULL_INSTALL_CMD,
   CHROMIUM_INSTALL_ARGV,
-  CHROMIUM_INSTALL_CMD,
   chromeInstalled,
+  chromiumDepsInstallCmd,
   chromiumExecutable,
+  chromiumFullInstallCmd,
+  chromiumInstallCmd,
 } from "./browser-install.ts";
 export { closePooledBrowser, isCaptureTimeout, MAX_CONCURRENT_RENDERS } from "./browser-pool.ts";
 export {

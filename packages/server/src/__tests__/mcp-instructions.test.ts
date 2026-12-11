@@ -187,7 +187,7 @@ describe("buildInstructions", () => {
     expect(of("antd")).toContain("Ant Design");
     expect(of("antd")).toContain("Style through the inline `style` object");
     expect(of("chakra")).toContain("Chakra UI");
-    expect(of("chakra")).toContain("Style through `sx`");
+    expect(of("chakra")).toContain("Style through `css`");
     expect(of("none")).toContain("no component library");
     expect(of("none")).toContain("Tailwind classes");
     expect(of("none")).not.toContain("Style through `sx`");

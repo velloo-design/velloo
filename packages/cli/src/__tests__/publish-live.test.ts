@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -7,6 +7,10 @@ import { DesignBundleMetaSchema } from "@velloo/protocol/publish-meta";
 import { sanitizeSvgMarkup } from "@velloo/schema";
 import type { Server } from "bun";
 import { z } from "zod";
+
+// Each case runs a whole publish against a fake cloud. Under `bun test --parallel` on a busy machine those queue behind
+// every other worker's, and the 5s default starts tripping.
+setDefaultTimeout(30_000);
 
 type StubServer = Server<undefined>;
 

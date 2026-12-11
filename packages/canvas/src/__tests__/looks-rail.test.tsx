@@ -153,6 +153,7 @@ domSuite("making a Look from a sketchbook direction", () => {
     ],
     proposal: null,
     references: [],
+    sketch: null,
   } satisfies SketchbookDirection;
 
   test("with no agent on the sketchbook, the Look opens in the rail", async () => {
@@ -190,9 +191,26 @@ domSuite("making a Look from a sketchbook direction", () => {
   });
 });
 
-domSuite("exploring a Look from the rail", () => {
-  test("the Looks rail offers Explore palettes & type", async () => {
+domSuite("a sketchbook from the rail", () => {
+  test("the Looks rail offers the sketchbook's starts, and a pick opens its start page", async () => {
+    const started: unknown[] = [];
+    useCanvas.setState({
+      startSketchbook: async (start) => {
+        started.push(start);
+      },
+    });
     await rail();
-    expect(text($("[data-explore-look]") as HTMLElement)).toContain("Explore palettes & type");
+    const trigger = $("[data-sketchbook-start-menu]");
+    expect(text(trigger)).toContain("Redesign in a sketchbook");
+    await interact(() => {
+      trigger?.dispatchEvent(
+        new window.PointerEvent("pointerdown", { bubbles: true, button: 0, ctrlKey: false }),
+      );
+      trigger?.click();
+    });
+    await settle();
+    expect($$("[data-sketchbook-flow]").map((i) => text(i))).toContain("Explore palettes & type");
+    await interact(() => $('[data-sketchbook-flow="look"]')?.click());
+    expect(started).toEqual(["look"]);
   });
 });

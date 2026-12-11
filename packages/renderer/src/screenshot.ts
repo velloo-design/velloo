@@ -54,6 +54,11 @@ export interface CaptureNodeRect {
   y: number;
   w: number;
   h: number;
+  /**
+   * The `<img>` of an `Image` that fills its wrapper, so its box is the
+   * wrapper's: 0 tall here means nothing gave the wrapper a height.
+   */
+  fillImage?: true;
 }
 
 export interface CaptureResult {
@@ -373,12 +378,16 @@ function capture(
       const nodeRects = await page.$$eval("[data-node-path]", (els) =>
         els.map((el) => {
           const r = el.getBoundingClientRect();
+          const fillImage =
+            (el as HTMLElement).dataset.slot === "image" &&
+            el.parentElement?.dataset.slot === "image-wrapper";
           return {
             path: (el as HTMLElement).dataset.nodePath ?? "",
             x: r.left,
             y: r.top,
             w: r.width,
             h: r.height,
+            ...(fillImage ? { fillImage: true as const } : {}),
           };
         }),
       );

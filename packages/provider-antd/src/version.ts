@@ -5,4 +5,4 @@
  * CLI lazy-loads the full provider per folder config; see
  * `packages/server/src/providers.ts`.
  */
-export const ANTD_VERSION = "5" as const;
+export const ANTD_VERSION = "6" as const;

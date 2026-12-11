@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { IntentPrice } from "@velloo/protocol";
-import { $, $$, domSuite, interact, mount, settle, text, typeInto } from "./dom.ts";
+import { $, $$, domSuite, interact, mount, settle, text, typeInto, until } from "./dom.ts";
 
 /**
  * Working from the image on the node: editing it with an instruction, the
@@ -121,6 +121,7 @@ domSuite("image pane: working from the image", () => {
         : {},
     } as never);
     const view = await mount(<ImagePanel screenId="home" path="0" src={src} />);
+    await until(() => calls.some((c) => c.url.startsWith("/api/assets/intents")));
     await settle(10);
     return view;
   };
@@ -144,7 +145,7 @@ domSuite("image pane: working from the image", () => {
   test("one click cuts out the image on the node and puts the result in its place", async () => {
     const view = await show("/assets/hero.png");
     await interact(() => action("cutout")?.click());
-    await settle(10);
+    await until(() => bodiesOf("/api/mutate/update_props").length > 0);
     const [sent] = bodiesOf("/api/assets/generate");
     expect(sent).toEqual({
       // The image's own prompt keeps the new version saying what it shows.
@@ -161,7 +162,7 @@ domSuite("image pane: working from the image", () => {
   test("an image velloo didn't make is upscaled too, under the intent's own summary", async () => {
     const view = await show("/assets/hero.png", false);
     await interact(() => action("cutout")?.click());
-    await settle(10);
+    await until(() => bodiesOf("/api/assets/generate").length > 0);
     expect(bodiesOf("/api/assets/generate")[0]?.prompt).toBe("Remove the background.");
     await view.unmount();
   });
@@ -169,7 +170,7 @@ domSuite("image pane: working from the image", () => {
   test("a one-click run keeps the image's prompt within that intent's own limit", async () => {
     const view = await show("/assets/hero.png");
     await interact(() => action("upscale")?.click());
-    await settle(10);
+    await until(() => bodiesOf("/api/assets/generate").length > 0);
     expect(bodiesOf("/api/assets/generate")[0]?.prompt).toBe("a lig");
     await view.unmount();
   });
@@ -186,6 +187,7 @@ domSuite("image pane: working from the image", () => {
       },
     } as never);
     const view = await mount(<ImagePanel screenId="home" path="0" src="/assets/hero.png" />);
+    await until(() => calls.some((c) => c.url.startsWith("/api/assets/intents")));
     await settle(10);
     const generate = () => $("[data-testid=image-panel-generate]") as HTMLButtonElement;
     expect(generate().disabled).toBe(false);
@@ -204,7 +206,7 @@ domSuite("image pane: working from the image", () => {
       "make the sky stormy",
     );
     await interact(() => $("[data-testid=image-panel-edit-pick]")?.click());
-    await settle(10);
+    await until(() => $$("[data-testid=image-panel-edit-option]").length > 0);
     // Neither the image being edited nor a vector the daemon can't send.
     const options = $$("[data-testid=image-panel-edit-option]").map((o) => o.dataset.reference);
     expect(options).toEqual(["assets/mood.jpg"]);
@@ -214,7 +216,7 @@ domSuite("image pane: working from the image", () => {
     expect(($("[data-testid=image-panel-edit-pick]") as HTMLButtonElement).disabled).toBe(true);
 
     await interact(() => $("[data-testid=image-panel-edit-run]")?.click());
-    await settle(10);
+    await until(() => bodiesOf("/api/assets/generate").length > 0);
     expect(bodiesOf("/api/assets/generate")[0]).toEqual({
       prompt: "make the sky stormy",
       intent: "edit",
@@ -234,7 +236,7 @@ domSuite("image pane: working from the image", () => {
     await interact(() => {
       input.dispatchEvent(new window.Event("change", { bubbles: true }));
     });
-    await settle(20);
+    await until(() => $$("[data-testid=image-panel-reference]").length > 0);
     const [upload] = bodiesOf("/api/assets/upload");
     expect(upload?.filename).toBe("sketch.png");
     expect(typeof upload?.data).toBe("string");
@@ -243,7 +245,7 @@ domSuite("image pane: working from the image", () => {
     ]);
 
     await interact(() => $("[data-testid=image-panel-generate]")?.click());
-    await settle(10);
+    await until(() => bodiesOf("/api/assets/generate").length > 0);
     expect(bodiesOf("/api/assets/generate")[0]?.reference).toEqual(["assets/dropped-1.png"]);
     await view.unmount();
   });
@@ -275,6 +277,7 @@ domSuite("image pane: working from the image", () => {
       },
     } as never);
     const view = await mount(<ImagePanel screenId="home" path="0" src="/assets/hero.png" />);
+    await until(() => calls.some((c) => c.url.startsWith("/api/assets/intents")));
     await settle(10);
     expect($("[data-testid=image-panel-references]")).toBeNull();
     await view.unmount();

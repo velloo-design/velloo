@@ -11,6 +11,7 @@ import type {
   CanvasStyleRuntime,
   FrameworkRecipe,
 } from "@velloo/provider";
+import { vellooCommand } from "@velloo/renderer/velloo-command";
 import { parseRepoKey, type RepoComponentRef, STATIC_REF } from "@velloo/schema";
 import { schemaSrcDir } from "@velloo/schema/paths";
 import type { BunPlugin } from "bun";
@@ -292,6 +293,7 @@ export async function buildCanvasBundle(
   const staticRefs = [...declaredStatic];
   for (const entry of unavailable) {
     if (vellooRefs.has(entry.id)) drawOwnStatic(entry);
+    else if (!spec) drawOwnStatic(entry, ADAPTER_SERVER_RENDER);
     else {
       drawStatic(
         entry,
@@ -469,10 +471,23 @@ function drawStatic(entry: CanvasComponentDiagnostic, note: string): void {
  * screen that never mounts. Calling it a fallback would badge every frame and
  * send an agent to "fix" a component that is already exactly what it is.
  */
-function drawOwnStatic(entry: CanvasComponentDiagnostic): void {
+function drawOwnStatic(
+  entry: CanvasComponentDiagnostic,
+  note = "Velloo's own component, drawn from its server render inside the mount.",
+): void {
   entry.status = "exact";
-  entry.note = "Velloo's own component, drawn from its server render inside the mount.";
+  entry.note = note;
 }
+
+/**
+ * The same holds for an adapter with no browser bundle at all (antd, Chakra):
+ * its components are the library's own, rendered on the server, on every
+ * screen. Inside a mount that render is still the component, not a substitute
+ * for one — and calling it a stand-in told an agent its score was held down by
+ * something it could fix.
+ */
+const ADAPTER_SERVER_RENDER =
+  "The library's own component, drawn from its server render inside the mount: this adapter renders on the server.";
 
 /** The resolved components whose chosen source fails to compile on its own, with why. */
 async function brokenComponents(
@@ -815,7 +830,7 @@ function resolveRuntime(
   const reactDomClientPath = need("react-dom/client");
   if (!reactPath || !reactDomClientPath) {
     errors.push({
-      message: `No React resolves from the application root ${hostRoot}, so nothing mounts. Install the app's dependencies; or, if the app lives in a folder below this one, point the design at it with \`velloo design set-app-root\`.`,
+      message: `No React resolves from the application root ${hostRoot}, so nothing mounts. Install the app's dependencies; or, if the app lives in a folder below this one, point the design at it with \`${vellooCommand("design set-app-root")}\`.`,
     });
     return undefined;
   }

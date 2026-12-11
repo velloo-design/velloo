@@ -5,7 +5,7 @@
  * velloo://guide/sketchbook carry the how.
  */
 
-export const START_FROM_APP = "Start a Velloo sketchbook for this app.";
+const START_FROM_APP = "Start a Velloo sketchbook for this app.";
 
 const START_FROM_SCRATCH = "Start a Velloo sketchbook for something new.";
 

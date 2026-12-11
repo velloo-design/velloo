@@ -14,6 +14,7 @@ import { useBoardGroups } from "./BoardsSidebar/useBoardGroups.ts";
 import { CollapsePanel } from "./CollapsePanel.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { NameDialog } from "./NameDialog.tsx";
+import { NewBoardDialog } from "./NewBoardDialog.tsx";
 import { Button } from "./ui/button.tsx";
 import { Empty, EmptyDescription } from "./ui/empty.tsx";
 
@@ -73,8 +74,7 @@ export function BoardsSidebar({ boards, screens, currentBoardId, currentScreenId
 
   const [addFrameBoardId, setAddFrameBoardId] = useState<string | null>(null);
 
-  // One dialog serves create and rename — same shape (a name input), only
-  // the title and the mutation differ.
+  // Create also asks how the board starts; rename is the name alone.
   const [nameDialog, setNameDialog] = useState<
     { mode: "create" } | { mode: "rename"; boardId: string } | null
   >(null);
@@ -87,34 +87,32 @@ export function BoardsSidebar({ boards, screens, currentBoardId, currentScreenId
       .catch((err: unknown) => toastError(err, "Could not move board"));
   };
 
-  const openCreateDialog = () => {
-    setBoardName("New board");
-    setNameDialog({ mode: "create" });
-  };
+  const openCreateDialog = () => setNameDialog({ mode: "create" });
 
   const openRenameDialog = (b: BoardMeta) => {
     setBoardName(b.name);
     setNameDialog({ mode: "rename", boardId: b.id });
   };
 
+  const createBoard = async (name: string) => {
+    setNameDialog(null);
+    try {
+      const r = await mutate.addBoard({ name });
+      void selectBoard(r.boardId);
+    } catch (err) {
+      toastError(err, "Could not create board");
+    }
+  };
+
   const submitNameDialog = async () => {
     const name = boardName.trim();
-    if (!name || !nameDialog) return;
-    const dialog = nameDialog;
+    if (!name || nameDialog?.mode !== "rename") return;
+    const { boardId } = nameDialog;
     setNameDialog(null);
-    if (dialog.mode === "create") {
-      try {
-        const r = await mutate.addBoard({ name });
-        void selectBoard(r.boardId);
-      } catch (err) {
-        toastError(err, "Could not create board");
-      }
-    } else {
-      try {
-        await mutate.updateBoard({ boardId: dialog.boardId, patch: { name } });
-      } catch (err) {
-        toastError(err, "Could not rename board");
-      }
+    try {
+      await mutate.updateBoard({ boardId, patch: { name } });
+    } catch (err) {
+      toastError(err, "Could not rename board");
     }
   };
 
@@ -327,11 +325,25 @@ export function BoardsSidebar({ boards, screens, currentBoardId, currentScreenId
         currentScreenId={currentScreenId}
       />
 
+      <NewBoardDialog
+        open={nameDialog?.mode === "create"}
+        maxLength={MAX_BOARD_NAME_LENGTH}
+        onCreate={(name) => void createBoard(name)}
+        onSketchbook={(kind) => {
+          setNameDialog(null);
+          void useCanvas
+            .getState()
+            .startSketchbook(kind)
+            .catch((err) => toastError(err, "Could not start a sketchbook"));
+        }}
+        onCancel={() => setNameDialog(null)}
+      />
+
       <NameDialog
-        open={nameDialog !== null}
-        title={nameDialog?.mode === "rename" ? "Rename board" : "New board"}
+        open={nameDialog?.mode === "rename"}
+        title="Rename board"
         placeholder="Board name"
-        submitLabel={nameDialog?.mode === "rename" ? "Rename" : "Create"}
+        submitLabel="Rename"
         maxLength={MAX_BOARD_NAME_LENGTH}
         value={boardName}
         onValueChange={setBoardName}

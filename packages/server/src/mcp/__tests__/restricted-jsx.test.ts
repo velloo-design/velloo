@@ -14,6 +14,7 @@ import {
   type Library,
   LibrarySchema,
   type Node,
+  repoKey,
   type Snippet,
 } from "@velloo/schema";
 import { createProvider as createShadcnProvider } from "@velloo/shadcn-snapshot";
@@ -124,6 +125,65 @@ describe("restricted JSX compiler", () => {
     expect(result.ok).toBe(true);
     if (!result.ok || !isComponentNode(result.node)) return;
     expect(result.node.props).toEqual({ className: "p-6 flex gap-4" });
+  });
+
+  test("a snippet's name never hides a component; a clash on its id says how to write each", async () => {
+    const screen = ctx.folder.screens.get("landing");
+    if (!screen) throw new Error("missing screen");
+    const named: Snippet = {
+      id: "selecttrig",
+      name: "Select trigger",
+      params: [],
+      tree: { $ref: "Box", props: {}, children: [] },
+    };
+    const byId: Snippet = { ...named, id: "button", name: "Big button" };
+    const twin: Snippet = { ...named, id: "promo-a", name: "Promo" };
+    const twin2: Snippet = { ...named, id: "promo-b", name: "Promo" };
+    for (const s of [named, byId, twin, twin2]) ctx.folder.snippets.set(s.id, s);
+    try {
+      const component = await compileRestrictedJsx(ctx, screen, "<SelectTrigger />");
+      expect(component.ok).toBe(true);
+      if (component.ok) expect(component.node).toMatchObject({ $ref: "SelectTrigger" });
+      const snippet = await compileRestrictedJsx(ctx, screen, "<Selecttrig />");
+      expect(snippet.ok).toBe(true);
+      if (snippet.ok) expect(snippet.node).toMatchObject({ $snippet: "selecttrig" });
+
+      const clash = await compileRestrictedJsx(ctx, screen, "<Button>Go</Button>");
+      expect(clash.ok).toBe(false);
+      if (!clash.ok) {
+        expect(clash.issues[0]?.message).toContain('the snippet "Big button" (id "button")');
+        expect(clash.issues[0]?.message).toContain("Write the snippet as <BigButton>");
+      }
+      const twins = await compileRestrictedJsx(ctx, screen, "<Promo />");
+      expect(twins.ok).toBe(false);
+      if (!twins.ok) {
+        expect(twins.issues[0]?.message).toContain("all answer to it");
+        expect(twins.issues[0]?.message).toContain("<PromoA>, <PromoB>");
+      }
+    } finally {
+      for (const s of [named, byId, twin, twin2]) ctx.folder.snippets.delete(s.id);
+    }
+  });
+
+  test("a snippet's id tag beats another's name, and no clash suggests a tag that reaches something else", async () => {
+    const screen = ctx.folder.screens.get("landing");
+    if (!screen) throw new Error("missing screen");
+    const base = { params: [], tree: { $ref: "Box", props: {}, children: [] } };
+    const promo: Snippet = { ...base, id: "promo", name: "Hero" };
+    const named: Snippet = { ...base, id: "hero-b", name: "Promo" };
+    // Its name's tag is the library's Card, so that's no way to write it.
+    const button: Snippet = { ...base, id: "button", name: "Card" };
+    for (const s of [promo, named, button]) ctx.folder.snippets.set(s.id, s);
+    try {
+      const printed = await compileRestrictedJsx(ctx, screen, "<Promo />");
+      expect(printed.ok).toBe(true);
+      if (printed.ok) expect(printed.node).toMatchObject({ $snippet: "promo" });
+      const clash = await compileRestrictedJsx(ctx, screen, "<Button>Go</Button>");
+      expect(clash.ok).toBe(false);
+      if (!clash.ok) expect(clash.issues[0]?.message).not.toContain("Write the snippet as");
+    } finally {
+      for (const s of [promo, named, button]) ctx.folder.snippets.delete(s.id);
+    }
   });
 
   test("resolves snippets through the same PascalCase tag namespace", async () => {
@@ -1531,4 +1591,128 @@ describe("every library can lower lowercase HTML and hold text beside it", () =>
       }
     });
   }
+});
+
+describe("a library component written as its dotted export", () => {
+  // A model writes `<Card.Root>` and `<Typography.Title>` the way each
+  // library's own docs do; the manifest holds them under the flat id a `$ref`
+  // can carry, and emit writes the dotted name back.
+  test("chakra: <Card.Root> composes as CardRoot and emits as Card.Root", async () => {
+    const { ctx: chakra, cleanup } = await libraryContext("chakra");
+    try {
+      const screen = designScreen("home");
+      const result = await compileRestrictedJsx(
+        chakra,
+        screen,
+        '<Card.Root variant="outline"><Card.Body><Heading>Hi</Heading></Card.Body></Card.Root>',
+      );
+      if (!result.ok) throw new Error(JSON.stringify(result.issues));
+      expect(result.node).toMatchObject({
+        $ref: "CardRoot",
+        props: { variant: "outline" },
+        children: [{ $ref: "CardBody", children: [{ $ref: "Heading" }] }],
+      });
+      expect(result.notes.join("\n")).toContain("<Card.Root> is stored as CardRoot");
+
+      // get_screen prints the dotted name back, and it composes to the same nodes.
+      const printed = await printJsx(chakra, screen, result.node);
+      expect(printed.jsx).toContain('<Card.Root variant="outline">');
+      const again = await compileRestrictedJsx(chakra, screen, printed.jsx);
+      if (!again.ok) throw new Error(JSON.stringify(again.issues));
+      expect(again.node).toEqual(result.node);
+
+      const emitted = { ...screen, tree: result.node };
+      const context = await emitFrameworkContextFor(
+        emitted,
+        chakra.providers,
+        chakra.defaultProvider,
+      );
+      const code = unwrap(await emitCode(emitted, context.emit));
+      expect(code.jsx).toContain('<Card.Root variant="outline">');
+      expect(code.jsx).toContain("<Card.Body>");
+    } finally {
+      await cleanup();
+    }
+  });
+
+  test("antd: <Typography.Title> composes as TypographyTitle", async () => {
+    const { ctx: antd, cleanup } = await libraryContext("antd");
+    try {
+      const result = await compileRestrictedJsx(
+        antd,
+        designScreen("home"),
+        "<Typography.Title level={2}>Hi</Typography.Title>",
+      );
+      if (!result.ok) throw new Error(JSON.stringify(result.issues));
+      expect(result.node).toMatchObject({
+        $ref: "TypographyTitle",
+        props: { level: 2, children: "Hi" },
+      });
+    } finally {
+      await cleanup();
+    }
+  });
+
+  test("antd: the adapter's Typography.Title wins over the app's own install of antd", async () => {
+    const { ctx: antd, cleanup } = await libraryContext("antd");
+    try {
+      // An antd app has antd installed, so asking its install about
+      // `Typography.Title` answers too — and its copy drew a labelled frame.
+      const asked: string[] = [];
+      const withInstall = {
+        ...antd,
+        repo: {
+          catalog: () => Promise.resolve({ entries: [], byId: new Map(), byKey: new Map() }),
+          resolveName: (name: string) => {
+            asked.push(name);
+            return Promise.resolve({
+              name,
+              identity: { importPath: "antd", exportName: "Typography", member: "Title" },
+            });
+          },
+          host: () => undefined,
+          preview: () => undefined,
+          recipes: () => [],
+        },
+      } as never;
+      const result = await compileRestrictedJsx(
+        withInstall,
+        designScreen("home"),
+        "<Typography.Title level={2}>Hi</Typography.Title>",
+      );
+      if (!result.ok) throw new Error(JSON.stringify(result.issues));
+      expect(result.node).toMatchObject({ $ref: "TypographyTitle" });
+      expect(result.node).not.toHaveProperty("$repo");
+      expect(asked).not.toContain("Typography.Title");
+
+      // Written out with its import, and the catalog listing the app's copy.
+      const identity = { importPath: "antd", exportName: "Typography", member: "Title" };
+      const listed = { id: "Typography.Title", name: "Typography.Title", identity };
+      const withCatalog = {
+        ...antd,
+        repo: {
+          catalog: () =>
+            Promise.resolve({
+              entries: [listed],
+              byId: new Map([[listed.id, listed]]),
+              byKey: new Map([[repoKey(identity), listed]]),
+            }),
+          resolveName: () => Promise.resolve(null),
+          host: () => undefined,
+          preview: () => undefined,
+          recipes: () => [],
+        },
+      } as never;
+      const imported = await compileRestrictedJsx(
+        withCatalog,
+        designScreen("home"),
+        'import { Typography } from "antd";\nexport default function Page() {\n  return <Typography.Title level={2}>Hi</Typography.Title>;\n}',
+      );
+      if (!imported.ok) throw new Error(JSON.stringify(imported.issues));
+      expect(imported.node).toMatchObject({ $ref: "TypographyTitle" });
+      expect(imported.node).not.toHaveProperty("$repo");
+    } finally {
+      await cleanup();
+    }
+  });
 });

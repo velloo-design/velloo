@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { emitCode, emitNativeTheme } from "@velloo/codegen";
 import type { FrameworkAdapter } from "@velloo/provider";
-import { createProvider } from "@velloo/provider-chakra";
+import { styleChannelOf } from "@velloo/provider";
+import { type ChakraSystemConfig, createProvider } from "@velloo/provider-chakra";
 import { renderScreen } from "@velloo/renderer";
 import { unwrap } from "@velloo/result";
 import { type Screen, type Theme, TYPESET_SCALE_NAMES, typesetScale } from "@velloo/schema";
@@ -9,10 +10,10 @@ import { codegenTargetFor } from "../emit-context.ts";
 
 /**
  * The chakra twin of mui-render.test.ts / antd-render.test.ts: a
- * chakra-native screen SSRs to REAL Chakra v2 markup with its emotion styles
+ * chakra-native screen SSRs to REAL Chakra v3 markup with its emotion styles
  * captured — in-process, no client bundle. Proves the adapter's registry +
  * emotion renderPass work end-to-end through the renderer, and sweeps the
- * WHOLE registry through SSR (chakra parts throw outside their parent's
+ * WHOLE registry through SSR (chakra parts throw outside their Root's
  * context, so the sweep is the canvas-safety contract for every id).
  */
 
@@ -34,19 +35,21 @@ const screen: Screen = {
   id: "s",
   name: "S",
   tree: {
-    $ref: "Card",
+    $ref: "CardRoot",
     props: { variant: "outline" },
     children: [
       {
         $ref: "CardBody",
         children: [
           { $ref: "Heading", props: { size: "lg", children: "Hello chakra" } },
-          { $ref: "Button", props: { colorScheme: "brand", children: "Go" } },
+          { $ref: "Button", props: { colorPalette: "brand", children: "Go" } },
         ],
       },
     ],
   },
 };
+
+const native = (t: Theme, dark = false) => chakra.themeToNative?.(t, dark) as ChakraSystemConfig;
 
 describe("chakra adapter SSR", () => {
   test("renders real chakra components + extracts emotion styles", async () => {
@@ -57,7 +60,7 @@ describe("chakra adapter SSR", () => {
       renderPass: chakra.renderPass?.(theme),
     });
     // Real chakra components rendered (their stable class names + content).
-    expect(bodyHtml).toContain("chakra-card");
+    expect(bodyHtml).toContain("chakra-card__root");
     expect(bodyHtml).toContain("chakra-heading");
     expect(bodyHtml).toContain("chakra-button");
     expect(bodyHtml).toContain("Hello chakra");
@@ -66,18 +69,25 @@ describe("chakra adapter SSR", () => {
     expect(html).toContain("data-velloo-adapter");
     expect(html).toMatch(/\.vchakra-[a-z0-9]+/); // per-render emotion cache key
     // velloo theme tokens projected onto chakra: the brand scale (primary at
-    // brand.500, verbatim), the semantic body colors, and the radius all
-    // reached the extracted globals as --chakra-* CSS variables.
+    // brand.500, verbatim), the semantic surfaces, and the radius all reached
+    // the extracted globals as --chakra-* CSS variables.
     expect(html).toContain("--chakra-colors-brand-500");
     expect(html).toContain("#4f46e5");
-    expect(html).toMatch(/--chakra-colors-chakra-body-bg:\s*#ffffff/i);
+    expect(html).toMatch(/--chakra-colors-bg:\s*#ffffff/i);
     expect(html).toMatch(/--chakra-radii-md:\s*12px/);
+    // The cascade layers survive extraction whole: an empty reset layer would
+    // serialize as a bare `@layer reset` and swallow the base layer after it.
+    expect(html).toContain("@layer reset{");
+    expect(html).not.toContain("@layer reset@layer");
   });
 
-  test("adapter declares the sx channel (chakra's native style prop, no Tailwind)", () => {
+  test("adapter styles through `css` (chakra's style object, no Tailwind)", () => {
     expect(chakra.styleChannel?.kind).toBe("sx");
+    expect(chakra.styleChannel?.prop).toBe("css");
     expect(chakra.styleChannel?.needsTailwindJit).toBe(false);
     expect(chakra.styleChannels).toEqual(["sx"]);
+    // The resolver hands every consumer the adapter's own channel, not MUI's `sx`.
+    expect(styleChannelOf(chakra).prop).toBe("css");
   });
 
   test("chakra folders get the velloo Icon helper (chakra's icon set isn't surfaced)", async () => {
@@ -86,7 +96,7 @@ describe("chakra adapter SSR", () => {
       name: "I",
       tree: {
         $ref: "Button",
-        props: { colorScheme: "brand" },
+        props: { colorPalette: "brand" },
         children: [{ $ref: "Icon", props: { name: "ArrowRight", size: 18 } }],
       },
     };
@@ -104,7 +114,7 @@ describe("chakra adapter SSR", () => {
     expect(manifest.find((c) => c.id === "Icon")).toBeDefined();
   });
 
-  test("Velloo helpers use Chakra's sx channel on their root", async () => {
+  test("Velloo helpers use Chakra's css channel on their root", async () => {
     const imageScreen: Screen = {
       id: "image",
       name: "Image",
@@ -112,7 +122,7 @@ describe("chakra adapter SSR", () => {
         $ref: "Image",
         props: {
           src: "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==",
-          sx: { width: "123px", height: "45px", objectFit: "contain" },
+          css: { width: "123px", height: "45px", objectFit: "contain" },
         },
       },
     };
@@ -128,8 +138,27 @@ describe("chakra adapter SSR", () => {
     expect(html).toContain("object-fit:contain");
     expect(html).toContain("object-fit:inherit");
     const image = (await chakra.loadManifest()).find((entry) => entry.id === "Image");
-    expect(image?.props.some((prop) => prop.name === "sx")).toBe(true);
-    expect(image?.props.some((prop) => prop.name === "className")).toBe(false);
+    expect(image?.props.some((prop) => prop.name === "css")).toBe(true);
+    expect(image?.props.some((prop) => prop.name === "sx")).toBe(false);
+  });
+
+  test("helper props named like CSS properties reach the helper, not the style system", async () => {
+    const render = async (tree: Screen["tree"]) =>
+      (
+        await renderScreen({ id: "h", name: "H", tree }, theme, {
+          viewport: { w: 400, h: 200 },
+          snapshotCss: "",
+          registry: chakra.registry,
+          renderPass: chakra.renderPass?.(theme),
+        })
+      ).bodyHtml;
+    const svg = await render({
+      $ref: "SVG",
+      props: { content: "<circle cx='5' cy='5' r='4'/>", viewBox: "0 0 10 10" },
+    });
+    expect(svg).toContain("<circle");
+    const image = await render({ $ref: "Image", props: { src: "/a.png", alt: "a", fill: false } });
+    expect(image).not.toContain("image-wrapper");
   });
 
   test("catalog() reports every manifest component installed from @chakra-ui/react", async () => {
@@ -140,44 +169,63 @@ describe("chakra adapter SSR", () => {
     expect(button?.importPath).toBe("@chakra-ui/react");
   });
 
-  test("overlay compositions render open + inline (Modal content is visible in SSR)", async () => {
-    const modalScreen: Screen = {
+  test("every compound part names its dotted export, and only registry ids are listed", async () => {
+    const manifest = await chakra.loadManifest();
+    for (const entry of manifest) {
+      expect(chakra.registry[entry.id]).toBeDefined();
+      if (entry.nativeExport) expect(entry.nativeExport.replaceAll(".", "")).toBe(entry.id);
+    }
+    expect(manifest.find((c) => c.id === "CardRoot")?.nativeExport).toBe("Card.Root");
+  });
+
+  test("overlay compositions render open + inline (Dialog content is visible in SSR)", async () => {
+    const dialogScreen: Screen = {
       id: "d",
       name: "D",
       tree: {
-        $ref: "Modal",
+        $ref: "DialogRoot",
         props: { size: "md" },
         children: [
-          { $ref: "ModalOverlay" },
+          { $ref: "DialogBackdrop" },
           {
-            $ref: "ModalContent",
+            $ref: "DialogPositioner",
             children: [
-              { $ref: "ModalCloseButton" },
-              { $ref: "ModalHeader", props: { children: "Delete item?" } },
-              { $ref: "ModalBody", props: { children: "This is permanent." } },
               {
-                $ref: "ModalFooter",
-                children: [{ $ref: "Button", props: { colorScheme: "red", children: "Delete" } }],
+                $ref: "DialogContent",
+                children: [
+                  { $ref: "DialogCloseTrigger" },
+                  {
+                    $ref: "DialogHeader",
+                    children: [{ $ref: "DialogTitle", props: { children: "Delete item?" } }],
+                  },
+                  { $ref: "DialogBody", props: { children: "This is permanent." } },
+                  {
+                    $ref: "DialogFooter",
+                    children: [
+                      { $ref: "Button", props: { colorPalette: "red", children: "Delete" } },
+                    ],
+                  },
+                ],
               },
             ],
           },
         ],
       },
     };
-    const { bodyHtml } = await renderScreen(modalScreen, theme, {
+    const { bodyHtml } = await renderScreen(dialogScreen, theme, {
       viewport: { w: 800, h: 600 },
       snapshotCss: "",
       registry: chakra.registry,
       renderPass: chakra.renderPass?.(theme),
     });
-    // The modal surface + all its content render inline. Chakra's own Modal
+    // The dialog surface + all its content render inline. Chakra's own Dialog
     // portals and SSRs to NOTHING — the canvas-safe shims render a surface.
     expect(bodyHtml).toContain("Delete item?");
     expect(bodyHtml).toContain("This is permanent.");
     expect(bodyHtml).toContain("Delete");
     // No portal machinery / fixed backdrop (the shims drop them).
-    expect(bodyHtml).not.toContain("chakra-portal");
-    expect(bodyHtml).not.toContain("chakra-modal__overlay");
+    expect(bodyHtml).not.toContain("chakra-dialog__backdrop");
+    expect(bodyHtml).not.toContain("chakra-dialog__positioner");
   });
 
   test("trigger overlays (Menu) render the trigger + the pinned-open surface", async () => {
@@ -185,15 +233,24 @@ describe("chakra adapter SSR", () => {
       id: "m",
       name: "M",
       tree: {
-        $ref: "Menu",
+        $ref: "MenuRoot",
         children: [
-          { $ref: "MenuButton", props: { children: "Actions" } },
           {
-            $ref: "MenuList",
+            $ref: "MenuTrigger",
+            props: { asChild: true },
+            children: [{ $ref: "Button", props: { variant: "outline", children: "Actions" } }],
+          },
+          {
+            $ref: "MenuPositioner",
             children: [
-              { $ref: "MenuItem", props: { children: "Edit" } },
-              { $ref: "MenuDivider" },
-              { $ref: "MenuItem", props: { children: "Delete" } },
+              {
+                $ref: "MenuContent",
+                children: [
+                  { $ref: "MenuItem", props: { value: "edit", children: "Edit" } },
+                  { $ref: "MenuSeparator" },
+                  { $ref: "MenuItem", props: { value: "delete", children: "Delete" } },
+                ],
+              },
             ],
           },
         ],
@@ -210,41 +267,47 @@ describe("chakra adapter SSR", () => {
     expect(bodyHtml).toContain("Delete");
   });
 
-  test("emits chakra-native code; velloo helpers (Icon) emit lucide, not chakra", async () => {
+  test("emits chakra-native code with dotted parts; velloo helpers (Icon) emit lucide", async () => {
     // The real target the emit_code tool builds, so this case can't drift from it.
     expect(chakra.codegenModule).toBe("@chakra-ui/react");
     const target = await codegenTargetFor(chakra);
     const styledScreen: Screen = {
       ...screen,
       tree: {
-        $ref: "Card",
-        props: { variant: "outline", sx: { p: 6 } },
+        $ref: "CardRoot",
+        props: { variant: "outline", css: { p: 6 } },
         children: [
-          { $ref: "Heading", props: { size: "lg", children: "Hi" } },
-          { $ref: "Icon", props: { name: "ArrowRight", size: 18 } },
           {
-            $ref: "Image",
-            props: { src: "assets/hero.png", sx: { width: "100%", objectFit: "contain" } },
+            $ref: "CardBody",
+            children: [
+              { $ref: "Heading", props: { size: "lg", children: "Hi" } },
+              { $ref: "Icon", props: { name: "ArrowRight", size: 18 } },
+              {
+                $ref: "Image",
+                props: { src: "assets/hero.png", css: { width: "100%", objectFit: "contain" } },
+              },
+            ],
           },
         ],
       },
     };
     const result = unwrap(await emitCode(styledScreen, { target }));
-    expect(result.jsx).toContain("<Card");
+    expect(result.jsx).toContain("<Card.Root");
+    expect(result.jsx).toContain("<Card.Body");
     expect(result.jsx).toContain("<Heading");
-    // The sx channel serializes verbatim as an sx object.
-    expect(result.jsx).toContain("sx={{ p: 6 }}");
+    // The css channel serializes verbatim as a css object.
+    expect(result.jsx).toContain("css={{ p: 6 }}");
     // Icon (a velloo helper) lowers to the lucide JSX tag, NOT a chakra import.
     expect(result.jsx).toContain("<ArrowRight");
     expect(result.iconsUsed).toContain("ArrowRight");
     expect(result.jsx).toContain('<Image src="assets/hero.png"');
-    expect(result.jsx).toContain('sx={{ width: "100%", objectFit: "contain" }}');
+    expect(result.jsx).toContain('css={{ width: "100%", objectFit: "contain" }}');
     expect(result.helpersToMaterialize).toContain("Image");
     // No shadcn install plan on a native framework.
     expect(result.componentsToInstall).toEqual([]);
   });
 
-  test("emit_theme produces an extendTheme module from the SAME mapping as the render", async () => {
+  test("emit_theme produces a createSystem module from the SAME mapping as the render", async () => {
     const adapter = chakra as FrameworkAdapter;
     expect(adapter.themeToNative).toBeDefined();
     if (!adapter.themeModule) throw new Error("chakra adapter must declare themeModule");
@@ -256,27 +319,25 @@ describe("chakra adapter SSR", () => {
     expect(files).toHaveLength(1);
     expect(files[0]?.path.endsWith("chakra-theme.ts")).toBe(true);
     const out = files[0]?.contents ?? "";
-    expect(out).toContain('import { extendTheme } from "@chakra-ui/react"');
-    // factory: "extendTheme" ⇒ the options wrap in the factory call.
-    expect(out).toContain("export const theme = extendTheme({");
+    expect(out).toContain('import { createSystem, defaultConfig } from "@chakra-ui/react"');
+    expect(out).toContain("export const theme = createSystem(defaultConfig, {");
     // Same tokens that reach the rendered components reach the artifact:
-    expect(out).toContain('"500": "#4f46e5"'); // primary verbatim at brand.500
-    expect(out).toContain('"chakra-body-bg": "#ffffff"');
-    expect(out).toContain('md: "12px"');
-    expect(out).toContain('initialColorMode: "light"');
+    expect(out).toContain('"500": { value: "#4f46e5" }'); // primary verbatim at brand.500
+    expect(out).toContain('DEFAULT: { value: "#ffffff" }');
+    expect(out).toContain('md: { value: "12px" }');
     // Idiomatic JS literal (bare identifier keys), not JSON.
-    expect(out).not.toContain('"initialColorMode":');
+    expect(out).not.toContain('"semanticTokens":');
   });
 });
 
 // --- the full-registry SSR sweep --------------------------------------------
 
 /**
- * Minimal valid compositions covering EVERY registry id. Chakra sub-parts
- * (CardBody, Th, TabPanel, StatArrow, …) read context their real parent
- * provides and THROW standalone — so each id must appear here inside a
- * working composition, and the coverage test fails when a new registry id
- * isn't added to the sweep.
+ * Minimal valid compositions covering EVERY registry id. Chakra parts
+ * (Card.Body, Table.Cell, Tabs.Content, Stat.UpIndicator, …) read context
+ * their Root provides and THROW standalone — so each id must appear here
+ * inside a working composition, and the coverage test fails when a new
+ * registry id isn't added to the sweep.
  */
 const SWEEP_TREES: Screen["tree"][] = [
   {
@@ -285,15 +346,15 @@ const SWEEP_TREES: Screen["tree"][] = [
     children: [
       {
         $ref: "Stack",
-        props: { spacing: 4 },
+        props: { gap: 4 },
         children: [
           { $ref: "Heading", props: { size: "lg", children: "Sweep" } },
           { $ref: "Text", props: { children: "body" } },
           {
             $ref: "HStack",
-            props: { spacing: 3 },
+            props: { gap: 3 },
             children: [
-              { $ref: "Button", props: { colorScheme: "brand", children: "Go" } },
+              { $ref: "Button", props: { colorPalette: "brand", children: "Go" } },
               {
                 $ref: "IconButton",
                 props: { "aria-label": "settings" },
@@ -301,19 +362,33 @@ const SWEEP_TREES: Screen["tree"][] = [
               },
               { $ref: "Spacer" },
               { $ref: "Badge", props: { children: "New" } },
-              { $ref: "Tag", props: { children: "Design" } },
+              { $ref: "TagRoot", children: [{ $ref: "TagLabel", props: { children: "Design" } }] },
             ],
           },
           {
             $ref: "Flex",
             props: { gap: 4 },
             children: [
-              { $ref: "Avatar", props: { name: "Ada Lovelace" } },
+              {
+                $ref: "AvatarRoot",
+                children: [
+                  { $ref: "AvatarImage", props: { src: "/assets/ada.png" } },
+                  { $ref: "AvatarFallback", props: { name: "Ada Lovelace" } },
+                ],
+              },
               { $ref: "Skeleton", props: { height: "20px" } },
-              { $ref: "Progress", props: { value: 62 } },
+              {
+                $ref: "ProgressRoot",
+                props: { value: 62 },
+                children: [
+                  { $ref: "ProgressLabel", props: { children: "Storage" } },
+                  { $ref: "ProgressTrack", children: [{ $ref: "ProgressRange" }] },
+                  { $ref: "ProgressValueText" },
+                ],
+              },
             ],
           },
-          { $ref: "Divider" },
+          { $ref: "Separator" },
           {
             $ref: "Grid",
             props: { templateColumns: "repeat(2, 1fr)", gap: 4 },
@@ -321,14 +396,59 @@ const SWEEP_TREES: Screen["tree"][] = [
               { $ref: "GridItem", children: [{ $ref: "Box", props: { children: "cell" } }] },
               {
                 $ref: "VStack",
-                props: { spacing: 2 },
+                props: { gap: 2 },
                 children: [
-                  { $ref: "Input", props: { placeholder: "Email" } },
+                  {
+                    $ref: "FieldRoot",
+                    props: { invalid: true },
+                    children: [
+                      { $ref: "FieldLabel", props: { children: "Email" } },
+                      { $ref: "Input", props: { placeholder: "Email" } },
+                      { $ref: "FieldHelperText", props: { children: "Never shared." } },
+                      { $ref: "FieldErrorText", props: { children: "Required." } },
+                    ],
+                  },
                   { $ref: "Textarea", props: { placeholder: "More…" } },
-                  { $ref: "Select", props: { placeholder: "Pick" } },
-                  { $ref: "Checkbox", props: { children: "Remember" } },
-                  { $ref: "Radio", props: { children: "Monthly" } },
-                  { $ref: "Switch", props: {} },
+                  {
+                    $ref: "NativeSelectRoot",
+                    children: [
+                      { $ref: "NativeSelectField", props: { placeholder: "Pick" } },
+                      { $ref: "NativeSelectIndicator" },
+                    ],
+                  },
+                  {
+                    $ref: "CheckboxRoot",
+                    props: { defaultChecked: true },
+                    children: [
+                      { $ref: "CheckboxHiddenInput" },
+                      { $ref: "CheckboxControl", children: [{ $ref: "CheckboxIndicator" }] },
+                      { $ref: "CheckboxLabel", props: { children: "Remember" } },
+                    ],
+                  },
+                  {
+                    $ref: "RadioGroupRoot",
+                    props: { defaultValue: "monthly" },
+                    children: [
+                      {
+                        $ref: "RadioGroupItem",
+                        props: { value: "monthly" },
+                        children: [
+                          { $ref: "RadioGroupItemHiddenInput" },
+                          { $ref: "RadioGroupItemIndicator" },
+                          { $ref: "RadioGroupItemText", props: { children: "Monthly" } },
+                        ],
+                      },
+                    ],
+                  },
+                  {
+                    $ref: "SwitchRoot",
+                    props: { defaultChecked: true },
+                    children: [
+                      { $ref: "SwitchHiddenInput" },
+                      { $ref: "SwitchControl", children: [{ $ref: "SwitchThumb" }] },
+                      { $ref: "SwitchLabel", props: { children: "On" } },
+                    ],
+                  },
                 ],
               },
             ],
@@ -338,146 +458,222 @@ const SWEEP_TREES: Screen["tree"][] = [
     ],
   },
   {
-    $ref: "Card",
+    $ref: "CardRoot",
     children: [
-      { $ref: "CardHeader", children: [{ $ref: "Heading", props: { size: "md", children: "T" } }] },
+      {
+        $ref: "CardHeader",
+        children: [
+          { $ref: "CardTitle", props: { children: "T" } },
+          { $ref: "CardDescription", props: { children: "d" } },
+        ],
+      },
       { $ref: "CardBody", children: [{ $ref: "Text", props: { children: "b" } }] },
       { $ref: "CardFooter", children: [{ $ref: "Button", props: { children: "ok" } }] },
     ],
   },
   {
-    $ref: "Alert",
+    $ref: "AlertRoot",
     props: { status: "info" },
     children: [
-      { $ref: "AlertIcon" },
-      { $ref: "AlertTitle", props: { children: "Synced" } },
-      { $ref: "AlertDescription", props: { children: "All saved." } },
+      { $ref: "AlertIndicator" },
+      {
+        $ref: "AlertContent",
+        children: [
+          { $ref: "AlertTitle", props: { children: "Synced" } },
+          { $ref: "AlertDescription", props: { children: "All saved." } },
+        ],
+      },
     ],
   },
   {
-    $ref: "Stat",
+    $ref: "StatRoot",
     children: [
       { $ref: "StatLabel", props: { children: "Users" } },
-      { $ref: "StatNumber", props: { children: "42" } },
+      { $ref: "StatValueText", props: { children: "42" } },
       {
         $ref: "StatHelpText",
-        children: [{ $ref: "StatArrow", props: { type: "increase" } }],
+        children: [{ $ref: "StatUpIndicator" }, { $ref: "StatDownIndicator" }],
       },
     ],
   },
   {
-    $ref: "Slider",
-    props: { value: 30, "aria-label": "volume" },
+    $ref: "SliderRoot",
+    props: { defaultValue: [30], "aria-label": ["volume"] },
     children: [
-      { $ref: "SliderTrack", children: [{ $ref: "SliderFilledTrack" }] },
-      { $ref: "SliderThumb" },
+      {
+        $ref: "SliderControl",
+        children: [
+          { $ref: "SliderTrack", children: [{ $ref: "SliderRange" }] },
+          { $ref: "SliderThumbs" },
+        ],
+      },
     ],
   },
   {
-    $ref: "TableContainer",
+    $ref: "TableScrollArea",
     children: [
       {
-        $ref: "Table",
+        $ref: "TableRoot",
         children: [
+          { $ref: "TableCaption", props: { children: "People" } },
           {
-            $ref: "Thead",
-            children: [{ $ref: "Tr", children: [{ $ref: "Th", props: { children: "Name" } }] }],
+            $ref: "TableHeader",
+            children: [
+              {
+                $ref: "TableRow",
+                children: [{ $ref: "TableColumnHeader", props: { children: "Name" } }],
+              },
+            ],
           },
           {
-            $ref: "Tbody",
-            children: [{ $ref: "Tr", children: [{ $ref: "Td", props: { children: "Ada" } }] }],
+            $ref: "TableBody",
+            children: [
+              { $ref: "TableRow", children: [{ $ref: "TableCell", props: { children: "Ada" } }] },
+            ],
           },
         ],
       },
     ],
   },
   {
-    $ref: "Tabs",
-    props: { defaultIndex: 0 },
+    $ref: "TabsRoot",
+    props: { defaultValue: "a", variant: "enclosed" },
     children: [
       {
-        $ref: "TabList",
+        $ref: "TabsList",
         children: [
-          { $ref: "Tab", props: { children: "A" } },
-          { $ref: "Tab", props: { children: "B" } },
+          { $ref: "TabsTrigger", props: { value: "a", children: "A" } },
+          { $ref: "TabsTrigger", props: { value: "b", children: "B" } },
+          { $ref: "TabsIndicator" },
         ],
       },
-      {
-        $ref: "TabPanels",
-        children: [
-          { $ref: "TabPanel", props: { children: "pane a" } },
-          { $ref: "TabPanel", props: { children: "pane b" } },
-        ],
-      },
+      { $ref: "TabsContent", props: { value: "a", children: "pane a" } },
+      { $ref: "TabsContent", props: { value: "b", children: "pane b" } },
     ],
   },
-  { $ref: "List", children: [{ $ref: "ListItem", props: { children: "one" } }] },
+  { $ref: "ListRoot", children: [{ $ref: "ListItem", props: { children: "one" } }] },
   {
-    $ref: "Breadcrumb",
+    $ref: "BreadcrumbRoot",
     children: [
       {
-        $ref: "BreadcrumbItem",
-        children: [{ $ref: "BreadcrumbLink", props: { href: "#", children: "Home" } }],
-      },
-    ],
-  },
-  {
-    $ref: "Modal",
-    children: [
-      { $ref: "ModalOverlay" },
-      {
-        $ref: "ModalContent",
+        $ref: "BreadcrumbList",
         children: [
-          { $ref: "ModalCloseButton" },
-          { $ref: "ModalHeader", props: { children: "Delete?" } },
-          { $ref: "ModalBody", props: { children: "sure?" } },
-          { $ref: "ModalFooter", children: [{ $ref: "Button", props: { children: "Del" } }] },
+          {
+            $ref: "BreadcrumbItem",
+            children: [{ $ref: "BreadcrumbLink", props: { href: "#", children: "Home" } }],
+          },
+          { $ref: "BreadcrumbSeparator" },
+          {
+            $ref: "BreadcrumbItem",
+            children: [{ $ref: "BreadcrumbCurrentLink", props: { children: "Reports" } }],
+          },
         ],
       },
     ],
   },
   {
-    $ref: "Drawer",
+    $ref: "DialogRoot",
     children: [
-      { $ref: "DrawerOverlay" },
+      { $ref: "DialogTrigger", children: [{ $ref: "Button", props: { children: "Open" } }] },
+      { $ref: "DialogBackdrop" },
       {
-        $ref: "DrawerContent",
+        $ref: "DialogPositioner",
         children: [
-          { $ref: "DrawerHeader", props: { children: "Filters" } },
-          { $ref: "DrawerBody", props: { children: "body" } },
-          { $ref: "DrawerFooter", props: { children: "footer" } },
+          {
+            $ref: "DialogContent",
+            children: [
+              { $ref: "DialogCloseTrigger" },
+              {
+                $ref: "DialogHeader",
+                children: [{ $ref: "DialogTitle", props: { children: "Delete?" } }],
+              },
+              { $ref: "DialogBody", props: { children: "sure?" } },
+              { $ref: "DialogFooter", children: [{ $ref: "Button", props: { children: "Del" } }] },
+            ],
+          },
         ],
       },
     ],
   },
   {
-    $ref: "Popover",
+    $ref: "DrawerRoot",
+    children: [
+      { $ref: "DrawerTrigger", children: [{ $ref: "Button", props: { children: "Open" } }] },
+      { $ref: "DrawerBackdrop" },
+      {
+        $ref: "DrawerPositioner",
+        children: [
+          {
+            $ref: "DrawerContent",
+            children: [
+              { $ref: "DrawerCloseTrigger" },
+              {
+                $ref: "DrawerHeader",
+                children: [{ $ref: "DrawerTitle", props: { children: "Filters" } }],
+              },
+              { $ref: "DrawerBody", props: { children: "body" } },
+              { $ref: "DrawerFooter", props: { children: "footer" } },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    $ref: "PopoverRoot",
     children: [
       { $ref: "PopoverTrigger", children: [{ $ref: "Button", props: { children: "Open" } }] },
       {
-        $ref: "PopoverContent",
+        $ref: "PopoverPositioner",
         children: [
-          { $ref: "PopoverArrow" },
-          { $ref: "PopoverHeader", props: { children: "H" } },
-          { $ref: "PopoverBody", props: { children: "B" } },
+          {
+            $ref: "PopoverContent",
+            children: [
+              { $ref: "PopoverArrow" },
+              {
+                $ref: "PopoverHeader",
+                children: [{ $ref: "PopoverTitle", props: { children: "H" } }],
+              },
+              { $ref: "PopoverBody", props: { children: "B" } },
+              { $ref: "PopoverFooter", props: { children: "F" } },
+            ],
+          },
         ],
       },
     ],
   },
   {
-    $ref: "Menu",
+    $ref: "MenuRoot",
     children: [
-      { $ref: "MenuButton", props: { children: "Actions" } },
+      { $ref: "MenuTrigger", children: [{ $ref: "Button", props: { children: "Actions" } }] },
       {
-        $ref: "MenuList",
-        children: [{ $ref: "MenuItem", props: { children: "Edit" } }, { $ref: "MenuDivider" }],
+        $ref: "MenuPositioner",
+        children: [
+          {
+            $ref: "MenuContent",
+            children: [
+              { $ref: "MenuItem", props: { value: "edit", children: "Edit" } },
+              { $ref: "MenuSeparator" },
+            ],
+          },
+        ],
       },
     ],
   },
   {
-    $ref: "Tooltip",
-    props: { label: "tip" },
-    children: [{ $ref: "Button", props: { children: "hover" } }],
+    $ref: "TooltipRoot",
+    children: [
+      { $ref: "TooltipTrigger", children: [{ $ref: "Button", props: { children: "hover" } }] },
+      {
+        $ref: "TooltipPositioner",
+        children: [
+          {
+            $ref: "TooltipContent",
+            children: [{ $ref: "TooltipArrow" }, { $ref: "Text", props: { children: "tip" } }],
+          },
+        ],
+      },
+    ],
   },
   {
     $ref: "Layer",
@@ -536,37 +732,28 @@ describe("chakra typography projection", () => {
   };
 
   test("the default typeset drives fontSizes/lineHeights, keyed by role", () => {
-    const native = chakra.themeToNative?.(typeset, false) as {
-      fontSizes: Record<string, string>;
-      lineHeights: Record<string, number>;
-      fontWeights: Record<string, number>;
-    };
+    const { tokens } = native(typeset).theme;
     const scale = typesetScale(typeset.typography.typesets?.default);
-    expect(native.fontSizes.body).toBe(`${scale.body.fontSize}px`);
-    expect(native.fontSizes.h1).toBe(`${scale.h1.fontSize}px`);
-    expect(native.lineHeights.h1).toBe(scale.h1.lineHeight);
-    expect(native.fontWeights.h1).toBe(700);
+    expect(tokens.fontSizes.body?.value).toBe(`${scale.body.fontSize}px`);
+    expect(tokens.fontSizes.h1?.value).toBe(`${scale.h1.fontSize}px`);
+    expect(tokens.lineHeights.h1?.value).toBe(scale.h1.lineHeight);
+    expect(tokens.fontWeights.h1?.value).toBe(700);
     // Every role in the ladder is projected, not a hand-picked subset.
-    for (const role of TYPESET_SCALE_NAMES) expect(native.fontSizes[role]).toBeDefined();
+    for (const role of TYPESET_SCALE_NAMES) expect(tokens.fontSizes[role]).toBeDefined();
   });
 
   test("the heading face is the typeset's heading role, not the body font", () => {
-    const native = chakra.themeToNative?.(typeset, false) as {
-      fonts: { heading: string; body: string; mono?: string };
-    };
-    expect(native.fonts.heading).toBe("Fraunces, serif");
-    expect(native.fonts.body).toBe("Inter, sans-serif");
-    expect(native.fonts.mono).toBe("Menlo");
+    const { fonts } = native(typeset).theme.tokens;
+    expect(fonts.heading?.value).toBe("Fraunces, serif");
+    expect(fonts.body?.value).toBe("Inter, sans-serif");
+    expect(fonts.mono?.value).toBe("Menlo");
   });
 
   test("a folder with no typesets still gets the baseline ladder and the sans face", () => {
-    const native = chakra.themeToNative?.(theme, false) as {
-      fonts: { heading: string; body: string };
-      fontSizes: Record<string, string>;
-    };
-    expect(native.fonts.heading).toBe("Inter, sans-serif");
-    expect(native.fontSizes.body).toBe("16px");
-    expect(native.fontSizes.h1).toBe("40px");
+    const { tokens } = native(theme).theme;
+    expect(tokens.fonts.heading?.value).toBe("Inter, sans-serif");
+    expect(tokens.fontSizes.body?.value).toBe("16px");
+    expect(tokens.fontSizes.h1?.value).toBe("40px");
   });
 });
 
@@ -581,25 +768,31 @@ describe("chakra dark mode", () => {
   };
 
   test("themeToNative(dark) merges colorsDark into REAL values, not just a mode flag", () => {
-    const light = chakra.themeToNative?.(themed, false) as {
-      config: { initialColorMode: string };
-      colors: { brand: Record<string, string> };
-      semanticTokens: { colors: Record<string, string> };
-    };
-    const dark = chakra.themeToNative?.(themed, true) as typeof light;
-    expect(light.config.initialColorMode).toBe("light");
-    expect(dark.config.initialColorMode).toBe("dark");
+    const light = native(themed).theme;
+    const dark = native(themed, true).theme;
     // The dark background must be the REAL dark surface, NOT the light
     // #ffffff under a flipped mode.
-    expect(light.semanticTokens.colors["chakra-body-bg"]).toBe("#ffffff");
-    expect(dark.semanticTokens.colors["chakra-body-bg"]).toBe("#0b0b0f");
-    expect(dark.semanticTokens.colors["chakra-body-text"]).toBe("#f5f5f5");
-    // The brand scale re-derives from the dark primary (verbatim at 500).
-    expect(light.colors.brand["500"]).toBe("#4f46e5");
-    expect(dark.colors.brand["500"]).toBe("#a5b4fc");
+    expect(light.semanticTokens.colors.bg?.DEFAULT?.value).toBe("#ffffff");
+    expect(dark.semanticTokens.colors.bg?.DEFAULT?.value).toBe("#0b0b0f");
+    expect(dark.semanticTokens.colors.fg?.DEFAULT?.value).toBe("#f5f5f5");
+    // The brand scale re-derives from the dark primary (verbatim at 500), and
+    // its text color is the primary's own foreground.
+    expect(light.tokens.colors.brand["500"]?.value).toBe("#4f46e5");
+    expect(dark.tokens.colors.brand["500"]?.value).toBe("#a5b4fc");
+    expect(dark.semanticTokens.colors.brand?.contrast?.value).toBe("#0b0b0f");
   });
 
-  test("oklch theme colors project to chakra-parsable rgb/hex (culori)", () => {
+  test("a muted slot is a surface (bg.muted) carrying its own text color (fg.muted)", () => {
+    const muted: Theme = {
+      ...theme,
+      colors: { ...theme.colors, muted: { DEFAULT: "#f4f4f5", foreground: "#71717a" } },
+    };
+    const { colors } = native(muted).theme.semanticTokens;
+    expect(colors.bg?.muted?.value).toBe("#f4f4f5");
+    expect(colors.fg?.muted?.value).toBe("#71717a");
+  });
+
+  test("oklch theme colors pass through; the derived scale steps are hex", () => {
     const oklchTheme: Theme = {
       ...theme,
       colors: {
@@ -608,16 +801,12 @@ describe("chakra dark mode", () => {
         primary: { DEFAULT: "oklch(0.6 0.2 275)", foreground: "oklch(0.98 0 0)" },
       },
     };
-    const native = chakra.themeToNative?.(oklchTheme, false) as {
-      colors: { brand: Record<string, string> };
-      semanticTokens: { colors: Record<string, string> };
-    };
-    // Chakra's color engine can't parse oklch — the projection must hand it
-    // rgb (verbatim slots) / hex (derived scale steps).
-    expect(native.semanticTokens.colors["chakra-body-bg"]).toMatch(/^rgb\(/);
-    expect(native.colors.brand["500"]).toMatch(/^rgb\(/);
-    expect(native.colors.brand["100"]).toMatch(/^#/);
-    expect(native.colors.brand["700"]).toMatch(/^#/);
+    const config = native(oklchTheme).theme;
+    // Chakra 3 writes tokens as CSS variables, so a modern color needs no conversion.
+    expect(config.semanticTokens.colors.bg?.DEFAULT?.value).toBe("oklch(1 0 0)");
+    expect(config.tokens.colors.brand["500"]?.value).toBe("oklch(0.6 0.2 275)");
+    expect(config.tokens.colors.brand["100"]?.value).toMatch(/^#/);
+    expect(config.tokens.colors.brand["950"]?.value).toMatch(/^#/);
   });
 
   test("emitNativeTheme emits a darkTheme alongside theme when colorsDark is set", async () => {
@@ -630,10 +819,9 @@ describe("chakra dark mode", () => {
       apply: false,
     });
     const out = result.files[0]?.contents ?? "";
-    expect(out).toContain("export const theme = extendTheme({");
-    expect(out).toContain("export const darkTheme = extendTheme({");
-    expect(out).toContain('initialColorMode: "dark"');
-    expect(out).toContain('"chakra-body-bg": "#0b0b0f"');
+    expect(out).toContain("export const theme = createSystem(defaultConfig, {");
+    expect(out).toContain("export const darkTheme = createSystem(defaultConfig, {");
+    expect(out).toContain('DEFAULT: { value: "#0b0b0f" }');
   });
 
   test("a dark render pass SSRs real dark surfaces", async () => {
@@ -643,10 +831,12 @@ describe("chakra dark mode", () => {
       registry: chakra.registry,
       renderPass: chakra.renderPass?.(themed, true),
     });
-    // The dark body-bg reached the extracted globals, and the light value is gone.
-    expect(html).toMatch(/--chakra-colors-chakra-body-bg:\s*#0b0b0f/i);
-    expect(html).not.toMatch(/--chakra-colors-chakra-body-bg:\s*#ffffff/i);
-    // The dark brand primary reached the sheet too.
+    // The dark bg reached the extracted globals, and the light value is gone.
+    expect(html).toMatch(/--chakra-colors-bg:\s*#0b0b0f/i);
+    expect(html).not.toMatch(/--chakra-colors-bg:\s*#ffffff/i);
+    // The dark brand primary reached the sheet too, and chakra's own `_dark`
+    // styling is switched on for the tree.
     expect(html).toContain("#a5b4fc");
+    expect(html).toContain('class="dark"');
   });
 });

@@ -18,11 +18,14 @@ import { ContrastSummary } from "./ContrastSummary.tsx";
 export function ProposalPanel({
   sketchbookId,
   direction,
+  name,
   proposal,
   version,
 }: {
   sketchbookId: string;
   direction: string;
+  /** The direction's name, the title of its specimen opened full screen. */
+  name: string;
   proposal: SketchbookProposal;
   /** When the sketchbook last changed: a new proposal re-renders and re-scores. */
   version: string;
@@ -86,6 +89,7 @@ export function ProposalPanel({
             scheme={scheme}
             src={proposalSpecimenSrc(sketchbookId, direction, themeName, scheme, rev)}
             rev={themeVersion}
+            expand={`${name} — specimen, ${scheme}`}
           />
         </div>
       )}

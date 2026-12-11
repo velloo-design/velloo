@@ -25,6 +25,20 @@ let t: TestContext;
 afterEach(() => t.cleanup());
 
 describe("update_props warnings", () => {
+  test("a style on a path that finds no node reports the path, not the style's shape", async () => {
+    t = await testContext({ label: "update-props-path", screens: { home: page } });
+    // The root counted as index 0, on a Tailwind screen, with a CSS object.
+    const result = await updateProps(t.ctx, {
+      screenId: "home",
+      patches: [{ path: [0, 1], style: { backgroundImage: "none" } }],
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.kind).toBe("InvalidPath");
+      expect(JSON.stringify(result.error)).not.toContain("className string");
+    }
+  });
+
   test("an object prop replaced whole names the keys it dropped", async () => {
     t = await testContext({ label: "update-props-warn", screens: { home: page } });
     const result = unwrap(

@@ -4,9 +4,11 @@ import { SKETCHBOOK_STEP_LABELS } from "../../sketchbook-steps.ts";
 import { isLiveSession } from "../../store/agent.ts";
 import { useCanvas } from "../../store.ts";
 import { toastError } from "../../toast.ts";
+import { startKindsFor } from "../start-kinds.ts";
 import { Badge } from "../ui/badge.tsx";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "../ui/item.tsx";
-import { FlowRow, flowTitle, SKETCHBOOK_FLOWS } from "./flows.tsx";
+import { StartRow, subjectNote } from "./flows.tsx";
+import { useHasApp } from "./PagePicker.tsx";
 import { SketchbookMark } from "./SketchbookMark.tsx";
 
 const newestFirst = (a: SketchbookSummary, b: SketchbookSummary) =>
@@ -44,7 +46,9 @@ function SketchbookRow({ book, running }: { book: SketchbookSummary; running: bo
             ) : null}
           </ItemTitle>
           <ItemDescription className="text-xs">
-            {flowTitle(book.subject)} · {SKETCHBOOK_STEP_LABELS[book.stage]}
+            {[subjectNote(book.subject), SKETCHBOOK_STEP_LABELS[book.stage]]
+              .filter(Boolean)
+              .join(" · ")}
             {book.images > 0 ? ` · ${book.images} ${book.images === 1 ? "image" : "images"}` : ""}
           </ItemDescription>
           {book.updatedAt ? (
@@ -62,13 +66,14 @@ function SketchbookRow({ book, running }: { book: SketchbookSummary; running: bo
 }
 
 /**
- * The sketchbook with none open: the two ways to start one, then the
+ * The sketchbook with none open: the ways to start one, as init lists them, then the
  * sketchbooks already started, the newest first, to pick one up again.
  */
 export function SketchbookHome() {
   const books = useCanvas((s) => s.sketchbooks);
   const sessions = useCanvas((s) => s.agentSessions);
   const start = useCanvas((s) => s.startSketchbook);
+  const hasApp = useHasApp();
   useEffect(() => {
     // Which sketchbooks have their agent up is read from the Agent tab's sessions.
     const s = useCanvas.getState();
@@ -91,15 +96,13 @@ export function SketchbookHome() {
         <section className="flex flex-col gap-2" aria-label="Start a sketchbook">
           <h2 className="text-sm font-medium">What do you want to do?</h2>
           <div className="grid gap-2 sm:grid-cols-2">
-            {SKETCHBOOK_FLOWS.map((f) => (
-              <FlowRow
-                key={f.subject}
-                subject={f.subject}
+            {startKindsFor(hasApp).map((s) => (
+              <StartRow
+                key={s.kind}
+                kind={s.kind}
                 className="h-full"
-                onPick={(subject) =>
-                  void start(subject).catch((err) =>
-                    toastError(err, "Could not start a sketchbook"),
-                  )
+                onPick={(kind) =>
+                  void start(kind).catch((err) => toastError(err, "Could not start a sketchbook"))
                 }
               />
             ))}

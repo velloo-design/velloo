@@ -2,7 +2,7 @@
   {
     "id": "note_9112b6f8",
     "x": 0,
-    "y": -260,
+    "y": -310,
     "width": 640,
     "body": "**Canvas settings dialog**\n\nThree scopes in a left rail, one dialog, reached from the top-bar menu (\"Settings…\"). Apply-on-change, no Save button — every folder edit broadcasts, so agents and other tabs see it immediately.\n\n- **Folder** → `config.json`: default board/screen, viewport presets, codegen and feedback settings, plus a read-only \"what init decided\" block.\n- **Board** → the board file: name, theme pin, archive. The board id is read-only — it is the filename.\n- **Canvas** → localStorage: app theme and remembered UI state.\n\nAccount, credits and revert-all stay in the top-bar menu — this dialog is about the folder, not the user."
   }

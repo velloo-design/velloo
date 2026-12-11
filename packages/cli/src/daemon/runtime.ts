@@ -12,12 +12,14 @@ import {
 import { mkdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { vellooCommand } from "@velloo/renderer/velloo-command";
 import { CURRENT_SCHEMA_VERSION, schemaVersionOf } from "@velloo/schema";
 import { writeJsonAtomic } from "@velloo/server";
 import { z } from "zod";
 import { selfCommand } from "../bun-runtime.ts";
 import { defaultCloudUrl } from "../cloud.ts";
 import { assertLoopbackHost } from "../host-security.ts";
+import { compareVersions } from "../release.ts";
 import { TOOL_VERSION } from "../version.ts";
 import { spawnOutliving } from "./spawn.ts";
 
@@ -58,6 +60,39 @@ export type DaemonRecord = z.infer<typeof DaemonRecordSchema>;
  */
 export function daemonMatchesRuntime(rec: DaemonRecord, cloudUrl = defaultCloudUrl()): boolean {
   return rec.version === TOOL_VERSION && rec.cloudUrl === cloudUrl;
+}
+
+/**
+ * A live daemon from a strictly newer release than this binary, on the same
+ * cloud target, is kept and attached to rather than replaced. A plugin's
+ * pinned `npx velloo@<version>` and a newer global CLI otherwise stop each
+ * other's canvas in turn, every time either one starts; with the newer one
+ * winning both ways the two settle on it. Nothing older can attach to a
+ * folder it can't read: `ensureDaemon` checks the folder's format first, and
+ * a newer daemon only runs on a folder in its own format.
+ */
+export function daemonOutranksRuntime(
+  rec: DaemonRecord,
+  cloudUrl = defaultCloudUrl(),
+  toolVersion = TOOL_VERSION,
+): boolean {
+  if (rec.cloudUrl !== cloudUrl) return false;
+  // The build stamp after the version (dev and local channels) doesn't order
+  // anything here: two builds of one version still replace each other.
+  const release = (version: string) => version.split(" ")[0] ?? "";
+  return compareVersions(release(rec.version), release(toolVersion)) > 0;
+}
+
+/** What to tell the person when `ensureDaemon` attached to a newer daemon; null otherwise. */
+export function newerDaemonNote(rec: DaemonRecord, toolVersion = TOOL_VERSION): string | null {
+  if (rec.version === toolVersion || !daemonOutranksRuntime(rec, rec.cloudUrl, toolVersion)) {
+    return null;
+  }
+  return (
+    `velloo: the canvas for ${rec.root} is already running on velloo ${rec.version}, newer than ` +
+    `this ${toolVersion}; using it instead of replacing it with an older one. ` +
+    `To run this version instead, stop it first with \`${vellooCommand("stop")}\`.`
+  );
 }
 
 /** A spawn mutex older than this is presumed abandoned (the spawner crashed). */
@@ -399,8 +434,8 @@ export async function ensureDaemon(
   while (Date.now() < deadline) {
     const existing = await readLock(root);
     if (existing && (await isLive(existing))) {
-      if (daemonMatchesRuntime(existing)) return existing;
-      // Version or cloud-target skew: replace the stale daemon.
+      if (daemonMatchesRuntime(existing) || daemonOutranksRuntime(existing)) return existing;
+      // An older version, or another cloud target: replace the stale daemon.
       await stopDaemon(root);
     }
 
@@ -409,7 +444,7 @@ export async function ensureDaemon(
         // Re-check inside the mutex: someone may have just finished spawning.
         const again = await readLock(root);
         if (again && (await isLive(again))) {
-          if (daemonMatchesRuntime(again)) return again;
+          if (daemonMatchesRuntime(again) || daemonOutranksRuntime(again)) return again;
           await stopDaemon(root);
         }
         const spawned = spawnDetached(root, opts.preferredPort, host);

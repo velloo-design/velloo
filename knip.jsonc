@@ -18,8 +18,7 @@
       // bundler at. Loaded by path and compiled by Bun.build, never imported —
       // and react/react-dom are there so it resolves them by walking up, the
       // way a real app resolves its own, rather than through a checked-in link.
-      "ignore": ["src/__tests__/fixtures/**"],
-      "ignoreDependencies": ["react-dom"]
+      "ignore": ["src/__tests__/fixtures/**"]
     },
     "packages/canvas": {
       "entry": [

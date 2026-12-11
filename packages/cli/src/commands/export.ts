@@ -28,6 +28,7 @@ import { DESIGN_ARG_DESCRIPTION, resolveDesign } from "../design.ts";
 import { fail } from "../fail.ts";
 import { confirmRenderFailures } from "../preflight-gate.ts";
 import { loadPipeline } from "../render-pipeline.ts";
+import { isBareFormat } from "./output-path.ts";
 
 /**
  * `velloo export` — the user-facing artifact command over the shared
@@ -38,6 +39,8 @@ import { loadPipeline } from "../render-pipeline.ts";
  */
 
 type TargetKind = "screen" | "frame" | "board";
+
+const EXPORT_FORMATS: readonly ExportFormat[] = ["png", "pdf", "html"];
 
 export default defineCommand({
   meta: {
@@ -148,6 +151,15 @@ export default defineCommand({
         ? args.to
         : resolve(args.to)
       : resolve(exportFilename(name, "png"));
+    if (args.to) {
+      const bare = isBareFormat(args.to, EXPORT_FORMATS);
+      if (bare) {
+        fail(
+          "export",
+          `--to takes a file path, not a format. For example --to=./${exportFilename(name, bare)}`,
+        );
+      }
+    }
     const ext = extname(outPath).toLowerCase().slice(1);
     if (ext !== "png" && ext !== "pdf" && ext !== "html") {
       fail("export", `unsupported output extension ".${ext}" — use .png, .pdf, or .html.`);

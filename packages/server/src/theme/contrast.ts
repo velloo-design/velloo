@@ -105,28 +105,32 @@ export function scoreThemeContrast(
 ): ContrastResult[] {
   // colorsDark is a partial overlay — undefined slots inherit light values.
   const c = resolveColors(theme, mode === "dark");
+  // A dark slot that sets only its colour keeps the light foreground, as the
+  // stylesheet does: `.dark` overrides `--color-primary` and nothing else.
+  const fgOf = (slot: "primary" | "secondary" | "accent" | "muted" | "card" | "destructive") =>
+    fgValue(c[slot]) ?? fgValue(theme.colors[slot]);
   const pairs: Pair[] = [
     { label: "foreground on background", fg: c.foreground as string, bg: c.background as string },
     {
       label: "primary-foreground on primary",
-      fg: fgValue(c.primary),
+      fg: fgOf("primary"),
       bg: colorValue(c.primary),
     },
     {
       label: "secondary-foreground on secondary",
-      fg: fgValue(c.secondary),
+      fg: fgOf("secondary"),
       bg: colorValue(c.secondary),
     },
-    { label: "accent-foreground on accent", fg: fgValue(c.accent), bg: colorValue(c.accent) },
-    { label: "muted-foreground on muted", fg: fgValue(c.muted), bg: colorValue(c.muted) },
-    { label: "card-foreground on card", fg: fgValue(c.card), bg: colorValue(c.card) },
+    { label: "accent-foreground on accent", fg: fgOf("accent"), bg: colorValue(c.accent) },
+    { label: "muted-foreground on muted", fg: fgOf("muted"), bg: colorValue(c.muted) },
+    { label: "card-foreground on card", fg: fgOf("card"), bg: colorValue(c.card) },
     {
       label: "destructive-foreground on destructive",
-      fg: fgValue(c.destructive),
+      fg: fgOf("destructive"),
       bg: colorValue(c.destructive),
     },
     { label: "foreground on card", fg: c.foreground as string, bg: colorValue(c.card) },
-    { label: "muted-foreground on background", fg: fgValue(c.muted), bg: c.background as string },
+    { label: "muted-foreground on background", fg: fgOf("muted"), bg: c.background as string },
   ];
 
   const out: ContrastResult[] = [];
