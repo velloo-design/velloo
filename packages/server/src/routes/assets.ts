@@ -1,3 +1,4 @@
+import { vellooCommand } from "@velloo/renderer/velloo-command";
 import { type Context, Hono } from "hono";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { z } from "zod";
@@ -101,7 +102,7 @@ export function createAssetsRouter(folder: () => DesignFolder, cloud?: CloudAuth
         c,
         503,
         "LoggedOut",
-        "This daemon has no velloo-cloud connection — run `velloo login`, then reopen the canvas.",
+        `This daemon has no velloo-cloud connection — run \`${vellooCommand("login")}\`, then reopen the canvas.`,
       );
     }
     const parsed = GenerateBody.safeParse(await c.req.json().catch(() => undefined));

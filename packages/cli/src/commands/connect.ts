@@ -1,5 +1,5 @@
 import { resolve } from "node:path";
-import { CHROMIUM_INSTALL_CMD, chromiumExecutable } from "@velloo/renderer";
+import { chromiumExecutable, chromiumInstallCmd } from "@velloo/renderer";
 import { localDesignOf } from "@velloo/server";
 import { defineCommand } from "citty";
 import pc from "picocolors";
@@ -211,7 +211,7 @@ export default defineCommand({
         (await chromiumExecutable()) === null
       ) {
         console.log(
-          `    ${step++}. ${pc.cyan(CHROMIUM_INSTALL_CMD)} ${pc.dim("— the inline view in Claude Desktop is drawn with this headless browser")}`,
+          `    ${step++}. ${pc.cyan(chromiumInstallCmd())} ${pc.dim("— the inline view in Claude Desktop is drawn with this headless browser")}`,
         );
       }
       console.log(

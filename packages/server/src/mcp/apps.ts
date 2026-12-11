@@ -1,9 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   type CaptureNodeRect,
-  CHROMIUM_INSTALL_CMD,
   captureScreenshotJpeg,
   chromiumExecutable,
+  chromiumInstallCmd,
 } from "@velloo/renderer";
 import {
   type Board,
@@ -230,7 +230,7 @@ export function registerScreenViewApp(
       // may never open a terminal; the agent can tell them what to run.
       if (!(await findBrowser())) {
         return errorResult(
-          `Velloo's inline view needs a headless browser, which isn't installed yet: run \`${CHROMIUM_INSTALL_CMD}\` in a terminal once, then show the screen again (no restart needed).`,
+          `Velloo's inline view needs a headless browser, which isn't installed yet: run \`${chromiumInstallCmd()}\` in a terminal once, then show the screen again (no restart needed).`,
         );
       }
       const name = screen.name || screenId;

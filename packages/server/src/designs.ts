@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { vellooCommand } from "@velloo/renderer/velloo-command";
 import {
   designNameIssue,
   isDesignName,
@@ -103,7 +104,7 @@ function parseManifest(path: string, dir: string, raw: string): FoundRepoManifes
   )) {
     if (entry && typeof entry === "object" && "managed" in entry)
       throw new Error(
-        `${path}: "${name}" is a managed design locator, which velloo.json no longer holds — a design outside the repository is recorded only on the machine that has it. Remove the entry, then run \`velloo design bind <design folder>\` from this checkout.`,
+        `${path}: "${name}" is a managed design locator, which velloo.json no longer holds — a design outside the repository is recorded only on the machine that has it. Remove the entry, then run \`${vellooCommand("design bind <design folder>")}\` from this checkout.`,
       );
   }
   const normalized = normalizeRepoManifest(parsed);
@@ -278,7 +279,7 @@ export async function designRenameConflict(root: string, name: string): Promise<
   const holder = set?.designs.find((d) => d.name === name && realOr(d.root) !== here);
   if (holder) return `A design named "${name}" already exists at ${holder.root}.`;
   if (set?.repo?.legacy)
-    return `${set.repo.path} is in the pre-designs format — run \`velloo upgrade\` first.`;
+    return `${set.repo.path} is in the pre-designs format — run \`${vellooCommand("upgrade")}\` first.`;
   return null;
 }
 

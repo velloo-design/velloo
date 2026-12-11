@@ -3,6 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { RSABSSA } from "@cloudflare/blindrsa-ts";
 import { FeedbackIssuerResponseSchema, FeedbackSignaturesResponseSchema } from "@velloo/protocol";
+import { vellooCommand } from "@velloo/renderer/velloo-command";
 import { err, ok, type Result } from "@velloo/result";
 import type { CloudAuth } from "./cloud.ts";
 import { PINNED_ISSUER_KEYS } from "./feedback-issuer-pins.ts";
@@ -132,7 +133,7 @@ export async function topUpTokens(
   if (!cloud.token) {
     throw new TokenIssueError(
       "signed-out",
-      "not signed in — run `velloo login` to fetch feedback tokens",
+      `not signed in — run \`${vellooCommand("login")}\` to fetch feedback tokens`,
     );
   }
 

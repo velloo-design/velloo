@@ -7,6 +7,7 @@ import {
   daemonRoot,
   ensureDaemon,
   isLive,
+  newerDaemonNote,
   stopDaemon,
 } from "../daemon/runtime.ts";
 import { DESIGN_ARG_DESCRIPTION } from "../design.ts";
@@ -135,6 +136,10 @@ export default defineCommand({
       target: RunTarget;
       rec: Awaited<ReturnType<typeof ensureDaemon>>;
     };
+    for (const { rec } of running) {
+      const newer = newerDaemonNote(rec);
+      if (newer) console.log(pc.yellow(newer));
+    }
     if (running.length === 1) {
       console.log(`velloo: design ${designWithFolder(first.target.folder, first.target.name)}`);
       console.log(`velloo: canvas at ${first.rec.canvasUrl}`);

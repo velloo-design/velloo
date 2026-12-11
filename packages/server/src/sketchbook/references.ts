@@ -4,6 +4,7 @@ import type { ReferencePatch } from "@velloo/protocol";
 import {
   captureDir,
   captureUrlScreenshot,
+  chromiumInstallCmd,
   isSafeCaptureId,
   listCaptures,
   pngSize,
@@ -136,7 +137,7 @@ function captureOf(ctx: MutationContext, url: string): string | undefined {
 function shotFailure(url: string, e: unknown): string {
   const browser = browserErrorMessage(e);
   if (browser) {
-    return `Velloo couldn't open a browser to screenshot ${url}. Run \`velloo browser install\`, then try again. (${browser.split("\n")[0]})`;
+    return `Velloo couldn't open a browser to screenshot ${url}. Run \`${chromiumInstallCmd()}\`, then try again. (${browser.split("\n")[0]})`;
   }
   const slow = captureTimeoutMessage(e, "The screenshot");
   if (slow) return slow;
