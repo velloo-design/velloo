@@ -134,8 +134,8 @@ export class DesignFolderFormatError extends Error {
  * Refuse a folder whose on-disk format this binary can't serve — a spawned
  * daemon would only exit into the same refusal, and the caller would burn the
  * whole health timeout learning it. Mirrors the loadDesignFolder gate (same
- * wording); a missing/unreadable config is NOT gated here — the daemon owns
- * reporting that (it may be a legit not-a-design-folder error).
+ * wording); an unreadable config is NOT gated here — the daemon owns reporting
+ * that — and a missing one is {@link assertDesignExists}'s.
  */
 export function assertFolderFormatCurrent(root: string): void {
   let raw: unknown;
@@ -153,6 +153,19 @@ export function assertFolderFormatCurrent(root: string): void {
       : `velloo: ${root} uses design-folder schema version ${found} ` +
         `(current: ${CURRENT_SCHEMA_VERSION}). Run \`velloo upgrade ${root}\` to migrate it.`;
   throw new DesignFolderFormatError(message, root, found, CURRENT_SCHEMA_VERSION);
+}
+
+/**
+ * Refuse a root that holds no design — deleted or moved since something (an
+ * agent's config, most often) was pinned to it. Checked before anything is
+ * written there: the cache directory and the daemon's log would otherwise
+ * bring a deleted folder back as an empty shell, on every attempt.
+ */
+function assertDesignExists(root: string): void {
+  if (existsSync(join(root, ".design", "config.json"))) return;
+  throw new Error(
+    `velloo: there is no design at ${root} (no .design/config.json) — it may have been moved or deleted.`,
+  );
 }
 
 export async function readLock(root: string): Promise<DaemonRecord | null> {
@@ -373,7 +386,8 @@ function releaseMutex(root: string): void {
 function startupFailure(root: string, logStart: number): string {
   let appended = "";
   try {
-    appended = readFileSync(logPath(root), "utf8").slice(logStart);
+    // logStart is a file size: cut bytes, not characters.
+    appended = readFileSync(logPath(root)).subarray(logStart).toString("utf8");
   } catch {
     // log unreadable — fall through to the generic pointer
   }
@@ -425,6 +439,7 @@ export async function ensureDaemon(
   opts: EnsureOptions = {},
 ): Promise<DaemonRecord> {
   const root = daemonRoot(folder);
+  assertDesignExists(root);
   assertFolderFormatCurrent(root);
   const host = opts.host ?? "127.0.0.1";
   assertLoopbackHost(host);
