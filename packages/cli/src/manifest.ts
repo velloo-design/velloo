@@ -2,6 +2,7 @@ import { type Dirent, existsSync, realpathSync } from "node:fs";
 import { readdir, readFile, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { shellArg } from "@velloo/renderer/velloo-command";
 import { ConfigSchema, designNameIssue, type RepoManifest, toDesignName } from "@velloo/schema";
 import {
   type DesignSet,
@@ -325,7 +326,9 @@ export async function registerDesign(folder: string, projectDir: string): Promis
   const abs = resolve(folder);
   const name = recordedDesignName(abs);
   if (!name)
-    throw new Error(`${abs} has no design name — run \`velloo design upgrade ${abs}\` first.`);
+    throw new Error(
+      `${abs} has no design name — run \`velloo design upgrade ${shellArg(abs)}\` first.`,
+    );
   const dir = resolve(projectDir);
   const found = await findManifest(dir);
   const path = found ? found.path : join(dir, MANIFEST_FILE);

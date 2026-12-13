@@ -2,6 +2,7 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { shellArg } from "@velloo/renderer/velloo-command";
 import { displayPath, printExitInstructions, printSummary } from "../commands/init/output.ts";
 import { redesignScreenScaffold } from "../scaffold/goal-scaffolds.ts";
 import type { Scaffold } from "../scaffold/scaffold.ts";
@@ -42,7 +43,7 @@ describe("init's closing steps", () => {
   test("with an app to match and no prompt to hand over, setup is its own step", () => {
     const out = printed(() => printExitInstructions(folder, NOT_WIRED, { setup: true }));
     expect(steps(out)).toEqual([
-      `1. velloo connect ${folder} (wire your AI agent's MCP config + guidance)`,
+      `1. velloo connect ${shellArg(folder)} (wire your AI agent's MCP config + guidance)`,
       "2. Reload MCP in your AI agent (or restart it) so it loads the new config — it starts velloo itself.",
       "3. Ask your agent to set Velloo up for this app — /velloo:setup in Claude Code, or say it in any agent.",
       "4. velloo run (opens the canvas; o open, b background, q stop)",

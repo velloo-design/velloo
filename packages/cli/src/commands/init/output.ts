@@ -2,6 +2,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { confirm, isCancel } from "@clack/prompts";
 import { chromiumExecutable } from "@velloo/renderer";
+import { shellArg } from "@velloo/renderer/velloo-command";
 import pc from "picocolors";
 import {
   type BrowserInstallPlan,
@@ -166,7 +167,7 @@ export function printExitInstructions(
   if (folder) {
     if (outcome.wiredIds.length === 0) {
       console.log(
-        `    ${n++}. ${pc.cyan(`velloo connect ${folder}`)} ${pc.dim("(wire your AI agent's MCP config + guidance)")}`,
+        `    ${n++}. ${pc.cyan(`velloo connect ${shellArg(folder)}`)} ${pc.dim("(wire your AI agent's MCP config + guidance)")}`,
       );
     }
     console.log(

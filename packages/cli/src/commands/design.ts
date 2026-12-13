@@ -3,6 +3,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 import { confirm, isCancel, select } from "@clack/prompts";
+import { shellArg } from "@velloo/renderer/velloo-command";
 import { designNameIssue } from "@velloo/schema";
 import {
   designRenameConflict,
@@ -491,7 +492,10 @@ const bind = defineCommand({
       );
     const name = args.name ?? recordedDesignName(folder);
     if (!name)
-      fail("design bind", `${folder} has no design name — run \`velloo upgrade ${folder}\` first.`);
+      fail(
+        "design bind",
+        `${folder} has no design name — run \`velloo upgrade ${shellArg(folder)}\` first.`,
+      );
     const issue = designNameIssue(name);
     if (issue) fail("design bind", `invalid --name ${JSON.stringify(name)} — ${issue}`);
     const set = await findDesigns(root).catch((err: unknown) =>

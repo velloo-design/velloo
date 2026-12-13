@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { shellArg } from "@velloo/renderer/velloo-command";
 import { MCP_SERVER_INFO } from "../version.ts";
 
 /**
@@ -47,7 +48,7 @@ function gateInstructions(opts: StdioFormatGateOptions): string {
     `this notice${opts.upgrade ? " and the migration tool" : ""}.`;
   const fix = opts.upgrade
     ? `To fix it, call the \`upgrade_design_folder\` tool — it migrates the folder in ` +
-      `place, exactly like running \`velloo upgrade ${opts.root}\` in a shell (which also ` +
+      `place, exactly like running \`velloo upgrade ${shellArg(opts.root)}\` in a shell (which also ` +
       `works, if you prefer). After it succeeds, reconnect this MCP server (restart it ` +
       `in your client) to load the design tools.`
     : `The folder was written by a NEWER velloo than this one — nothing here can migrate ` +
