@@ -2,6 +2,7 @@ import type { PropDescriptor, StyleChannel } from "@velloo/provider";
 import type { ComponentNode, Node, Screen } from "@velloo/schema";
 import { isChartLibrary } from "../theme/chart-libs.ts";
 import type { RepoCatalogEntry } from "./catalog.ts";
+import { isChakraPart } from "./recipes/chakra.ts";
 
 /**
  * The sweep: every component the app gives a design, mounted in one render
@@ -137,10 +138,15 @@ export function sweepTargets(
   // A chart library's `XAxis` or `Bar` draws nothing outside a chart, and a
   // devtools panel nothing until it is opened: mounted alone they are a row of
   // "blank" findings every reader has to explain away. The app's own chart
-  // components, which hold them, are swept like any other.
+  // components, which hold them, are swept like any other. A library's part
+  // whose name doesn't say its root (Chakra's `Th`) is left out the same way.
   const standalone = (entry: RepoCatalogEntry) =>
     entry.source !== "package" ||
-    !(isChartLibrary(entry.packageName ?? "") || /Devtools$/.test(entry.name));
+    !(
+      isChartLibrary(entry.packageName ?? "") ||
+      /Devtools$/.test(entry.name) ||
+      isChakraPart(entry.packageName ?? "", entry.identity.exportName)
+    );
   return blocks
     .filter(
       (entry) =>
