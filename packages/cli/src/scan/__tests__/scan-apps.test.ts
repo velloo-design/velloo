@@ -101,10 +101,13 @@ describe("scanApps", () => {
     expect(roots.map((r) => r.rel).sort()).toEqual(["apps/admin", "apps/web"]);
   });
 
-  test("an explicit scanDir under test or fixture directories is skipped", async () => {
-    await writeApp("packages/server/src/__tests__/fixtures/repo-custom", ["index"]);
-    const result = await scanApps(root, "packages/server/src/__tests__/fixtures/repo-custom");
-    expect(result).toEqual({ apps: [], routes: [], roots: [] });
+  test("an explicit scanDir under test or fixture directories is scanned as asked", async () => {
+    // Discovery skips these directories; a directory the user named is scanned.
+    await writeApp("fixtures/demo", ["index", "about"]);
+    const { apps, routes } = await scanApps(root, "fixtures/demo");
+    expect(apps.map((app) => app.rel)).toEqual(["fixtures/demo"]);
+    expect(routes.map((r) => r.id).sort()).toEqual(["about", "index"]);
+    expect(routes.every((r) => r.appRel === undefined)).toBe(true);
   });
 
   test("an explicit scanDir is the one root, whatever else the repo holds", async () => {
