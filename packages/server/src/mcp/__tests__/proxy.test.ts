@@ -3,14 +3,15 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { JSONRPCMessage } from "@modelcontextprotocol/sdk/types.js";
+import { vellooCommand } from "@velloo/renderer/velloo-command";
 import { CanvasBundler } from "../../live/canvas-bundler.ts";
 import { LiveBundler, liveExtensions } from "../../live/component-bundler.ts";
 import { LocalCommentsService } from "../../local-comments.ts";
 import { TailwindJit } from "../../styles/tailwind-jit.ts";
 import { testContext } from "../../testing/design-folder.ts";
 import { runStdioMcpProxy } from "../proxy.ts";
-import { createMcpServer, type McpServerHandle } from "../server.ts";
-import { UNBOUND_INSTRUCTIONS } from "../unbound.ts";
+import { createMcpServer, type McpServerHandle, VISIBLE_INSTRUCTION_CHARS } from "../server.ts";
+import { missingDesignInstructions, UNBOUND_INSTRUCTIONS } from "../unbound.ts";
 
 /**
  * The proxy is what every agent actually talks to: `velloo mcp` relays the
@@ -298,6 +299,24 @@ describe("when the daemon can't be brought back", () => {
     }
   });
 
+  test("passes on why the daemon can't come back", async () => {
+    const daemon = await startDaemon();
+    const agent = await agentThrough(`${daemon.url}?surface=full`, {
+      rediscover: async () => {
+        throw new Error("velloo: there is no design at /work/gone");
+      },
+    });
+    try {
+      await agent.client.listTools();
+      await daemon.close();
+      await expect(
+        agent.client.callTool({ name: "add_screen", arguments: { name: "Doomed" } }),
+      ).rejects.toThrow(/could not be respawned: there is no design at \/work\/gone$/);
+    } finally {
+      await agent.close();
+    }
+  });
+
   test("says the daemon merely failed when there is no rediscover hook at all", async () => {
     const daemon = await startDaemon();
     const agent = await agentThrough(`${daemon.url}?surface=full`);
@@ -362,6 +381,22 @@ describe("starting unbound, as an agent plugin's server does", () => {
     } finally {
       await agent.close();
     }
+  });
+
+  test("names the missing design and the way out, within what a client shows", async () => {
+    const agent = await agentThrough(null, { missingDesign: "/work/gone is not a design." });
+    try {
+      const instructions = agent.client.getInstructions() ?? "";
+      expect(instructions).toContain("/work/gone is not a design.");
+      expect(instructions).toContain(vellooCommand("connect <design folder>"));
+      const names = (await agent.client.listTools()).tools.map((tool) => tool.name);
+      expect(names).toEqual(["open_design"]);
+    } finally {
+      await agent.close();
+    }
+    const longest = missingDesignInstructions("x".repeat(5000));
+    expect(longest.length).toBeLessThanOrEqual(VISIBLE_INSTRUCTION_CHARS);
+    expect(longest).toContain(vellooCommand("connect <design folder>"));
   });
 
   test("open_design binds the session to the design and hands over its instructions", async () => {

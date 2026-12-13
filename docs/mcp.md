@@ -425,6 +425,10 @@ postdate most models' training data.
 - **`screenshot mode: "compare"`** renders light + dark side-by-side in one PNG — the fastest signal that the design actually adapts.
 - **Annotations are guidance.** `list_annotations(screenId)` returns markdown notes the designer attached to specific nodes. Each annotation carries a `resolved` path (null when the targeted node has been removed — low-priority, the note is stale). Read-only.
 
+## Missing design (the config names one that is gone)
+
+An agent's config outlives the design it names: Claude Desktop's holds an absolute path, a project's `.mcp.json` a name from `velloo.json`. When that design was moved or deleted, `velloo mcp <design>` (stdio) still starts, **unbound**: `instructions` carry the reason and how to repair the config, and `open_design` is the only tool. It never falls back to another design. In a terminal, or with `--http`, the command fails with the reason instead. Implementation: `packages/server/src/mcp/unbound.ts` (`missingDesignInstructions`), wired in `packages/cli/src/commands/mcp.ts`.
+
 ## Format gate (folder needs migration)
 
 When the design folder's on-disk format doesn't match the binary (`schemaVersion` in `.design/config.json` vs `CURRENT_SCHEMA_VERSION`), the canvas daemon refuses to boot — so `velloo mcp` (stdio) serves a **degraded gate session** instead of dying, because the spawning agent can't read a dead process's stderr. Implementation: `packages/server/src/mcp/format-gate.ts`, wired in `packages/cli/src/commands/mcp.ts`.
