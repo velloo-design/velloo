@@ -66,6 +66,12 @@ describe("scanAppRoutes — TanStack Router", () => {
     expect(result.framework).toBe("tanstack-router");
     expect(result.routes.map((r) => r.routePath).sort()).toEqual(["/", "/about"]);
   });
+
+  test("does not start a route walk inside a fixture directory", async () => {
+    await write("tsr.config.json", JSON.stringify({ routesDirectory: "app/fixtures/routes" }));
+    await write("app/fixtures/routes/demo.tsx");
+    expect((await scanAppRoutes(appRoot)).routes).toEqual([]);
+  });
 });
 
 describe("scanAppRoutes — SvelteKit", () => {
@@ -113,6 +119,26 @@ describe("scanAppRoutes — Nuxt", () => {
 });
 
 describe("scanAppRoutes — Vite SPA", () => {
+  test("skips a test module when choosing the home page source", async () => {
+    await write("package.json", JSON.stringify({ devDependencies: { vite: "^7.0.0" } }));
+    await write("index.html", '<script type="module" src="/src/__tests__/main.tsx"></script>');
+    await write("src/__tests__/main.tsx");
+    await write("src/main.tsx");
+    const { routes } = await scanAppRoutes(appRoot);
+    expect(routes[0]?.sourceFile).toBe(join(appRoot, "src/main.tsx"));
+  });
+
+  test("continues past a fixture-only src/routes directory to find the real entry", async () => {
+    await write("package.json", JSON.stringify({ devDependencies: { vite: "^7.0.0" } }));
+    await write("src/routes/fixtures/demo.tsx");
+    await write("index.html", '<script type="module" src="/src/main.tsx"></script>');
+    await write("src/main.tsx");
+    const { routes } = await scanAppRoutes(appRoot);
+    expect(routes.map((r) => [r.routePath, r.sourceFile])).toEqual([
+      ["/", join(appRoot, "src/main.tsx")],
+    ]);
+  });
+
   test("treats the module entry in index.html as the root route", async () => {
     await writeFile(
       join(appRoot, "package.json"),
@@ -165,6 +191,24 @@ describe("scanAppRoutes — Vite SPA", () => {
 
     expect(result.framework).toBe("vite");
     expect(result.routes).toEqual([]);
+  });
+});
+
+describe("scanAppRoutes — React Router", () => {
+  test("stops at an empty src/routes instead of falling through to src/pages", async () => {
+    await writeFile(
+      join(appRoot, "package.json"),
+      JSON.stringify({ dependencies: { "react-router": "^7.0.0", react: "^19.0.0" } }),
+      "utf8",
+    );
+    await write("src/routes/fixtures/demo.tsx");
+    await write("src/pages/internal.tsx");
+
+    const result = await scanAppRoutes(appRoot);
+
+    expect(result.framework).toBe("react-router");
+    expect(result.routes).toEqual([]);
+    expect(result.routesRoot).toBe(join(appRoot, "src", "routes"));
   });
 });
 

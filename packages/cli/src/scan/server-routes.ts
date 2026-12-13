@@ -3,6 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { idFromRoutePath, nameFromRoutePath } from "./route-names.ts";
 import type { ScannedRoute, ScanResult } from "./types.ts";
+import { isTestDir } from "./walk.ts";
 
 /**
  * Best-effort route extraction for server-rendered apps (Django / Flask /
@@ -44,7 +45,7 @@ async function collectFiles(
       if (out.length >= maxFiles) return;
       if (entry.name.startsWith(".")) continue;
       if (entry.isDirectory()) {
-        if (SKIP_DIRS.has(entry.name) || depth >= maxDepth) continue;
+        if (SKIP_DIRS.has(entry.name) || isTestDir(entry.name) || depth >= maxDepth) continue;
         await recurse(join(dir, entry.name), depth + 1);
       } else if (entry.isFile() && match(entry.name)) {
         out.push(join(dir, entry.name));

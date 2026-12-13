@@ -55,6 +55,21 @@ describe("scanApps", () => {
     expect(webIndex?.appRel).toBe("apps/web");
   });
 
+  test("skips nested apps under test and fixture directories", async () => {
+    await writeApp("apps/web", ["index"]);
+    await writeApp("packages/ui/__tests__/example", ["example"]);
+    await writeApp("fixtures/demo", ["demo"]);
+
+    const { roots } = await scanApps(root);
+    expect(roots.map((app) => app.rel)).toEqual(["apps/web"]);
+  });
+
+  test("skips test and fixture directories within an app but keeps similarly named pages", async () => {
+    await writeApp(".", ["index", "__tests__/sample", "nested/fixtures/demo", "fixtures-list"]);
+    const { routes } = await scanApps(root);
+    expect(routes.map((r) => r.routePath)).toEqual(["/", "/fixtures-list"]);
+  });
+
   test("an explicit scanDir bypasses discovery and scans one app unprefixed", async () => {
     await writeApp("apps/web", ["index"]);
     await writeApp("apps/admin", ["index"]);
@@ -84,6 +99,12 @@ describe("scanApps", () => {
     const { apps, roots } = await scanApps(root);
     expect(apps.map((app) => app.rel)).toEqual(["apps/web"]);
     expect(roots.map((r) => r.rel).sort()).toEqual(["apps/admin", "apps/web"]);
+  });
+
+  test("an explicit scanDir under test or fixture directories is skipped", async () => {
+    await writeApp("packages/server/src/__tests__/fixtures/repo-custom", ["index"]);
+    const result = await scanApps(root, "packages/server/src/__tests__/fixtures/repo-custom");
+    expect(result).toEqual({ apps: [], routes: [], roots: [] });
   });
 
   test("an explicit scanDir is the one root, whatever else the repo holds", async () => {

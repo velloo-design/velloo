@@ -67,6 +67,8 @@ describe("scanServerRoutes", () => {
 
   test("Flask/FastAPI: GET decorators found, non-GET and /api skipped", async () => {
     await write("requirements.txt", "flask==3.0\n");
+    await write("fixtures/demo.py", '@app.get("/demo")');
+    await write("app/__tests__/sample.py", '@app.get("/sample")');
     await write(
       "app.py",
       [

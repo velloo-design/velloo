@@ -1,5 +1,6 @@
 import { type Dirent, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
+import { isTestDir } from "./walk.ts";
 
 /**
  * Server-rendered (non-JS-framework) app signals, shared by `looksLikeUiApp`
@@ -68,7 +69,7 @@ function serverTemplateDirs(appRoot: string): string[] {
     return dirs;
   }
   for (const name of entries) {
-    if (name.startsWith(".") || SKIP_DIRS.has(name)) continue;
+    if (name.startsWith(".") || SKIP_DIRS.has(name) || isTestDir(name)) continue;
     const nested = join(appRoot, name, "templates");
     if (!dirs.includes(nested) && isDir(nested)) dirs.push(nested);
   }
@@ -106,7 +107,12 @@ export function hasHtmxMarkup(appRoot: string): boolean {
       if (entry.name.startsWith(".")) continue;
       const path = join(dir, entry.name);
       if (entry.isDirectory()) {
-        if (!SKIP_DIRS.has(entry.name) && depth < MAX_DEPTH && walk(path, depth + 1, extensions)) {
+        if (
+          !SKIP_DIRS.has(entry.name) &&
+          !isTestDir(entry.name) &&
+          depth < MAX_DEPTH &&
+          walk(path, depth + 1, extensions)
+        ) {
           return true;
         }
       } else if (

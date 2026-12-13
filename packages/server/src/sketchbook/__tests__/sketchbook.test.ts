@@ -6,6 +6,7 @@ import {
   describeSketchbookFailures,
   REVISION_NUDGES,
   SKETCHBOOK_LIMITS,
+  SketchbookPagesSchema,
 } from "@velloo/protocol";
 import { imagesOf, type SketchbookDirection } from "@velloo/schema";
 import { PNG as Png } from "pngjs";
@@ -1489,6 +1490,25 @@ test("a removed direction's image names are retired with it", async () => {
   const r = await generateSketchbook(t.ctx, cloud(), id, { kind: "moodboard" });
   if (!r.ok) throw new Error(refusal(r));
   expect(r.value.made.map((m) => m.path)).toEqual([`assets/sketchbook/${id}/poster/board-2.png`]);
+});
+
+test("the page picker keeps the first file per route before counting its 80 routes", async () => {
+  const router = createSketchbookRouter(
+    () => t.ctx,
+    undefined,
+    async () => [
+      { routePath: "/", file: "web/index.html" },
+      { routePath: "/", file: "admin/index.html" },
+      ...Array.from({ length: 80 }, (_, i) => ({ routePath: `/p${i}`, file: "router.tsx" })),
+    ],
+  );
+  const response = await router.request("/pages");
+  const { pages } = SketchbookPagesSchema.parse(await response.json());
+  const routes = pages.filter((p) => p.kind === "route");
+  expect(routes).toHaveLength(80);
+  expect(routes[0]?.page.file).toBe("web/index.html");
+  expect(routes[1]?.page.route).toBe("/p0");
+  expect(routes.at(-1)?.page.route).toBe("/p78");
 });
 
 test("a sketchbook that isn't there is not found, whether read, changed, built or deleted", async () => {
