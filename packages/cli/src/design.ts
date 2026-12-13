@@ -245,6 +245,9 @@ export async function resolveDesign(
     if (await hasDesignConfig(cwd)) return cwd;
     const picked = pickDesign(set, cwd);
     if (picked && picked.reason !== "arbitrary") return designFolder(set, picked.design, abort);
+    // The only design, and not usable: say what is wrong with it.
+    const [only, ...others] = set.designs;
+    if (only && others.length === 0) return designFolder(set, only, abort);
     const names = set.designs.map((d) => d.name);
     if (opts.interactive && process.stdin.isTTY) {
       const chosen = await select<string>({
@@ -380,18 +383,20 @@ export async function resolveDesignForSession(
     if (set && picked?.reason === "arbitrary")
       return { folder: await designFolder(set, picked.design, onFail), pick: "arbitrary" };
   }
-  return { folder: await resolveDesign(arg, cmd, { cwd, onFail }), pick: undefined };
+  const folder = await resolveDesign(arg, cmd, { cwd, onFail, requireConfig: true });
+  return { folder, pick: undefined };
 }
 
-/** {@link resolveDesignForSession} for a directory that may hold no design: never exits. */
+/** {@link resolveDesignForSession} for a directory or design that may not be there: never exits. */
 export async function trySessionDesign(
   dir: string,
+  arg?: string,
 ): Promise<{ folder: string; pick: DesignPickReason | undefined } | { error: string }> {
   const abort = (message: string): never => {
     throw new SessionDesignMissing(message);
   };
   try {
-    return await resolveDesignForSession(undefined, "mcp", resolve(dir), abort);
+    return await resolveDesignForSession(arg, "mcp", resolve(dir), abort);
   } catch (err) {
     if (err instanceof SessionDesignMissing) return { error: err.message };
     throw err;
