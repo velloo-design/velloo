@@ -7,6 +7,7 @@ import {
   REVISION_NUDGES,
   SKETCHBOOK_LIMITS,
   SketchbookPagesSchema,
+  SketchbookStateSchema,
 } from "@velloo/protocol";
 import { imagesOf, type SketchbookDirection } from "@velloo/schema";
 import { PNG as Png } from "pngjs";
@@ -1509,6 +1510,15 @@ test("the page picker keeps the first file per route before counting its 80 rout
   expect(routes[0]?.page.file).toBe("web/index.html");
   expect(routes[1]?.page.route).toBe("/p0");
   expect(routes.at(-1)?.page.route).toBe("/p78");
+});
+
+test("an unparseable sketchbook says so through the state route", async () => {
+  await Bun.write(join(t.root, "sketchbooks", `${id}.json`), "{ not json");
+  const router = createSketchbookRouter(() => t.ctx, cloud());
+  const response = await router.request(`/state?id=${id}`);
+  expect(response.status).toBe(200);
+  const state = SketchbookStateSchema.parse(await response.json());
+  expect(state.problem).toBe(`sketchbooks/${id}.json isn't valid JSON; fix or delete the file.`);
 });
 
 test("a sketchbook that isn't there is not found, whether read, changed, built or deleted", async () => {
