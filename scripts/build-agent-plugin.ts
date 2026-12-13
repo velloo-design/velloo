@@ -2,7 +2,7 @@
 /**
  * Assemble the public agent plugin: one folder that installs into Claude Code,
  * Codex, Cursor, GitHub Copilot, Gemini CLI, Antigravity and the agents that
- * read their formats (Factory Droid, Devin, Kiro), published by the release
+ * read their formats (Grok Build, Factory Droid, Devin, Kiro), published by the release
  * workflow to velloo-design/velloo-plugin.
  *
  *   bun scripts/build-agent-plugin.ts --version 0.11.0 [--out <dir>]
@@ -195,6 +195,14 @@ gemini extensions install https://github.com/${PLUGIN_REPO}
 \`\`\`bash
 agy plugin install https://github.com/${PLUGIN_REPO}
 \`\`\`
+
+**Grok Build**
+
+\`\`\`bash
+grok plugin install ${PLUGIN_REPO} --trust
+\`\`\`
+
+\`--trust\` lets Grok start the plugin's MCP server.
 
 **Factory Droid**
 
