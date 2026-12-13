@@ -3,7 +3,6 @@ import { discoverScanRoots } from "./discover.ts";
 import { titleCaseFromSegment } from "./route-names.ts";
 import { scanAppRoutes } from "./routes.ts";
 import type { AppScan, ScannedRoute } from "./types.ts";
-import { isTestDir } from "./walk.ts";
 
 /** Slug-safe id fragment from an app's rel dir ("apps/web" → "apps-web"). */
 export function appSlug(rel: string): string {
@@ -52,16 +51,16 @@ export interface AppsScanResult {
  * yields one entry per route-bearing app, with screen ids prefixed per app
  * ("web-dashboard") so they stay unique across the shared design folder, and
  * names prefixed ("Web / Dashboard") so the picker + boards read clearly.
- * An explicit `scanDir` bypasses discovery and scans only that directory.
+ * An explicit `scanDir` bypasses discovery and scans only that directory, even
+ * when it sits under a test or fixture directory: the user named it, so it is
+ * scanned as asked. Discovery still skips those directories, and so does the
+ * walk inside the named app.
  */
 export async function scanApps(appRoot: string, scanDir?: string): Promise<AppsScanResult> {
   let roots: { dir: string; rel: string }[];
   if (scanDir?.trim()) {
     const dir = resolve(appRoot, scanDir.trim());
     const rel = relative(appRoot, dir).split(sep).join("/");
-    if (rel.split("/").some(isTestDir)) {
-      return { apps: [], routes: [], roots: [] };
-    }
     roots = [{ dir, rel }];
   } else {
     roots = await discoverScanRoots(appRoot);
