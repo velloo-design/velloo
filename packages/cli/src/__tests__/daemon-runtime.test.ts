@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -227,6 +228,35 @@ describe("design-folder format gate", () => {
   });
 });
 
+describe("a design that isn't there", () => {
+  test("is refused without bringing its folder back", async () => {
+    const gone = join(tmp, "deleted-design");
+    await expect(ensureDaemon(gone)).rejects.toThrow(/there is no design at .*deleted-design/);
+    expect(existsSync(gone)).toBe(false);
+  });
+});
+
+describe("a daemon that dies at startup", () => {
+  test("is quoted in full however much non-ASCII its log already holds", async () => {
+    // Current format, but no theme: the daemon starts and dies loading it.
+    await writeFile(
+      join(root, ".design", "config.json"),
+      JSON.stringify({ schemaVersion: CURRENT_SCHEMA_VERSION }),
+    );
+    await mkdir(join(root, ".design", "cache"), { recursive: true });
+    await writeFile(join(root, ".design", "cache", "daemon.log"), "earlier failure — logged\n");
+    const failure = async () =>
+      ensureDaemon(root).then(
+        () => "started",
+        (err: Error) => err.message,
+      );
+    const first = await failure();
+    expect(first).toContain("exited during startup:\n");
+    await writeFile(join(root, ".design", "cache", "daemon.log"), "— — — —\n".repeat(500));
+    expect(await failure()).toBe(first);
+  }, 30_000);
+});
+
 /**
  * A plugin's pinned `npx velloo@<version> mcp` and a global CLI of another
  * version share one folder's daemon. When each replaced any daemon not its
@@ -268,6 +298,10 @@ describe("version skew between two velloos", () => {
   test("ensureDaemon attaches to a newer live daemon instead of stopping it", async () => {
     // The newer daemon: a live health endpoint for this folder, and a process
     // of its own for the pid, so a regression signals that, not this test.
+    await writeFile(
+      join(root, ".design", "config.json"),
+      JSON.stringify({ schemaVersion: CURRENT_SCHEMA_VERSION }),
+    );
     const realRoot = daemonRoot(root);
     const server = Bun.serve({
       port: 0,
