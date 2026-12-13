@@ -74,6 +74,22 @@ describe("discovery inside a dotfiles repository", () => {
   const git = (cwd: string, ...args: string[]) =>
     Bun.spawnSync(["git", "-C", cwd, ...args], { stdout: "ignore", stderr: "ignore" });
 
+  test("git-listed packages under test and fixture directories are not apps", async () => {
+    git(root, "init", "-q");
+    await writePkg("web", { react: "19.0.0" });
+    await writePkg("packages/ui/__tests__/demo", { react: "19.0.0" });
+    await writePkg("fixtures/demo", { react: "19.0.0" });
+    expect((await discoverScanRoots(root)).map((app) => app.rel)).toEqual(["web"]);
+  });
+
+  test("fixture-only git listing does not fall back to walking ignored apps", async () => {
+    git(root, "init", "-q");
+    await writeFile(join(root, ".gitignore"), "ignored/\n", "utf8");
+    await writePkg("fixtures/demo", { react: "19.0.0" });
+    await writePkg("ignored/app", { react: "19.0.0" });
+    expect(await discoverScanRoots(root)).toEqual([]);
+  });
+
   test("a repository that ignores everything still finds the nested app", async () => {
     git(root, "init", "-q");
     await writeFile(join(root, ".gitignore"), "*\n", "utf8");

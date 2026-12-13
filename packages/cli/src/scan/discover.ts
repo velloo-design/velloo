@@ -2,6 +2,7 @@ import { readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, relative, resolve, sep } from "node:path";
 import { looksLikeUiApp } from "./routes.ts";
+import { isTestDir } from "./walk.ts";
 
 /**
  * Directory names that usually hold the UI in a polyglot repo (a Python/Go/Rust
@@ -54,11 +55,13 @@ async function gitPackageJsonDirs(appRoot: string): Promise<string[] | null> {
     );
     const out = await new Response(proc.stdout).text();
     if ((await proc.exited) !== 0) return null;
-    const dirs = out
+    const packages = out
       .split("\0")
-      .filter((p) => p.endsWith("package.json") && !p.includes("node_modules/"))
+      .filter((p) => p.endsWith("package.json") && !p.includes("node_modules/"));
+    if (packages.length === 0) return null;
+    return packages
+      .filter((p) => !p.split("/").some(isTestDir))
       .map((p) => resolve(appRoot, dirname(p)));
-    return dirs.length > 0 ? dirs : null;
   } catch {
     return null;
   }
@@ -79,7 +82,8 @@ async function walkPackageJsonDirs(root: string, maxDepth: number): Promise<stri
     if (entries.some((e) => e.isFile() && e.name === "package.json")) out.push(dir);
     if (depth >= maxDepth) return;
     for (const entry of entries) {
-      if (!entry.isDirectory() || entry.name.startsWith(".") || SKIP_DIRS.has(entry.name)) continue;
+      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+      if (SKIP_DIRS.has(entry.name) || isTestDir(entry.name)) continue;
       await recurse(join(dir, entry.name), depth + 1);
     }
   }

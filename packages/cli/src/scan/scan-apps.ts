@@ -3,6 +3,7 @@ import { discoverScanRoots } from "./discover.ts";
 import { titleCaseFromSegment } from "./route-names.ts";
 import { scanAppRoutes } from "./routes.ts";
 import type { AppScan, ScannedRoute } from "./types.ts";
+import { isTestDir } from "./walk.ts";
 
 /** Slug-safe id fragment from an app's rel dir ("apps/web" → "apps-web"). */
 export function appSlug(rel: string): string {
@@ -57,7 +58,11 @@ export async function scanApps(appRoot: string, scanDir?: string): Promise<AppsS
   let roots: { dir: string; rel: string }[];
   if (scanDir?.trim()) {
     const dir = resolve(appRoot, scanDir.trim());
-    roots = [{ dir, rel: relative(appRoot, dir).split(sep).join("/") }];
+    const rel = relative(appRoot, dir).split(sep).join("/");
+    if (rel.split("/").some(isTestDir)) {
+      return { apps: [], routes: [], roots: [] };
+    }
+    roots = [{ dir, rel }];
   } else {
     roots = await discoverScanRoots(appRoot);
   }

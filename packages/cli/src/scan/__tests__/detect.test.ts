@@ -310,4 +310,11 @@ describe("looksLikeUiApp server-rendered", () => {
     await writeAt("templates/base.html", "<main></main>");
     expect(await looksLikeUiApp(tmp)).toBe(true);
   });
+
+  test("templates and htmx markup under test and fixture directories do not make a UI app", async () => {
+    await writeAt("app.py", "from flask import Flask");
+    await writeAt("fixtures/templates/index.html", '<div hx-get="/demo"></div>');
+    await writeAt("__tests__/templates/sample.html", '<div hx-get="/sample"></div>');
+    expect(await looksLikeUiApp(tmp)).toBe(false);
+  });
 });

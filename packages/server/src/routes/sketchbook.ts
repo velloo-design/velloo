@@ -92,12 +92,16 @@ export function createSketchbookRouter(
     const pages: SketchbookPageOption[] = [];
     const appRoot = hostRootOf(ctx);
     const routes = appRoutes ? await appRoutes(appRoot).catch(() => []) : [];
-    for (const route of routes.slice(0, MAX_ROUTES)) {
+    const seen = new Set<string>();
+    for (const route of routes) {
+      if (seen.has(route.routePath)) continue;
+      seen.add(route.routePath);
       pages.push({
         kind: "route",
         page: { label: route.routePath, route: route.routePath, file: route.file },
         detail: route.file,
       });
+      if (seen.size === MAX_ROUTES) break;
     }
     const captures = listCaptures(folder.root, folder.config.folderId).filter((m) => !m.themeOnly);
     for (const capture of captures.slice(0, MAX_CAPTURES)) {

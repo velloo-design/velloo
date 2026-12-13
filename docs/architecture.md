@@ -73,6 +73,8 @@ can render React components or semantic HTML and live server fragments.
 
 `route` is optional: the app path the screen stands for. `velloo init`'s route scan fills it in for the screens it scaffolds, `update_screen { patch: { route } }` sets it later, and the canvas mount hands it to the host framework's router contexts — so a repository nav component highlights the item the real page would instead of falling back to `/`. A screen that is not a page (a component study, a flow step) leaves it off.
 
+The route scan skips `__tests__` and `fixtures` directories. The sketchbook's page picker lists each route path once, keeping the first file found when several apps share a path.
+
 A node is one of:
 
 - `{ $ref: ComponentId, $id?, props?, children? }` — a real shadcn / velloo component

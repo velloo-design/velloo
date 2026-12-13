@@ -5,7 +5,7 @@ import { idFromRoutePath, nameFromRoutePath } from "./route-names.ts";
 import { hasHtmxMarkup, isServerRenderedApp } from "./server-app.ts";
 import { scanServerRoutes } from "./server-routes.ts";
 import type { Framework, ScannedRoute, ScanResult } from "./types.ts";
-import { dirExists, walkFiles } from "./walk.ts";
+import { dirExists, isTestDir, walkFiles } from "./walk.ts";
 
 /** A path under a routes dir, `/`-separated whatever the platform — routes are URLs. */
 function routeRelative(from: string, to: string): string {
@@ -70,6 +70,7 @@ async function scanViteSpaRoot(appRoot: string): Promise<ScannedRoute[]> {
   );
   for (const rel of new Set(candidates)) {
     const sourceFile = join(appRoot, rel);
+    if (routeRelative(appRoot, dirname(sourceFile)).split("/").some(isTestDir)) continue;
     if (await fileExists(sourceFile)) {
       return [{ id: "index", name: "Home", routePath: "/", sourceFile }];
     }
@@ -257,7 +258,10 @@ async function tanstackRoutesDir(appRoot: string): Promise<string | null> {
     const cfg = JSON.parse(await readFile(join(appRoot, "tsr.config.json"), "utf8")) as {
       routesDirectory?: unknown;
     };
-    if (typeof cfg.routesDirectory === "string") return join(appRoot, cfg.routesDirectory);
+    if (typeof cfg.routesDirectory === "string") {
+      const dir = join(appRoot, cfg.routesDirectory);
+      if (!routeRelative(appRoot, dir).split("/").some(isTestDir)) return dir;
+    }
   } catch {
     // No config (or unreadable) — fall back to the conventional locations.
   }
@@ -426,7 +430,7 @@ export async function scanAppRoutes(appRoot: string): Promise<ScanResult> {
       ts: unknown,
       js: unknown && !(await hasUiLibrary(appRoot)),
     });
-    if (routes.length > 0 || framework !== "unknown") {
+    if (routes.length > 0 || (framework !== "unknown" && framework !== "vite")) {
       return { framework, routes, routesRoot: dir };
     }
   }

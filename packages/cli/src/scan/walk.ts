@@ -1,9 +1,13 @@
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 
+export function isTestDir(name: string): boolean {
+  return name === "__tests__" || name === "fixtures";
+}
+
 /**
  * Async generator yielding every regular file under `root` (recursive).
- * Skips `node_modules/`, dotfiles, and `dist/` / `.next/` build output
+ * Skips test directories, `node_modules/`, dotfiles, and `dist/` / `.next/` build output
  * directories. Order is deterministic (alphabetical per directory) so
  * the generated screen list is stable across machines.
  */
@@ -16,7 +20,7 @@ export async function* walkFiles(root: string): AsyncGenerator<string> {
   }
   entries.sort((a, b) => a.localeCompare(b));
   for (const name of entries) {
-    if (name.startsWith(".")) continue;
+    if (name.startsWith(".") || isTestDir(name)) continue;
     if (name === "node_modules" || name === "dist" || name === ".next") continue;
     const full = join(root, name);
     const s = await stat(full).catch(() => null);
