@@ -31,20 +31,31 @@ type SessionStart = Awaited<ReturnType<typeof resolveDesignForSession>>;
  * directory we were started in, then the project Claude Code names for its
  * plugins (CLAUDE_PROJECT_DIR — a plugin's server starts in the plugin's own
  * folder). Null when neither holds one and an agent is on the other end: the
- * session then starts unbound and the agent opens a design by path. Run by
- * hand in a terminal, the usual error still applies.
+ * session then starts unbound and the agent opens a design by path. A design
+ * named in the agent's config that is gone (`missing`) starts unbound too —
+ * exiting would show the person a server that fails on every launch, with the
+ * reason in a log neither they nor the agent reads — and never falls back to
+ * another design. Run by hand in a terminal, the usual error still applies.
  */
-async function sessionStart(arg: string | undefined, http: boolean): Promise<SessionStart | null> {
-  if (arg) return resolveDesignForSession(arg, "mcp");
+async function sessionStart(
+  arg: string | undefined,
+  http: boolean,
+): Promise<{ start: SessionStart | null; missing?: string }> {
+  const byHand = http || process.stdin.isTTY;
+  if (arg) {
+    if (byHand) return { start: await resolveDesignForSession(arg, "mcp") };
+    const named = await trySessionDesign(".", arg);
+    return "error" in named ? { start: null, missing: named.error } : { start: named };
+  }
   const here = await trySessionDesign(".");
-  if (!("error" in here)) return here;
+  if (!("error" in here)) return { start: here };
   const project = process.env.CLAUDE_PROJECT_DIR;
   if (project && resolve(project) !== resolve(".") && existsSync(project)) {
     const there = await trySessionDesign(project);
-    if (!("error" in there)) return there;
+    if (!("error" in there)) return { start: there };
   }
-  if (http || process.stdin.isTTY) fail("mcp", here.error);
-  return null;
+  if (byHand) fail("mcp", here.error);
+  return { start: null };
 }
 
 function noDesignMessage(path: string, reason: string): string {
@@ -137,7 +148,7 @@ export default defineCommand({
   },
   async run({ args }) {
     assertLoopbackHost(args.host ?? "127.0.0.1");
-    const start = await sessionStart(args.design, args.http);
+    const { start, missing } = await sessionStart(args.design, args.http);
     const preferredPort = args.port ? Number(args.port) : undefined;
     const parsedSurface = parseMcpSurfaceSelection(args.surface ?? process.env.VELLOO_MCP_SURFACE);
     if (!parsedSurface.ok) throw new Error(`velloo mcp: ${parsedSurface.error}`);
@@ -191,7 +202,9 @@ export default defineCommand({
     console.error(
       rec
         ? `velloo: bridging MCP to the canvas at ${rec.canvasUrl}`
-        : "velloo: no design here yet — waiting for the agent to open one by path",
+        : missing
+          ? `velloo mcp: ${missing} Waiting for the agent to open a design by path.`
+          : "velloo: no design here yet — waiting for the agent to open one by path",
     );
 
     let closing = false;
@@ -215,19 +228,16 @@ export default defineCommand({
       });
     const proxy = await runStdioMcpProxy(rec ? sessionUrl(rec.mcpUrl, start?.pick) : null, {
       onExit: () => void shutdown(),
+      missingDesign: missing,
       // A crashed daemon respawns on new ephemeral ports; re-run the ensure
       // flow (lockfile → health check → spawn if dead) to find or revive it.
       rediscover: async () => {
         if (!current) return null;
-        try {
-          const fresh = await ensureDaemon(current, {
-            preferredPort: portFor(current),
-            host: args.host,
-          });
-          return sessionUrl(fresh.mcpUrl, undefined);
-        } catch {
-          return null;
-        }
+        const fresh = await ensureDaemon(current, {
+          preferredPort: portFor(current),
+          host: args.host,
+        });
+        return sessionUrl(fresh.mcpUrl, undefined);
       },
       switchTo: async (root) => {
         try {

@@ -297,6 +297,12 @@ describe("trySessionDesign", () => {
     expect("error" in found && found.error).toContain("no velloo.json or design folder");
   });
 
+  test("a project whose only design is gone says which folder is missing", async () => {
+    await writeFile(join(repo, "velloo.json"), JSON.stringify({ designs: ["web"] }));
+    const found = await trySessionDesign(repo);
+    expect("error" in found && found.error).toContain(`points at ${join(repo, "web")}`);
+  });
+
   test("finds the design an agent session in the project would open", async () => {
     await makeDesignFolder(join(repo, "velloo"), "web");
     const found = await trySessionDesign(repo);

@@ -17,6 +17,7 @@ import {
 import { MCP_SERVER_INFO } from "../version.ts";
 import { SWITCH_DESIGN_META, type SwitchDesignDirective } from "./designs.ts";
 import {
+  missingDesignInstructions,
   OPEN_DESIGN_DEFINITION,
   OPEN_DESIGN_TOOL,
   type OpenDesignResult,
@@ -31,7 +32,8 @@ export interface StdioMcpProxyOptions {
   /**
    * Re-resolve the daemon's MCP URL after a forward failure — typically by
    * re-reading the runtime lockfile and respawning the daemon if it died.
-   * Return null when no live daemon could be found or brought up.
+   * Return null when no live daemon could be found or brought up, or throw to
+   * say why: the agent is told the reason.
    */
   rediscover?: (() => Promise<string | null>) | undefined;
   /**
@@ -47,6 +49,8 @@ export interface StdioMcpProxyOptions {
    * `rediscover` must find that design's daemon.
    */
   open?: ((path: string) => Promise<OpenDesignResult>) | undefined;
+  /** Why the design the agent's config names isn't there, for a session that starts unbound over it. */
+  missingDesign?: string | undefined;
   /** Fires when either side closes (agent disconnects, daemon drops). */
   onExit?: (() => void) | undefined;
   /**
@@ -102,6 +106,8 @@ export async function runStdioMcpProxy(
   // new design's instructions.
   const reinitResults = new Map<string, JSONRPCResultResponse["result"]>();
   let reconnecting: Promise<boolean> | null = null;
+  // Why the last re-discovery found no daemon, when it said.
+  let rediscoverFailure: string | null = null;
   // While a switch rebinds the session, agent messages wait so none of them
   // lands on the design being left.
   let switching: Promise<void> | null = null;
@@ -195,7 +201,14 @@ export async function runStdioMcpProxy(
 
   const reconnect = async (replayInit: boolean): Promise<boolean> => {
     if (!opts.rediscover) return false;
-    const url = await opts.rediscover().catch(() => null);
+    rediscoverFailure = null;
+    const url = await opts.rediscover().catch((err: unknown) => {
+      rediscoverFailure = (err instanceof Error ? err.message : String(err)).replace(
+        /^velloo: /,
+        "",
+      );
+      return null;
+    });
     if (!url || closing) return false;
     if ((await bind(url, replayInit)) === false) return false;
     console.error(`velloo mcp: reconnected to the canvas daemon at ${url}`);
@@ -356,7 +369,9 @@ export async function runStdioMcpProxy(
               : LATEST_PROTOCOL_VERSION,
           capabilities: { tools: { listChanged: true }, resources: { listChanged: true } },
           serverInfo: MCP_SERVER_INFO,
-          instructions: UNBOUND_INSTRUCTIONS,
+          instructions: opts.missingDesign
+            ? missingDesignInstructions(opts.missingDesign)
+            : UNBOUND_INSTRUCTIONS,
         });
         return;
       }
@@ -446,7 +461,9 @@ export async function runStdioMcpProxy(
         error: {
           code: -32000,
           message: opts.rediscover
-            ? `velloo: the canvas daemon is unreachable and could not be respawned (${detail}) — check .design/cache/daemon.log, then retry`
+            ? rediscoverFailure
+              ? `velloo: the canvas daemon is unreachable and could not be respawned: ${rediscoverFailure}`
+              : `velloo: the canvas daemon is unreachable and could not be respawned (${detail}) — check .design/cache/daemon.log, then retry`
             : `velloo: forwarding to the canvas daemon failed (${detail}) — retry`,
         },
       };
