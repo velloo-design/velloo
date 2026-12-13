@@ -1,6 +1,6 @@
 import { readdir, readFile } from "node:fs/promises";
 import { basename, extname, join, resolve } from "node:path";
-import { vellooCommand } from "@velloo/renderer/velloo-command";
+import { shellArg, vellooCommand } from "@velloo/renderer/velloo-command";
 import {
   type Annotation,
   AnnotationSchema,
@@ -212,7 +212,7 @@ async function readConfig(root: string, options: { preferences?: boolean } = {})
   if (version < CURRENT_SCHEMA_VERSION) {
     throw new Error(
       `velloo: ${root} uses design-folder schema version ${version} ` +
-        `(current: ${CURRENT_SCHEMA_VERSION}). Run \`${vellooCommand(`upgrade ${root}`)}\` to migrate it.`,
+        `(current: ${CURRENT_SCHEMA_VERSION}). Run \`${vellooCommand(`upgrade ${shellArg(root)}`)}\` to migrate it.`,
     );
   }
   const parsedConfig = ConfigSchema.parse(configRaw);
