@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readdir, readFile, rm, rmdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -80,6 +81,9 @@ const IMAGE_DIR = "sketchbook";
 const ID = /^[a-z0-9][a-z0-9-]{0,60}$/;
 
 const fileOf = (root: string, id: string) => join(root, DIR, `${id}.json`);
+
+/** Whether the sketchbook's file is there, readable or not. */
+const exists = (root: string, id: string) => ID.test(id) && existsSync(fileOf(root, id));
 
 /** Sortable by when it was made, and safe as a file and folder name. */
 const newSketchbookId = (): string =>
@@ -362,6 +366,7 @@ export function stopSketchbookDraws(
   ctx: MutationContext,
   id: string,
 ): Result<{ stopped: number }, MutationError> {
+  if (!exists(ctx.folder.root, id)) return err(sketchbookNotFound(id));
   const runs = runsByKey.get(keyOf(ctx.folder.root, id));
   let stopped = 0;
   for (const run of runs ?? []) {
@@ -377,6 +382,7 @@ export function dismissSketchbookFailure(
   id: string,
   failure: string,
 ): Result<{ dismissed: true }, MutationError> {
+  if (!exists(ctx.folder.root, id)) return err(sketchbookNotFound(id));
   const all = failuresOf(ctx.folder.root, id);
   if (!all.some((f) => f.id === failure)) {
     return err(badRequest(`There is no failed image "${failure}" on this sketchbook.`));
@@ -396,6 +402,7 @@ export async function retrySketchbookFailure(
   id: string,
   failure: string,
 ): Promise<Result<SketchbookGenerateResult, MutationError>> {
+  if (!exists(ctx.folder.root, id)) return err(sketchbookNotFound(id));
   const found = failuresOf(ctx.folder.root, id).find((f) => f.id === failure);
   if (!found) return err(badRequest(`There is no failed image "${failure}" on this sketchbook.`));
   // The failure stays until the draw is under way, so a second Retry in that

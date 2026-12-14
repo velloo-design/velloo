@@ -1537,4 +1537,10 @@ test("a sketchbook that isn't there is not found, whether read, changed, built o
     (await post("/build", { id: "gone", generateImages: false, instructions: "" })).status,
   ).toBe(404);
   expect((await post("/delete", { id: "gone" })).status).toBe(404);
+  expect((await post("/stop", { id: "gone" })).status).toBe(404);
+  expect((await post("/retry", { id: "gone", failure: "f1" })).status).toBe(404);
+  expect((await post("/dismiss-failure", { id: "gone", failure: "f1" })).status).toBe(404);
+  const idle = await post("/stop", { id });
+  expect(idle.status).toBe(200);
+  expect(await idle.json()).toEqual({ stopped: 0 });
 });
