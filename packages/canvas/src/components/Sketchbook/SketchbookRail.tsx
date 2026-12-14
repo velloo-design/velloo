@@ -153,7 +153,7 @@ export function SketchbookRail() {
           </Button>
         </div>
       ) : null}
-      {id ? (
+      {id && !state?.problem ? (
         <nav aria-label="Sketchbook" className="flex flex-col gap-0.5 p-2">
           {stages.map((id) => {
             const label = sketchbookStepLabel(id, keeps);

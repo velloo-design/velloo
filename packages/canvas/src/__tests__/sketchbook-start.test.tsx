@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { CreateSketchbookBody, ReferencePatch, SketchbookSummary } from "@velloo/protocol";
+import { EMPTY_SKETCHBOOK } from "@velloo/schema";
 import type { StartKind, StartRequest } from "../components/start-kinds.ts";
 import { $, $$, domSuite, interact, mount, settle, text, typeInto } from "./dom.ts";
 
@@ -456,5 +457,24 @@ domSuite("sketchbook entry points", () => {
       (entry.querySelector('[data-sketchbook-flow="page"]') as HTMLElement).click(),
     );
     expect(started).toEqual([{ kind: "page" }]);
+  });
+});
+
+domSuite("a broken sketchbook file", () => {
+  test("shows the problem in place of the steps", async () => {
+    useCanvas.setState({
+      sketchbookId: "sb",
+      sketchbook: {
+        id: "sb",
+        sketchbook: EMPTY_SKETCHBOOK,
+        pending: [],
+        failures: [],
+        promptChars: {},
+        problem: "sketchbooks/sb.json isn't valid JSON; fix or delete the file.",
+      },
+    });
+    const view = await mount(<SketchbookView />);
+    views.push(view);
+    expect(text($("[role=alert]"))).toContain("isn't valid JSON; fix or delete the file.");
   });
 });

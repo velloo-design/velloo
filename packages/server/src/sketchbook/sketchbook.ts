@@ -91,6 +91,8 @@ const newSketchbookId = (): string =>
 
 type Read = { sketchbook: SketchbookFile; problem?: string };
 
+const brokenFile = (problem: string) => `${problem}; fix or delete the file.`;
+
 const chains = new Map<string, Promise<unknown>>();
 function serialize<T>(root: string, op: () => Promise<T>): Promise<T> {
   const next = (chains.get(root) ?? Promise.resolve()).then(op, op);
@@ -269,7 +271,7 @@ async function change<T>(
     if (!ID.test(id)) return err(sketchbookNotFound(id));
     const read = await readFileOf(root, id);
     if (!read) return err(sketchbookNotFound(id));
-    if (read.problem) return err(badRequest(`${read.problem}; fix or delete the file.`));
+    if (read.problem) return err(badRequest(brokenFile(read.problem)));
     const r = fn(read.sketchbook);
     if (!r.ok) return r;
     await writeJsonAtomic(
@@ -426,6 +428,7 @@ export async function sketchbookState(root: string, id: string): Promise<Sketchb
     pending: pendingFor(root, id),
     failures: failuresOf(root, id),
     promptChars: promptChars(read.sketchbook),
+    ...(read.problem ? { problem: brokenFile(read.problem) } : {}),
   };
 }
 
@@ -1246,7 +1249,7 @@ export async function generateSketchbook(
   }
   const read = await readSketchbook(ctx.folder.root, id);
   if (!read) return err(sketchbookNotFound(id));
-  if (read.problem) return err(badRequest(`${read.problem}; fix or delete the file.`));
+  if (read.problem) return err(badRequest(brokenFile(read.problem)));
   const sketchbook = read.sketchbook;
   const brief = sketchbook.brief;
   if (!brief) {

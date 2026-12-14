@@ -239,6 +239,7 @@ export function registerSketchbookTools(
               next: "There's no sketchbook yet. The person starts one on the canvas (?view=sketchbook); write to one with update_sketchbook, which starts one when there is none.",
             });
       }
+      if (state.problem) return errorResult(`get_sketchbook: ${state.problem}`);
       const images: McpContent[] = [];
       for (const path of args.inline ?? []) {
         const known =

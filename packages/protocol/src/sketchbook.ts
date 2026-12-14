@@ -401,6 +401,8 @@ export const SketchbookStateSchema = z.object({
    * draw rather than refused during one.
    */
   promptChars: z.record(z.string(), z.number().int()),
+  /** Why the sketchbook's file couldn't be read; `sketchbook` is then empty. */
+  problem: z.string().optional(),
 });
 export type SketchbookState = z.infer<typeof SketchbookStateSchema>;
 

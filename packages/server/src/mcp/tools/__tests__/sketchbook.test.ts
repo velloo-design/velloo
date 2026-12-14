@@ -21,10 +21,13 @@ async function call(name: string, args: Record<string, unknown> = {}) {
     ._registeredTools;
   const result = await (tools[name] as { handler: ToolHandler }).handler(args, {});
   const first = result.content[0];
+  const text = first?.type === "text" ? first.text : "{}";
   return {
     result,
+    text,
     isError: result.isError === true,
-    body: JSON.parse(first?.type === "text" ? first.text : "{}") as Record<string, unknown>,
+    // Some errors are plain text rather than JSON.
+    body: (text.startsWith("{") ? JSON.parse(text) : {}) as Record<string, unknown>,
   };
 }
 
@@ -220,4 +223,13 @@ test("with a custom change, a proposal that moves the Look's other colours is to
   const moved = await write("#1B5E52");
   expect(JSON.stringify(moved.warnings)).toContain("colors.primary.DEFAULT");
   expect(JSON.stringify(moved.warnings)).toContain("A full-bleed photo hero.");
+});
+
+test("a broken sketchbook file is reported, not shown as empty", async () => {
+  t = await testContext();
+  const { body } = await call("update_sketchbook", { origin: "new" });
+  await writeFile(join(t.root, "sketchbooks", `${body.id}.json`), "{ not json");
+  const read = await call("get_sketchbook", { id: body.id });
+  expect(read.isError).toBe(true);
+  expect(read.text).toContain("isn't valid JSON; fix or delete the file.");
 });
