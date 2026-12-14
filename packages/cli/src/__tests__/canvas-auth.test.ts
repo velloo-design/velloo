@@ -112,6 +112,21 @@ describe("createCanvasAuth status appUrl", () => {
     expect(await createCanvasAuth(CLOUD).status()).toMatchObject({ freePlan, initOffer });
   });
 
+  test("keeps what the cloud last said when a later read fails", async () => {
+    const freePlan = { shareLinks: 3, storageBytes: 262_144_000, linkDays: 90 };
+    const realNow = Date.now;
+    try {
+      stubFetch({ "/v1/auth/config": { appUrl: "https://app.example.test", freePlan } });
+      const auth = createCanvasAuth(CLOUD);
+      await auth.status();
+      stubFetch({});
+      Date.now = () => realNow() + 120_000;
+      expect(await auth.status()).toMatchObject({ appUrl: "https://app.example.test", freePlan });
+    } finally {
+      Date.now = realNow;
+    }
+  });
+
   test("keeps the advertised home once a credential is stored", async () => {
     await writeFile(
       credentialsPath,

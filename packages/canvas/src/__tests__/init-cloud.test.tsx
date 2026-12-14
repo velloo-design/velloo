@@ -135,6 +135,13 @@ domSuite("init's Velloo Cloud step", () => {
     await view.unmount();
   });
 
+  test("rounds storage before it picks the unit", async () => {
+    auth = { ...auth, freePlan: { storageBytes: 1024 ** 3 - 1000 } };
+    const view = await toCloudStep();
+    expect(text(document.body)).toContain("1 GB of storage");
+    await view.unmount();
+  });
+
   test("names no amount the cloud didn't send", async () => {
     const view = await toCloudStep();
     const page = text(document.body);

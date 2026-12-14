@@ -74,11 +74,15 @@ export function createCanvasAuth(
   const resolveHome = async (): Promise<CloudHome> => {
     if (cachedHome && Date.now() - cachedHome.at < ACCOUNT_TTL_MS) return cachedHome.home;
     const config = await fetchCloudConfig(cloudUrl, ACCOUNT_TIMEOUT_MS);
-    const home: CloudHome = {
-      appUrl: cloudAppUrl(cloudUrl, config),
-      ...(config?.freePlan ? { freePlan: config.freePlan } : {}),
-      ...(config?.initOffer ? { initOffer: config.initOffer } : {}),
-    };
+    // A failed read says nothing new, so what the cloud last said still stands.
+    const home: CloudHome =
+      config === null && cachedHome
+        ? cachedHome.home
+        : {
+            appUrl: cloudAppUrl(cloudUrl, config),
+            ...(config?.freePlan ? { freePlan: config.freePlan } : {}),
+            ...(config?.initOffer ? { initOffer: config.initOffer } : {}),
+          };
     cachedHome = { at: Date.now(), home };
     return home;
   };

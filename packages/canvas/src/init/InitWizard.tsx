@@ -1040,10 +1040,10 @@ const PRICING_URL = "https://velloo.design/pricing/";
 
 const MB = 1024 * 1024;
 
-const storageSize = (bytes: number) =>
-  bytes >= 1024 * MB
-    ? `${Math.round((bytes / (1024 * MB)) * 10) / 10} GB`
-    : `${Math.round(bytes / MB)} MB`;
+function storageSize(bytes: number): string {
+  const mb = Math.max(1, Math.round(bytes / MB));
+  return mb >= 1024 ? `${Math.round((mb / 1024) * 10) / 10} GB` : `${mb} MB`;
+}
 
 /**
  * What a free Velloo Cloud account adds to the canvas, which needs none. The
