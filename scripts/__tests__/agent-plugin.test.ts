@@ -2,7 +2,12 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { buildAgentPlugin, MARKETPLACE, mcpLaunch } from "../build-agent-plugin.ts";
+import {
+  buildAgentPlugin,
+  MARKETPLACE,
+  mcpLaunch,
+  OLDEST_PLUGIN_CLI,
+} from "../build-agent-plugin.ts";
 
 const repoRoot = resolve(import.meta.dir, "../..");
 const VERSION = "1.2.3";
@@ -18,13 +23,25 @@ describe("the public agent plugin", () => {
     expect(skills(join(out, "skills")).sort()).toEqual(skills(join(repoRoot, "skills")).sort());
   });
 
-  test("starts the same pinned MCP server from every format", () => {
+  test("starts the same MCP server from every format", () => {
     const launch = mcpLaunch(VERSION);
-    expect(launch.args).toEqual(["-y", `velloo@${VERSION}`, "mcp"]);
+    expect(launch.args.at(-1)).toBe("mcp");
     expect(json("mcp.json").mcpServers.velloo).toEqual({ type: "stdio", ...launch });
     expect(json(".mcp.json").mcpServers.velloo).toEqual(launch);
     expect(json("mcp_config.json").mcpServers.velloo).toEqual(launch);
     expect(json("gemini-extension.json").mcpServers.velloo).toEqual(launch);
+  });
+
+  // npm's `min-release-age` hides a new release, and an exact version then
+  // resolves to nothing.
+  test("asks npm for this release, or an older one the plugin still runs on", () => {
+    const range = (version: string) => mcpLaunch(version).args.at(-2)?.replace("velloo@", "") ?? "";
+    const allows = (version: string) => Bun.semver.satisfies(version, range(VERSION));
+    expect(allows(VERSION)).toBe(true);
+    expect(allows(OLDEST_PLUGIN_CLI)).toBe(true);
+    expect(allows("0.10.0")).toBe(false);
+    expect(allows("1.2.4")).toBe(false);
+    expect(range(OLDEST_PLUGIN_CLI)).toBe(OLDEST_PLUGIN_CLI);
   });
 
   test("stamps the release version into every manifest", () => {
