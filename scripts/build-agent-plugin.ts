@@ -62,6 +62,8 @@ export function buildAgentPlugin(version: string, out: string): void {
   copy("plugins/gemini/commands/velloo", "commands/velloo");
   copy("plugins/gemini/GEMINI.md", "GEMINI.md");
   copy(".github/assets/velloo-mark.svg", "assets/logo.svg");
+  copy(".github/assets/quickstart.webp", "assets/directions.webp");
+  copy(".github/assets/quickstart-dark.webp", "assets/directions-dark.webp");
   copy("LICENSE", "LICENSE");
 
   const launch = mcpLaunch(version);
@@ -150,13 +152,22 @@ export function buildAgentPlugin(version: string, out: string): void {
 function readme(version: string): string {
   return `# Velloo plugin
 
-[Velloo](https://velloo.design) is a local design canvas for your coding agent. The agent
-composes screens from your app's own components, you compare and comment on them side by
-side, and the one you choose goes back to the agent as code in your app's idiom.
+**Decide the design with your agent.**
 
-This plugin adds Velloo's skills, commands and MCP server to your agent. It is generated
-from [velloo-design/velloo](https://github.com/velloo-design/velloo) on every release;
-open issues and pull requests there. This is version ${version}.
+[Velloo](https://velloo.design) is an open-source design canvas for you, your team and your
+coding agent. Explore directions worth building, decide them with your team, and build the
+one you choose from your app's own components.
+
+<p align="center">
+  <a href="https://velloo.design/docs/quickstart/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/directions-dark.webp">
+      <img src="./assets/directions.webp" alt="Three directions for the landing page of Podnotes, an app that turns podcast episodes into show notes. Each has a mood board above a full-page mock; the first, Audio to page, is circled by hand and marked 'keep!'." width="100%">
+    </picture>
+  </a>
+</p>
+
+This plugin adds Velloo's MCP server, skills and commands to the agent you already use.
 
 ## Install
 
@@ -170,9 +181,8 @@ claude plugin install velloo --marketplace ${PLUGIN_REPO}
 
 \`\`\`bash
 codex plugin marketplace add ${PLUGIN_REPO}
+codex plugin add velloo@${MARKETPLACE}
 \`\`\`
-
-Then install Velloo from \`/plugins\`.
 
 **GitHub Copilot CLI**
 
@@ -214,14 +224,50 @@ it into your agent.
 
 ## Get started
 
-The MCP server runs \`npx -y velloo@${version} mcp\`, so Node.js 18 or later is the only
-requirement; the first start downloads Velloo. In your project, ask your agent to
-**set up Velloo for this app** (\`/velloo:setup\` where your agent has commands). When the
-project has no design yet, the agent asks you, then creates one with \`velloo init\`.
+1. In your app's folder, ask your agent to **set Velloo up for this app**. If the project has
+   no design yet, the agent asks you, then creates one with \`velloo init\`. It brings in your
+   theme and fonts, checks that your components render, and proposes a design language for you
+   to approve.
+2. Ask for what you came for:
 
-If you already ran \`velloo connect\` for an agent, it wired the same server into that
-agent's own config. Use one or the other there, so the agent doesn't see Velloo's tools
-twice.
+   > Start a sketchbook for the landing page. Show me three directions before you build
+   > anything.
+
+   The sketchbook is where your agent tries ideas before it writes any code: a brief from
+   your app, directions with their own colours, type and layout, and a mood board and
+   full-page mock for each.
+3. Keep the one you like. Your agent designs it as a real screen from your components, then
+   builds it in your app.
+
+Drawing images and sharing use a free Velloo Cloud account; the rest works without one.
+[Quickstart →](https://velloo.design/docs/quickstart/)
+
+## Commands
+
+For agents that load a plugin's commands, such as Claude Code. Asking in your own words works
+anywhere.
+
+| Command | What it does |
+|---|---|
+| \`/velloo:setup\` | Set Velloo up for this app |
+| \`/velloo:sketchbook\` | Explore directions, mood boards and page mocks before building |
+| \`/velloo:design\` | Design a screen or flow on the canvas |
+| \`/velloo:implement\` | Turn a design into code in your app |
+| \`/velloo:review\` | Get an independent review of your screens (not in Gemini CLI) |
+
+## Good to know
+
+- **Node.js 18 or newer** is the only requirement. The plugin starts Velloo with
+  \`npx -y velloo@${version} mcp\`; the first start downloads it.
+- **Add the CLI for the terminal.** The plugin puts no \`velloo\` on your \`PATH\`. For
+  \`velloo run\`, \`login\`, \`publish\` and \`upgrade\`, run \`npm install -g velloo@${version}\`, and
+  keep the two on the same version.
+- **One setup per agent.** If you already ran \`velloo connect\` for an agent, it wired the same
+  server into that agent's config. Use one or the other, so Velloo's tools aren't loaded twice.
+
+This is version ${version}. The plugin is generated from
+[velloo-design/velloo](https://github.com/velloo-design/velloo) on every release; open issues
+and pull requests there.
 
 ## License
 
