@@ -39,7 +39,19 @@ const LICENSE = "Apache-2.0";
 export const OLDEST_PLUGIN_CLI = "0.11.0";
 
 /**
- * The MCP server every manifest starts: the CLI from npm, at this release.
+ * The MCP server as `.mcp.json` starts it, for Claude Code and Grok Build: this
+ * exact release. Anthropic's plugin directory refuses a version range there
+ * ("Can't confirm which code runs") and any npx option besides `-y`; `claude
+ * plugin validate` passes both, so only the portal would say. The cost is that
+ * npm's `min-release-age` keeps the server from starting for a release's first
+ * days in these two, which {@link mcpLaunch} avoids everywhere else.
+ */
+export function exactMcpLaunch(version: string): { command: string; args: string[] } {
+  return { command: "npx", args: ["-y", `velloo@${version}`, "mcp"] };
+}
+
+/**
+ * The MCP server every other manifest starts: the CLI from npm, at this release.
  *
  * It is asked for as a range ending at this release, not as the exact version:
  * npm's `min-release-age` hides a release for its first days, an exact version
@@ -121,7 +133,7 @@ export function buildAgentPlugin(version: string, out: string): void {
   // Claude Code, and the agents that read its marketplace (Copilot CLI,
   // Factory Droid, Devin).
   write(".claude-plugin/plugin.json", common);
-  write(".mcp.json", { mcpServers: { velloo: launch } });
+  write(".mcp.json", { mcpServers: { velloo: exactMcpLaunch(version) } });
   write(".claude-plugin/marketplace.json", {
     name: MARKETPLACE,
     owner: AUTHOR,
@@ -182,7 +194,8 @@ export function buildAgentPlugin(version: string, out: string): void {
 function readme(version: string): string {
   const fallback = fallsBack(version)
     ? `If your npm holds back new releases (\`min-release-age\`), the server runs the newest one your
-setting allows, back to ${OLDEST_PLUGIN_CLI}, and moves to ${version} once that is old enough.
+setting allows, back to ${OLDEST_PLUGIN_CLI}, and moves to ${version} once that is old enough. Claude Code and
+Grok Build ask for exactly ${version}, so there it starts once your setting allows that version.
 
 `
     : "";
@@ -268,6 +281,20 @@ project has no design yet, the agent asks you, then creates one with \`velloo in
 ${fallback}If you already ran \`velloo connect\` for an agent, it wired the same server into that
 agent's own config. Use one or the other there, so the agent doesn't see Velloo's tools
 twice.
+
+## What it runs and sends
+
+- **On your machine:** the MCP server, and a canvas it serves to your browser on
+  \`127.0.0.1\`. Designs are files in your project, or under \`~/.velloo\` if you choose to
+  keep them outside it. There are no hooks, no account is needed, and there is no telemetry.
+- **npm:** \`npx\` downloads the [\`velloo\`](https://www.npmjs.com/package/velloo) package.
+  Velloo checks for a new release at most once a day, anonymously;
+  \`VELLOO_DISABLE_UPDATE_CHECK=1\` turns that off.
+- **Google Fonts:** a design whose theme uses a Google font loads it from there.
+- **A headless browser**, for screenshots, is downloaded only when you run
+  \`velloo browser install\`.
+- **Velloo Cloud:** optional, and used only once you sign in: to publish a design you choose
+  to share, read the comments on it, generate images, or send feedback you approved.
 
 ## License
 
