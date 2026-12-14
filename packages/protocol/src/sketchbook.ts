@@ -333,11 +333,17 @@ export type SketchbookFailure = z.infer<typeof SketchbookFailureSchema>;
  * if they aren't there.
  */
 export const BuildSketchbookBodySchema = z.object({
-  generateImages: z.boolean(),
+  /**
+   * The directions to design from, by id: each is kept and the others are
+   * set aside. Left out, the ones already kept (`toDesign`).
+   */
+  directions: z.array(z.string()).min(1).max(12).optional(),
+  /** Whether the screens may draw paid images; left out, as it was. */
+  generateImages: z.boolean().optional(),
   /** Screens per direction; default the sketchbook's `screenCount`. */
   count: z.number().int().min(1).max(4).optional(),
-  /** Extra guidance from the person, sent to the agent with the build. */
-  instructions: z.string().max(2000).default(""),
+  /** Extra guidance from the person, sent to the agent with the build; left out, as it was. */
+  instructions: z.string().max(2000).optional(),
 });
 export type BuildSketchbookBody = z.infer<typeof BuildSketchbookBodySchema>;
 

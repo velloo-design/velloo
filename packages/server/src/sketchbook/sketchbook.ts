@@ -892,14 +892,14 @@ export async function proposalTheme(
 export function recordBuild(
   ctx: MutationContext,
   id: string,
-  build: { boards: Record<string, string>; notes: string },
+  build: { boards: Record<string, string>; notes: string | undefined },
 ): Promise<Result<SketchbookFile, MutationError>> {
   return change(ctx, id, (current) => {
     const next: SketchbookFile = {
       ...current,
       stage: "screens",
       buildBoards: { ...current.buildBoards, ...build.boards },
-      buildNotes: build.notes.trim(),
+      buildNotes: build.notes?.trim() ?? current.buildNotes,
     };
     return ok({ next, value: next });
   });

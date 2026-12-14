@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
+  BuildSketchbookBodySchema,
   type ContrastPair,
   DirectionPatchSchema,
   GenerateSketchbookBodySchema,
@@ -21,6 +22,7 @@ import type { CloudAuth } from "../../cloud.ts";
 import { fetchSketchbookKinds } from "../../cloud-generate.ts";
 import { themeByName } from "../../design-folder.ts";
 import type { MutationContext } from "../../mutations/index.ts";
+import { buildSketchbook } from "../../sketchbook/build.ts";
 import { outputStatus } from "../../sketchbook/links.ts";
 import { nextStep } from "../../sketchbook/next.ts";
 import { PROMPTED_KINDS } from "../../sketchbook/prompts.ts";
@@ -315,6 +317,29 @@ export function registerSketchbookTools(
           ...(d.proposal && proposed.has(d.id) ? { underAA: underAA(ctx, d.proposal, kept) } : {}),
         })),
         ...(warnings.length > 0 ? { warnings } : {}),
+        ...(state ? { next: nextStep(state, canvasUrl, failingAA(ctx, state.sketchbook)) } : {}),
+      });
+    },
+  );
+
+  mcp.registerTool(
+    "build_sketchbook",
+    {
+      description:
+        "Go on to screens: make each kept direction's Look and the board its screens go on, then follow `next`. The canvas's Build, so call it once the person says which `directions` to design from. `generateImages` is whether they allow paid images.",
+      inputSchema: { id: ID_ARG, ...BuildSketchbookBodySchema.shape },
+    },
+    async ({ id: named, ...args }) => {
+      const root = ctx.folder.root;
+      const id = await resolveId(root, named);
+      if (!id) return errorResult("build_sketchbook: there's no sketchbook yet.");
+      const r = await buildSketchbook(ctx, id, BuildSketchbookBodySchema.parse(args));
+      if (!r.ok) return toMcp(r);
+      const state = await sketchbookState(root, id);
+      return jsonResult({
+        id,
+        boards: r.value.boards,
+        looks: r.value.looks,
         ...(state ? { next: nextStep(state, canvasUrl, failingAA(ctx, state.sketchbook)) } : {}),
       });
     },

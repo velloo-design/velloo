@@ -83,10 +83,56 @@ test("writing directions answers with the canvas to send the person to", async (
   expect(String(body.next)).toContain("http://127.0.0.1:7399/?view=sketchbook");
 });
 
+const PROPOSED = {
+  id: "poster",
+  title: "Park poster",
+  description: "Screen-printed posters",
+  proposal: { tokens: { "colors.primary.DEFAULT": "#1B5E52" }, fonts: [] },
+};
+
+test("moving the stage to screens doesn't claim a Look and a board nobody made", async () => {
+  t = await testContext();
+  await call("update_sketchbook", { brief: BRIEF, directions: [PROPOSED] });
+  const { body } = await call("update_sketchbook", { stage: "screens" });
+  expect(String(body.next)).toContain("has no board to design on yet, so compose nothing");
+  expect(String(body.next)).toContain("build_sketchbook");
+  expect(String(body.next)).not.toContain("already its board's Look");
+});
+
+test("build_sketchbook makes the named direction's Look and board, and sets the rest aside", async () => {
+  t = await testContext();
+  await call("update_sketchbook", {
+    brief: BRIEF,
+    directions: [PROPOSED, { ...PROPOSED, id: "ledger", title: "Ledger" }],
+  });
+  const { body } = await call("build_sketchbook", {
+    directions: ["poster"],
+    count: 2,
+    generateImages: false,
+  });
+  const boards = body.boards as Record<string, string>;
+  const looks = body.looks as Record<string, string>;
+  expect(Object.keys(boards)).toEqual(["poster"]);
+  expect(t.ctx.folder.boards.get(boards.poster as string)?.theme).toBe(looks.poster);
+  expect(t.ctx.folder.themes.get(looks.poster as string)?.colors.primary).toMatchObject({
+    DEFAULT: "#1B5E52",
+  });
+  expect(String(body.next)).toContain("Design 2 screens from the direction");
+  expect(String(body.next)).toContain(`"Park poster" on board ${boards.poster}`);
+  // Again makes nothing new, and what the person said the first time holds.
+  const again = await call("build_sketchbook");
+  expect(again.body.boards).toEqual(boards);
+  expect(String(again.body.next)).toContain("declined paid images");
+
+  const unknown = await call("build_sketchbook", { directions: ["nope"] });
+  expect(unknown.isError).toBe(true);
+  expect(unknown.text).toContain('\\"poster\\", \\"ledger\\"');
+});
+
 test("the screens step says whether paid images were allowed", async () => {
   t = await testContext();
-  await call("update_sketchbook", { brief: BRIEF, stage: "screens" });
-  expect(String((await call("get_sketchbook")).body.next)).toContain("Ask before drawing");
+  await call("update_sketchbook", { brief: BRIEF, directions: [PROPOSED] });
+  expect(String((await call("build_sketchbook")).body.next)).toContain("Ask before drawing");
   await call("update_sketchbook", { generateImages: true });
   expect(String((await call("get_sketchbook")).body.next)).toContain("allowed paid images");
   await call("update_sketchbook", { generateImages: false });

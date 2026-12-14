@@ -231,11 +231,43 @@ export function nextStep(
     case "mocks":
       return `The person picks the directions to design screens from on the canvas${at}, and how many screens each. ${asked} ${revise}`;
     case "screens": {
+      const unbuilt = unbuiltDirections(sketchbook);
+      if (unbuilt.length > 0) return buildStep(sketchbook, unbuilt, at);
       const stale = sketchbook.outputs.filter((o) => outputStatus(sketchbook, o).stale);
       if (stale.length === 0) return screensStep(sketchbook);
       return `${screensStep(sketchbook)} Since then, ${stale.map((o) => `screen ${o.screen}`).join(", ")} ${stale.length === 1 ? "was" : "were"} built before its direction drew a newer image (\`outputs[].stale\`). When the person wants ${stale.length === 1 ? "it" : "one"} rebuilt from the new image: ${recomposeStep(state.id, sketchbook, stale[0] as SketchbookOutput)}`;
     }
   }
+}
+
+/**
+ * The directions kept for screens that have no board to put them on yet. One
+ * whose screens were recorded anyway (an older flow, or a board of the agent's
+ * own) counts as built.
+ */
+export function unbuiltDirections(sketchbook: SketchbookFile): SketchbookDirection[] {
+  return designDirections(sketchbook).filter(
+    (d) =>
+      sketchbook.buildBoards[d.id] === undefined &&
+      !sketchbook.outputs.some((o) => o.direction === d.id),
+  );
+}
+
+/**
+ * The screens step before the build: there is no board or Look to compose on
+ * yet, whoever moved the stage here, so composing now would land the screen on
+ * a board of compose's own in the default theme.
+ */
+function buildStep(
+  sketchbook: SketchbookFile,
+  unbuilt: readonly SketchbookDirection[],
+  at: string,
+): string {
+  const names = unbuilt.map((d) => `"${d.title}" (${d.id})`).join(", ");
+  const makes = keepsLook(sketchbook)
+    ? `the board its screens go on, on the Look "${keptLook(sketchbook)}"`
+    : "each one's Look from its tokens and the board its screens go on";
+  return `${names} ${unbuilt.length === 1 ? "has" : "have"} no board to design on yet, so compose nothing. The person picks the directions to design from and how many screens each, on the canvas${at} or here. Once they have said, build_sketchbook { directions: [ids], count, generateImages } makes ${makes} (it costs nothing), and its \`next\` says what to design.`;
 }
 
 /** Proposing a direction's tokens with its words. */
@@ -280,6 +312,11 @@ export function screensStep(sketchbook: SketchbookFile): string {
     const board = sketchbook.buildBoards[d.id];
     return board ? [`"${d.title}" on board ${board}`] : [];
   });
+  // Only a build puts the tokens on a board's Look; without one there is nothing to say it of.
+  const onLook =
+    boards.length > 0
+      ? " Its tokens are already its board's Look: colour with the theme's classes (`bg-primary`), never hex."
+      : "";
   const withImages = directions.some((d) => d.images.length > 0);
   const each = count === 1 ? "a screen" : `${count} screens`;
   return [
@@ -296,7 +333,7 @@ export function screensStep(sketchbook: SketchbookFile): string {
       ? `Every direction keeps the Look "${keptLook(sketchbook)}": start each screen from its layout sketch (get_screen { mode: "jsx" }) and finish it as the real page — the app's own components, the theme's classes, the design's rules, the brief's real copy, and real art where the sketch has placeholder boxes — on a new screenId, leaving the sketch where it is. Don't change the Look's tokens. Screenshot each screen beside the page as it is${sketchbook.page?.screenId ? ` (screen ${sketchbook.page.screenId})` : ""}.`
       : "",
     !kept && directions.some((d) => d.images.length === 0)
-      ? "For a direction with no images, lay the brief's page out as its `layout` says, in the look its `description` gives, from the app's own components and the design's rules. Its tokens are already its board's Look: colour with the theme's classes (`bg-primary`), never hex. Use the brief's real copy, then screenshot the screen and check it against the description."
+      ? `For a direction with no images, lay the brief's page out as its \`layout\` says, in the look its \`description\` gives, from the app's own components and the design's rules.${onLook} Use the brief's real copy, then screenshot the screen and check it against the description.`
       : "",
     boards.length > 0 && kept
       ? `Put the screens on the board the person is watching (compose with \`boardId\`): ${boards.join(", ")}.`

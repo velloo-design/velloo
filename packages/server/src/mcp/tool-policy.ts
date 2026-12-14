@@ -144,6 +144,8 @@ export const TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   // The sketchbook: a design's look explored in images before it is built.
   get_sketchbook: read,
   update_sketchbook: set,
+  // Makes a Look and a board per direction kept, once: a second call reuses them.
+  build_sketchbook: set,
   // Bills the user's account for every image.
   generate_sketchbook: remote,
   // A Look: its theme's imagery, rules and origin (a direction makes its theme too).
