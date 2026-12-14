@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { CloudAuth } from "../../../cloud.ts";
 import { listSketchbooks, updateSketchbook } from "../../../sketchbook/sketchbook.ts";
 import { type TestContext, testContext } from "../../../testing/design-folder.ts";
 import type { McpResult } from "../result.ts";
@@ -12,11 +13,76 @@ import { registerSketchbookTools } from "../sketchbook.ts";
 type ToolHandler = (args: Record<string, unknown>, extra: unknown) => Promise<McpResult>;
 
 let t: TestContext;
-afterEach(() => t?.cleanup());
+let cloud: CloudAuth | undefined;
+let server: ReturnType<typeof Bun.serve> | undefined;
+afterEach(async () => {
+  cloud = undefined;
+  await server?.stop(true);
+  server = undefined;
+  await t?.cleanup();
+});
+
+const PNG_1X1 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+const kindOf = (intent: string, aspect: string) => ({
+  intent,
+  group: "sketchbook",
+  label: intent,
+  summary: intent,
+  priceMicros: 20_000,
+  output: "image",
+  aspects: [aspect],
+  defaultAspect: aspect,
+  reference: "optional",
+});
+const model = (id: string, credits: number, locked = false) => ({
+  id,
+  label: id,
+  summary: id,
+  tier: locked ? "pro" : "starter",
+  intents: ["moodboard", "mock"],
+  priceMicros: credits * 1000,
+  locked,
+});
+
+/** A cloud that draws at 30 credits a mood board and 50 a mock. */
+function signIn(answer?: (n: number) => Response | Promise<Response>) {
+  const drawn: Record<string, unknown>[] = [];
+  server = Bun.serve({
+    port: 0,
+    async fetch(req) {
+      const { pathname } = new URL(req.url);
+      if (pathname === "/v1/assets/models") {
+        return Response.json({
+          models: [model("sketch", 30), model("study", 50), model("grand", 200, true)],
+          defaults: { moodboard: "sketch", mock: "study" },
+          unlocked: false,
+        });
+      }
+      if (req.method === "GET") {
+        return Response.json({ intents: [kindOf("moodboard", "3:2"), kindOf("mock", "9:16")] });
+      }
+      const body = (await req.json()) as Record<string, unknown>;
+      drawn.push(body);
+      if (answer) return answer(drawn.length);
+      return Response.json({
+        id: `g${drawn.length}`,
+        intent: body.intent,
+        model: body.model ?? "sketch",
+        chargedMicros: body.intent === "mock" ? 50_000 : 30_000,
+        balanceMicros: 900_000,
+        assets: [{ kind: "image", dataUrl: `data:image/png;base64,${PNG_1X1}` }],
+      });
+    },
+  });
+  cloud = { url: `http://localhost:${server.port}`, token: "vlk_test" };
+  return drawn;
+}
 
 async function call(name: string, args: Record<string, unknown> = {}) {
   const mcp = new McpServer({ name: "test", version: "0.0.0" });
-  registerSketchbookTools(mcp, t.ctx, undefined, "http://127.0.0.1:7399");
+  registerSketchbookTools(mcp, t.ctx, cloud, "http://127.0.0.1:7399");
   const tools = (mcp as unknown as { _registeredTools: Record<string, { handler: ToolHandler }> })
     ._registeredTools;
   const result = await (tools[name] as { handler: ToolHandler }).handler(args, {});
@@ -127,6 +193,57 @@ test("build_sketchbook makes the named direction's Look and board, and sets the 
   const unknown = await call("build_sketchbook", { directions: ["nope"] });
   expect(unknown.isError).toBe(true);
   expect(unknown.text).toContain('\\"poster\\", \\"ledger\\"');
+});
+
+test("what the person says in the chat is recorded, and the next step follows it", async () => {
+  t = await testContext();
+  const start = await call("update_sketchbook", { brief: BRIEF });
+  expect(String(start.body.next)).toContain("They can answer here instead");
+  const { body } = await call("update_sketchbook", {
+    directionCount: 3,
+    scope: "custom",
+    changes: "A bolder hero",
+    stage: "directions",
+  });
+  expect(String(body.next)).toStartWith("Propose three directions");
+  expect(String(body.next)).toContain('The person said what to change: "A bolder hero"');
+});
+
+test("another sketchbook starts beside the first, and a refused start leaves none behind", async () => {
+  t = await testContext();
+  const first = await call("update_sketchbook", { brief: BRIEF });
+  const second = await call("update_sketchbook", { new: true, subject: "look" });
+  expect(second.body.id).not.toBe(first.body.id);
+  expect(await listSketchbooks(t.root)).toHaveLength(2);
+  const both = await call("update_sketchbook", { new: true, id: first.body.id });
+  expect(both.isError).toBe(true);
+  // A page's brief has to name the page.
+  const refused = await call("update_sketchbook", { new: true, brief: { ...BRIEF, page: "" } });
+  expect(refused.isError).toBe(true);
+  expect(await listSketchbooks(t.root)).toHaveLength(2);
+});
+
+test("get_sketchbook says what an image costs, on the person's model, before one is drawn", async () => {
+  t = await testContext();
+  signIn();
+  await call("update_sketchbook", { brief: BRIEF, models: { moodboard: "study" } });
+  const { body } = await call("get_sketchbook");
+  expect(body.kinds).toMatchObject([
+    { kind: "moodboard", credits: 50 },
+    { kind: "mock", credits: 50 },
+  ]);
+  expect(body.models).toBeUndefined();
+  expect(body.cannotDraw).toBeUndefined();
+  const listed = await call("get_sketchbook", { models: true });
+  expect(listed.body.models).toContainEqual({
+    id: "grand",
+    label: "grand",
+    credits: 200,
+    kinds: ["moodboard", "mock"],
+    locked: "needs a first credit purchase",
+  });
+  cloud = undefined;
+  expect(String((await call("get_sketchbook")).body.cannotDraw)).toContain("velloo login");
 });
 
 test("the screens step says whether paid images were allowed", async () => {

@@ -99,7 +99,7 @@ function scopeWords(sketchbook: SketchbookFile): string {
 
 /** The brief done, the person reads it before any direction is proposed. */
 const STOP_AFTER_BRIEF =
-  "then stop: the person reads the brief on the canvas, corrects anything that's wrong and picks how many directions to see. Don't propose directions until they ask. The guide is velloo://guide/sketchbook.";
+  "then stop: the person reads the brief, on the canvas or as you sum it up here, corrects anything that's wrong and picks how many directions to see. Don't propose directions until they ask. The guide is velloo://guide/sketchbook.";
 
 function briefWords(sketchbook: SketchbookFile): string {
   if (sketchbook.subject === "look") {
@@ -183,20 +183,23 @@ export function nextStep(
   if (!sketchbook.brief) return briefStep(sketchbook);
   const active = activeDirections(sketchbook);
   const asked =
-    "Draw or revise images only when the person asks (generate_sketchbook); every one costs their credits.";
+    "Draw or revise images only when the person asks (generate_sketchbook); every one costs their credits, so say the price first (get_sketchbook's `kinds`).";
   // Past the directions step a change to one is still its own proposal: an eval
   // run asked to change a direction's tokens here made it a theme Look instead,
   // which is the person's step, and left the proposal as it was.
   const revise =
     "When they ask to change a direction or its tokens, revise it in the sketchbook (update_sketchbook { directions: [{ id, proposal: { tokens, fonts } }] }), not a theme: a Look is made from it only on the person's say.";
+  // The canvas is one place to choose; a person in a chat app may only ever be in the chat.
+  const build =
+    "When they name the directions to design screens from, build_sketchbook { directions, count, generateImages }.";
   switch (sketchbook.stage) {
     case "brief":
     case "directions": {
-      const pick = `stop, tell the person to pick directions and the inspiration to draw for them on the canvas${at}, and wait: don't draw images or move the stage on yourself.`;
+      const pick = `stop, tell the person to pick directions and the inspiration to draw for them on the canvas${at}, and wait: don't draw images or move the stage on yourself. They can answer here instead: describe each direction in a line, record what they keep (update_sketchbook { directions: [{ id, picked }] }), say what an image costs before drawing one they ask for (get_sketchbook's \`kinds\`), or go straight to screens. ${build}`;
       if (active.length === 0) {
         // The person reads the brief and picks how many directions first.
         if (sketchbook.stage === "brief") {
-          return `The brief is written: stop, tell the person to read it on the canvas${at}, correct anything that's wrong and pick how many directions to see, and wait for them to ask.`;
+          return `The brief is written: stop, tell the person to read it on the canvas${at}, correct anything that's wrong and pick how many directions to see, and wait for them to ask. They can answer here instead: sum the brief up for them, record what they say (update_sketchbook { directionCount, stage: "directions" }; also scope: "layout" with the \`look\` to keep, or scope: "custom" with \`changes\` in their words), and go on from the \`next\` it returns.`;
         }
         return keepsLook(sketchbook)
           ? `${proposeStep(sketchbook)}${fromReferences(sketchbook)}`
@@ -205,9 +208,9 @@ export function nextStep(
       if (keepsLook(sketchbook)) {
         const unsketched = active.filter((d) => !d.sketch);
         if (unsketched.length > 0) {
-          return `Sketch ${unsketched.map((d) => d.id).join(", ")}. ${sketchStep(sketchbook)} Then stop, tell the person to compare the layouts on the canvas${at} and keep the ones worth designing, and wait.`;
+          return `Sketch ${unsketched.map((d) => d.id).join(", ")}. ${sketchStep(sketchbook)} Then stop, tell the person to compare the layouts on the canvas${at} and keep the ones worth designing, and wait. ${build}`;
         }
-        return `Every direction has its layout sketch: stop, tell the person to compare them on the canvas${at} and keep the ones worth designing, and wait. When they ask to change one, revise its words and its sketch (compose on the same screen).`;
+        return `Every direction has its layout sketch: stop, tell the person to compare them on the canvas${at} and keep the ones worth designing, and wait. When they ask to change one, revise its words and its sketch (compose on the same screen). ${build}`;
       }
       const unproposed = active.filter((d) => !d.proposal);
       if (unproposed.length > 0) {
@@ -227,9 +230,9 @@ export function nextStep(
       return `Every direction has its proposal: ${pick} Revise a direction or its proposal when they ask (update_sketchbook { directions: [{ id, … }] }).`;
     }
     case "inspiration":
-      return `The person draws inspiration on the canvas${at}, then mocks or the screens. ${asked} ${revise}`;
+      return `The person draws inspiration on the canvas${at} or asks you for it here, then mocks or the screens. ${asked} ${build} ${revise}`;
     case "mocks":
-      return `The person picks the directions to design screens from on the canvas${at}, and how many screens each. ${asked} ${revise}`;
+      return `The person picks the directions to design screens from on the canvas${at} or here, and how many screens each. ${asked} ${build} ${revise}`;
     case "screens": {
       const unbuilt = unbuiltDirections(sketchbook);
       if (unbuilt.length > 0) return buildStep(sketchbook, unbuilt, at);

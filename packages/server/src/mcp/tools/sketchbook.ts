@@ -6,11 +6,13 @@ import {
   type ContrastPair,
   DirectionPatchSchema,
   GenerateSketchbookBodySchema,
+  MICROS_PER_CREDIT,
   overTarget,
   ReferencePatchSchema,
   type UpdateSketchbookBody,
   UpdateSketchbookBodySchema,
 } from "@velloo/protocol";
+import { vellooCommand } from "@velloo/renderer/velloo-command";
 import {
   findSketchbookImage,
   keptLook,
@@ -19,15 +21,15 @@ import {
 } from "@velloo/schema";
 import { z } from "zod";
 import type { CloudAuth } from "../../cloud.ts";
-import { fetchSketchbookKinds } from "../../cloud-generate.ts";
 import { themeByName } from "../../design-folder.ts";
 import type { MutationContext } from "../../mutations/index.ts";
 import { buildSketchbook } from "../../sketchbook/build.ts";
 import { outputStatus } from "../../sketchbook/links.ts";
 import { nextStep } from "../../sketchbook/next.ts";
-import { PROMPTED_KINDS } from "../../sketchbook/prompts.ts";
+import { fetchSketchbookOffer, imagePrice, type SketchbookOffer } from "../../sketchbook/offer.ts";
 import {
   createSketchbook,
+  deleteSketchbook,
   generateSketchbook,
   listSketchbooks,
   sketchbookState,
@@ -185,30 +187,29 @@ function withFiles(ctx: MutationContext, sketchbook: SketchbookFile) {
 const ID_ARG = z.string().optional().describe("Which sketchbook; default the one changed last");
 
 /**
- * What the agent writes. The rest is the person's to set on the canvas: the
- * page and origin they start from, how many directions and what they may change, their model, inspiration, mock and paid-image picks,
- * the Agent-tab session and a pasted image's data.
+ * What the agent writes: the brief and the directions, and the person's own
+ * choices when they say them in the chat rather than on the canvas. A person
+ * who never opens the canvas (Claude Desktop's chat) has no other way to make
+ * them. Left to the canvas are the Agent-tab session and a pasted image's data.
  */
-const AGENT_UPDATE = UpdateSketchbookBodySchema.omit({
-  agentSession: true,
-  models: true,
-  inspiration: true,
-  mockCount: true,
-  screenCount: true,
-  generateImages: true,
-  origin: true,
-  page: true,
-  directionCount: true,
-  scope: true,
-  changes: true,
-  references: true,
-}).shape;
+const {
+  agentSession: _session,
+  references: _references,
+  ...AGENT_UPDATE
+} = UpdateSketchbookBodySchema.shape;
+const PERSONS_CHOICE = "The person's, only as they said it.";
 const AGENT_REFERENCE = ReferencePatchSchema.omit({ data: true });
 
 /** The sketchbook a call means: the one named, else the one changed last. */
 async function resolveId(root: string, id: string | undefined): Promise<string | null> {
   return id ?? (await listSketchbooks(root))[0]?.id ?? null;
 }
+
+/** Why no image can be drawn now, and what the person can do about it. */
+const cannotDraw = (offer: SketchbookOffer): string =>
+  offer.signedOut
+    ? `Drawing images needs the person signed in: they run \`${vellooCommand("login")}\`. Everything else works without it.`
+    : (offer.problem ?? "");
 
 /** An image inlined in the result is capped: a mood board can be several megabytes. */
 const MAX_INLINE_BYTES = 3 * 1024 * 1024;
@@ -223,10 +224,11 @@ export function registerSketchbookTools(
     "get_sketchbook",
     {
       description:
-        "Read the sketchbook: the brief, the person's `references`, the directions and their images (each with its `file` on disk: open it to look), the `kinds` the cloud draws, and `next`, what to do now. Guide: velloo://guide/sketchbook.",
+        "Read the sketchbook: the brief, the person's `references`, the directions and their images (each with its `file` on disk: open it to look), the `kinds` the cloud draws with the credits one image costs, and `next`, what to do now. Guide: velloo://guide/sketchbook.",
       inputSchema: {
         id: ID_ARG,
         inline: z.array(z.string()).max(3).optional().describe("Image paths to also return inline"),
+        models: z.boolean().optional().describe("List the image models and their prices too"),
       },
     },
     async (args): Promise<McpResult> => {
@@ -264,11 +266,31 @@ export function registerSketchbookTools(
       const others = (await listSketchbooks(root))
         .filter((o) => o.id !== state.id)
         .map((o) => ({ id: o.id, name: o.name, stage: o.stage }));
-      const { kinds } = await fetchSketchbookKinds(cloud, PROMPTED_KINDS);
+      const offer = await fetchSketchbookOffer(cloud);
       const body = {
         ...state,
         sketchbook: withFiles(ctx, state.sketchbook),
-        kinds: kinds.map((k) => ({ kind: k.intent, label: k.label, aspects: k.aspects })),
+        kinds: offer.kinds.map((k) => {
+          const price = imagePrice(offer, state.sketchbook, k.intent);
+          return {
+            kind: k.intent,
+            label: k.label,
+            aspects: k.aspects,
+            ...(price === undefined ? {} : { credits: price / MICROS_PER_CREDIT }),
+          };
+        }),
+        ...(offer.problem ? { cannotDraw: cannotDraw(offer) } : {}),
+        ...(args.models
+          ? {
+              models: offer.models.map((m) => ({
+                id: m.id,
+                label: m.label,
+                credits: m.priceMicros / MICROS_PER_CREDIT,
+                kinds: m.intents,
+                ...(m.locked ? { locked: "needs a first credit purchase" } : {}),
+              })),
+            }
+          : {}),
         ...(others.length ? { others } : {}),
         next: nextStep(state, canvasUrl, failingAA(ctx, state.sketchbook)),
       };
@@ -280,10 +302,12 @@ export function registerSketchbookTools(
     "update_sketchbook",
     {
       description:
-        "Write the sketchbook, starting one if there is none: the `brief` (product, page, its real copy top to bottom), `directions` (a new one needs `title`, `description` — the look in words an image model can draw, palette in hex — and `layout`), `stage`, and `references` the person likes (`{ url | path, note }`). Each direction's `proposal` (set_theme's tokens + fonts) is answered with its pairs under AA. Under `scope: \"layout\"` a direction has no proposal; its `sketch` is a screen you compose.",
+        "Write the sketchbook, starting one if there is none: the `brief` (product, page, its real copy top to bottom), `directions` (a new one needs `title`, `description` — the look in words an image model can draw, palette in hex — and `layout`), `stage`, and `references` the person likes (`{ url | path, note }`). Each direction's `proposal` (set_theme's tokens + fonts) is answered with its pairs under AA. Under `scope: \"layout\"` a direction has no proposal; its `sketch` is a screen you compose. Choices the person makes in the chat go here too, never ones you make for them: `directionCount`, `scope`, `changes`, `picked` and `dropped`, `inspiration`, `models`, `mockCount`, `screenCount`, `generateImages`.",
       inputSchema: {
         id: ID_ARG,
+        new: z.boolean().optional().describe("Start another sketchbook beside the ones there"),
         ...AGENT_UPDATE,
+        generateImages: AGENT_UPDATE.generateImages.describe(PERSONS_CHOICE),
         directions: z
           .array(DirectionPatchSchema)
           .max(12)
@@ -292,17 +316,28 @@ export function registerSketchbookTools(
         references: z.array(AGENT_REFERENCE).max(12).optional(),
       },
     },
-    async ({ id: named, ...args }) => {
+    async ({ id: named, new: another, ...args }) => {
       const root = ctx.folder.root;
       const body = UpdateSketchbookBodySchema.omit({ agentSession: true }).parse(args);
-      let id = await resolveId(root, named);
-      if (!id) {
-        const made = await createSketchbook(ctx, {});
+      if (another && named) {
+        return errorResult(
+          "update_sketchbook: `new` starts a sketchbook and `id` names one that exists; send one.",
+        );
+      }
+      let id = another ? null : await resolveId(root, named);
+      const starting = id === null;
+      if (id === null) {
+        // Only what a start can't take back later: a Look's origin is read from the app here.
+        const made = await createSketchbook(ctx, body.subject ? { subject: body.subject } : {});
         if (!made.ok) return toMcp(made);
         id = made.value.id;
       }
       const r = await updateSketchbook(ctx, id, body);
-      if (!r.ok) return toMcp(r);
+      if (!r.ok) {
+        // A refused first write leaves no empty sketchbook behind for the next one to find.
+        if (starting) await deleteSketchbook(ctx, id);
+        return toMcp(r);
+      }
       const state = await sketchbookState(root, id);
       const proposed = new Set(body.directions?.filter((p) => p.proposal).map((p) => p.id));
       const kept = keptPairs(ctx, r.value);
@@ -349,7 +384,7 @@ export function registerSketchbookTools(
     "generate_sketchbook",
     {
       description:
-        "Draw sketchbook images — **paid from the user's credits**: relay the returned cost and balance. `kind` is moodboard, mock or another of get_sketchbook's `kinds`; `revise: { image, instruction }` redraws one image with a change. The person usually draws from the canvas: do it when asked, and pass `model` only when they picked one.",
+        "Draw sketchbook images — **paid from the user's credits**: relay the returned cost and balance. `kind` is moodboard, mock or another of get_sketchbook's `kinds`; `revise: { image, instruction }` redraws one image with a change. Do it when the person asks, having told them the price (get_sketchbook's `kinds`), and pass `model` only when they picked one.",
       inputSchema: { id: ID_ARG, ...GenerateSketchbookBodySchema.shape },
     },
     async ({ id: named, ...args }) => {
