@@ -119,9 +119,10 @@ needs a browser lives in a `*.e2e.test.ts` file — that name is how `test:brows
 Chromium build — the capture-session suite drives a *headed* browser, which the
 `--only-shell` install `velloo browser install` uses cannot open.
 
-The repo's hooks (`.githooks/`, enabled with `git config core.hooksPath .githooks`)
-run this list for you: `pre-commit` runs the lint, and
-`pre-push` runs the whole `checks` job — typecheck, lint, knip, the MCP context
+The repo's hooks (`.githooks/`) run this list for you: `pre-commit` runs the lint,
+and `bun install` enables it (`scripts/install-git-hooks.ts`) unless the clone already
+has a pre-commit hook or a `core.hooksPath`; `pre-push` is opt-in, with
+`git config core.hooksPath .githooks`, and runs the whole `checks` job — typecheck, lint, knip, the MCP context
 budget, the canvas build, and the suite under `--randomize`. Either can be skipped for one
 invocation with `--no-verify`.
 

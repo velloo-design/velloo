@@ -10,7 +10,7 @@
     "packages/*"
   ],
   "scripts": {
-    "postinstall": "bun packages/shadcn-snapshot/build.ts",
+    "postinstall": "bun packages/shadcn-snapshot/build.ts && bun scripts/install-git-hooks.ts",
     "build": "bun --filter='*' run build",
     "typecheck": "tsc -b && tsc -p tsconfig.scripts.json",
     "lint": "biome check .",

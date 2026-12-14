@@ -36,7 +36,7 @@ Velloo is a Bun workspaces monorepo, so you need [Bun](https://bun.sh) 1.4.5
 — the version pinned by `packageManager` in [`package.json`](./package.json).
 
 ```bash
-bun install                                    # also builds the snapshot manifest
+bun install                                    # also builds the snapshot manifest, enables the lint hook
 bun run --cwd packages/canvas build            # build the canvas SPA
 bun run velloo init /tmp/velloo-smoke
 bun run velloo run /tmp/velloo-smoke           # canvas on :7300
@@ -44,8 +44,13 @@ bun run velloo run /tmp/velloo-smoke           # canvas on :7300
 
 The screenshot path needs Chromium once: `bun run velloo browser install`.
 
-Optionally, let git run the same checks CI does — lint on commit, the full
-`checks` job on push:
+`bun install` also enables a pre-commit hook that runs `bun run lint`, the same
+lint and formatting check CI runs. If it stops a commit, run `bun run lint:fix`,
+stage the changes and commit again. To skip it once, use `git commit --no-verify`.
+If you already have a pre-commit hook or your own `core.hooksPath`, it is left
+alone, so run the lint yourself.
+
+Optionally, run CI's full `checks` job before each push too:
 
 ```bash
 git config core.hooksPath .githooks
@@ -63,7 +68,10 @@ bun run test          # bun test --parallel
 ```
 
 `bun run verify` runs all of them, plus the MCP context budget, in one go.
-`bun run lint:fix` and `bun run format` fix most style issues automatically.
+If lint fails, `bun run lint:fix` fixes most formatting and style issues.
+
+CI on a pull request from a fork waits for a maintainer to approve the run, so
+running these first saves you a round trip.
 
 Other ways to run the tests:
 

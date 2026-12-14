@@ -3,7 +3,7 @@
 # Repo pre-commit gate: run the same lint CI runs, so a formatting or
 # organize-imports nit can't reach GitHub and fail the workflow.
 #
-# Enable once per clone with `git config core.hooksPath .githooks`.
+# `bun install` enables this one (scripts/install-git-hooks.ts).
 # Bypass a single commit with `git commit --no-verify`.
 #
 set -euo pipefail
