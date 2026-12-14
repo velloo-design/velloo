@@ -196,7 +196,7 @@ async function readFileOf(root: string, id: string): Promise<Read | null> {
   }
   try {
     const parsed = SketchbookFileSchema.safeParse(JSON.parse(raw));
-    if (parsed.success) return { sketchbook: parsed.data };
+    if (parsed.success) return { sketchbook: withoutDeletedScreens(root, parsed.data) };
     return {
       sketchbook: EMPTY_SKETCHBOOK,
       problem: `${DIR}/${id}.json doesn't match the schema: ${parsed.error.issues[0]?.message ?? "invalid"}`,
@@ -204,6 +204,20 @@ async function readFileOf(root: string, id: string): Promise<Read | null> {
   } catch {
     return { sketchbook: EMPTY_SKETCHBOOK, problem: `${DIR}/${id}.json isn't valid JSON` };
   }
+}
+
+/**
+ * An output outlives its screen: the agent tidies away a scratch screen it
+ * composed on a build board, or the person deletes one they didn't like. Left
+ * in, it filled the place of the screen still to design, and `next` sent the
+ * agent to a screen that isn't there. Judged on read, so undoing the delete
+ * brings the record back with it.
+ */
+function withoutDeletedScreens(root: string, sketchbook: SketchbookFile): SketchbookFile {
+  const outputs = sketchbook.outputs.filter((o) =>
+    existsSync(join(root, "screens", `${o.screen}.json`)),
+  );
+  return outputs.length === sketchbook.outputs.length ? sketchbook : { ...sketchbook, outputs };
 }
 
 export async function readSketchbook(root: string, id: string): Promise<Read | null> {

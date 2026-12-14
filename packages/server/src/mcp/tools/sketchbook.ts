@@ -384,6 +384,14 @@ export function registerSketchbookTools(
       const state = await sketchbookState(root, id);
       const proposed = new Set(body.directions?.filter((p) => p.proposal).map((p) => p.id));
       const kept = keptPairs(ctx, r.value);
+      // The last screen recorded, or the choices handed back with every one designed:
+      // `nextStep` would ask for them all over again.
+      const finished =
+        (body.outputs !== undefined || body.agentDecides === null) &&
+        r.value.stage === "screens" &&
+        !r.value.agentDecides &&
+        r.value.outputs.length > 0 &&
+        screensOwed(r.value) === 0;
       const warnings = [...longFields(body), ...customDrift(ctx, r.value, proposed)];
       return jsonResult({
         id,
@@ -397,10 +405,9 @@ export function registerSketchbookTools(
         ...(warnings.length > 0 ? { warnings } : {}),
         ...(state
           ? {
-              next:
-                body.outputs && !r.value.agentDecides && screensOwed(r.value) === 0
-                  ? recordedStep(state, where)
-                  : nextStep(state, where, failingAA(ctx, state.sketchbook)),
+              next: finished
+                ? recordedStep(state, where)
+                : nextStep(state, where, failingAA(ctx, state.sketchbook)),
             }
           : {}),
       });

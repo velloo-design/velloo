@@ -213,7 +213,7 @@ export function recordedStep(state: SketchbookState, where: NextWhere = {}): str
     Object.values(state.sketchbook.buildBoards)
       .map((b) => `board ${b}`)
       .join(", ") || "their boards"
-  } on the canvas${at}.`;
+  } on the canvas${at}.${state.sketchbook.generateImages === true ? "" : " Ask before drawing any more images."}`;
 }
 
 /** What is still missing from the proposals of `active`, or null when every one is whole. */
