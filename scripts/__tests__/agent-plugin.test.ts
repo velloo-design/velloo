@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { delimiter, join, resolve } from "node:path";
 import {
   buildAgentPlugin,
   MARKETPLACE,
@@ -25,7 +25,16 @@ describe("the public agent plugin", () => {
 
   test("starts the same MCP server from every format", () => {
     const launch = mcpLaunch(VERSION);
-    expect(launch.args.at(-1)).toBe("mcp");
+    expect(launch.command).toBe("npx");
+    // Without `-y` npx waits for an answer no one can give; without the retry
+    // flags an offline start outlasts the agent's limit.
+    expect(launch.args).toEqual([
+      "-y",
+      "--fetch-retry-mintimeout=500",
+      "--fetch-retry-maxtimeout=2000",
+      `velloo@${OLDEST_PLUGIN_CLI} - ${VERSION}`,
+      "mcp",
+    ]);
     expect(json("mcp.json").mcpServers.velloo).toEqual({ type: "stdio", ...launch });
     expect(json(".mcp.json").mcpServers.velloo).toEqual(launch);
     expect(json("mcp_config.json").mcpServers.velloo).toEqual(launch);
@@ -42,6 +51,59 @@ describe("the public agent plugin", () => {
     expect(allows("0.10.0")).toBe(false);
     expect(allows("1.2.4")).toBe(false);
     expect(range(OLDEST_PLUGIN_CLI)).toBe(OLDEST_PLUGIN_CLI);
+    // npm would answer a range with `latest`, the stable release.
+    expect(range("1.3.0-dev.1")).toBe("1.3.0-dev.1");
+  });
+
+  // The range has spaces in it, and on Windows npx is a batch file started
+  // through cmd.exe. This goes through the MCP SDK's own launcher, as most
+  // agents do, to a stand-in npx that records what reached it.
+  test("hands npx the version range as one argument", async () => {
+    const dir = join(tmpdir(), `velloo-agent-plugin-npx-${process.pid}`);
+    mkdirSync(dir, { recursive: true });
+    const record = join(dir, "record.ts");
+    const seen = join(dir, "args.json");
+    writeFileSync(
+      record,
+      `await Bun.write(${JSON.stringify(seen)}, JSON.stringify(process.argv.slice(2)));`,
+    );
+    if (process.platform === "win32") {
+      writeFileSync(join(dir, "npx.cmd"), `@"${process.execPath}" "${record}" %*\r\n`);
+    } else {
+      writeFileSync(join(dir, "npx"), `#!/bin/sh\nexec "${process.execPath}" "${record}" "$@"\n`, {
+        mode: 0o755,
+      });
+    }
+
+    const stdio = Bun.resolveSync(
+      "@modelcontextprotocol/sdk/client/stdio.js",
+      join(repoRoot, "packages/server"),
+    );
+    const { StdioClientTransport } = (await import(stdio)) as {
+      StdioClientTransport: new (server: {
+        command: string;
+        args: string[];
+        env: Record<string, string>;
+      }) => { start(): Promise<void>; close(): Promise<void>; onclose?: () => void };
+    };
+    const launch = mcpLaunch(VERSION);
+    const transport = new StdioClientTransport({
+      ...launch,
+      env: { PATH: `${dir}${delimiter}${process.env.PATH ?? ""}` },
+    });
+    const closed = new Promise<void>((done) => {
+      transport.onclose = done;
+    });
+    await transport.start();
+    await closed;
+    expect(JSON.parse(readFileSync(seen, "utf8"))).toEqual(launch.args);
+  });
+
+  test("explains the npm fallback only where there is one", () => {
+    expect(readFileSync(join(out, "README.md"), "utf8")).toContain("min-release-age");
+    const exact = join(tmpdir(), `velloo-agent-plugin-exact-${process.pid}`);
+    buildAgentPlugin(OLDEST_PLUGIN_CLI, exact);
+    expect(readFileSync(join(exact, "README.md"), "utf8")).not.toContain("min-release-age");
   });
 
   test("stamps the release version into every manifest", () => {

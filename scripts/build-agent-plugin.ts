@@ -46,17 +46,15 @@ export const OLDEST_PLUGIN_CLI = "0.11.0";
  * then fails with ETARGET, and the plugin has no server for that long. With a
  * range npm takes the newest release the person's own setting allows, and this
  * one whenever nothing hides it. (`min-release-age-exclude` is no way out: npx
- * ignores it, as of npm 12.0.2.)
+ * ignores it, as of npm 12.0.2.) A prerelease stays exact: npm answers a range
+ * with the version tagged `latest` when that fits, which would be the stable one.
  *
  * npx looks a range up on every start, where an exact version came straight
  * from its cache. Offline, npm's default retries hold that up for 70 seconds,
  * past the time agents give a server to start; these bring it to about three.
  */
 export function mcpLaunch(version: string): { command: string; args: string[] } {
-  const spec =
-    Bun.semver.order(version, OLDEST_PLUGIN_CLI) > 0
-      ? `${OLDEST_PLUGIN_CLI} - ${version}`
-      : version;
+  const spec = fallsBack(version) ? `${OLDEST_PLUGIN_CLI} - ${version}` : version;
   return {
     command: "npx",
     args: [
@@ -67,6 +65,11 @@ export function mcpLaunch(version: string): { command: string; args: string[] } 
       "mcp",
     ],
   };
+}
+
+/** Whether a plugin of this version may start an older CLI — see {@link mcpLaunch}. */
+function fallsBack(version: string): boolean {
+  return !version.includes("-") && Bun.semver.order(version, OLDEST_PLUGIN_CLI) > 0;
 }
 
 export function buildAgentPlugin(version: string, out: string): void {
@@ -177,6 +180,12 @@ export function buildAgentPlugin(version: string, out: string): void {
 }
 
 function readme(version: string): string {
+  const fallback = fallsBack(version)
+    ? `If your npm holds back new releases (\`min-release-age\`), the server runs the newest one your
+setting allows, back to ${OLDEST_PLUGIN_CLI}, and moves to ${version} once that is old enough.
+
+`
+    : "";
   return `# Velloo plugin
 
 [Velloo](https://velloo.design) is a local design canvas for your coding agent. The agent
@@ -252,13 +261,11 @@ it into your agent.
 ## Get started
 
 The MCP server runs Velloo ${version} from npm through \`npx\`, so Node.js 18 or later is the
-only requirement; the first start downloads it. If your npm holds back new releases
-(\`min-release-age\`), it runs the newest one your setting allows, back to
-${OLDEST_PLUGIN_CLI}, and moves to ${version} once that is old enough. In your project, ask your agent to
+only requirement; the first start downloads it. In your project, ask your agent to
 **set up Velloo for this app** (\`/velloo:setup\` where your agent has commands). When the
 project has no design yet, the agent asks you, then creates one with \`velloo init\`.
 
-If you already ran \`velloo connect\` for an agent, it wired the same server into that
+${fallback}If you already ran \`velloo connect\` for an agent, it wired the same server into that
 agent's own config. Use one or the other there, so the agent doesn't see Velloo's tools
 twice.
 

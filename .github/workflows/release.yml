@@ -159,7 +159,7 @@ jobs:
 
       # Agents install Velloo's plugin from velloo-design/velloo-plugin: one
       # generated folder per release, tagged vX.Y.Z (Gemini's gallery and
-      # awesome-copilot read the tag). It pins this npm version, so it follows
+      # awesome-copilot read the tag). It starts this npm version, so it follows
       # npm. The push uses a deploy key that can write to that one repository;
       # a failure here doesn't fail a release that is already out.
       - name: Agent plugin check
