@@ -1,3 +1,4 @@
+import type { FreePlan } from "@velloo/protocol";
 import type { AgentProviderInfo } from "@velloo/protocol/agent";
 import type {
   InitCapture,
@@ -16,6 +17,7 @@ import {
   Box,
   Check,
   ChevronDown,
+  Coins,
   ExternalLink,
   FolderGit2,
   FolderOpen,
@@ -1036,29 +1038,44 @@ function ConnectStep({
 
 const PRICING_URL = "https://velloo.design/pricing/";
 
-/** What a free Velloo Cloud account adds to the canvas, which needs none. */
-const FREE: { icon: ReactNode; title: string; body: string }[] = [
-  {
-    icon: <Link2 />,
-    title: "3 live share links",
-    body: "Publish a board, and anyone with the link sees it just as your canvas shows it.",
-  },
-  {
-    icon: <MessageSquare />,
-    title: "Reviewers comment free",
-    body: "Invite teammates and guests to pin comments on what you publish.",
-  },
-  {
-    icon: <Bot />,
-    title: "Comments come back",
-    body: "Their threads land on your canvas, and your agent can answer and resolve them.",
-  },
-  {
-    icon: <HardDrive />,
-    title: "250 MB of storage",
-    body: "For the boards you publish and the images in them.",
-  },
-];
+const MB = 1024 * 1024;
+
+function storageSize(bytes: number): string {
+  const mb = Math.max(1, Math.round(bytes / MB));
+  return mb >= 1024 ? `${Math.round((mb / 1024) * 10) / 10} GB` : `${mb} MB`;
+}
+
+/**
+ * What a free Velloo Cloud account adds to the canvas, which needs none. The
+ * amounts are the cloud's to say; without one, the line stands without it.
+ */
+function freeFeatures(plan: FreePlan): { icon: ReactNode; title: string; body: string }[] {
+  const { shareLinks, storageBytes } = plan;
+  return [
+    {
+      icon: <Link2 />,
+      title: shareLinks
+        ? `${shareLinks} live share ${shareLinks === 1 ? "link" : "links"}`
+        : "Live share links",
+      body: "Publish a board, and anyone with the link sees it just as your canvas shows it.",
+    },
+    {
+      icon: <MessageSquare />,
+      title: "Reviewers comment free",
+      body: "Invite teammates and guests to pin comments on what you publish.",
+    },
+    {
+      icon: <Bot />,
+      title: "Comments come back",
+      body: "Their threads land on your canvas, and your agent can answer and resolve them.",
+    },
+    {
+      icon: <HardDrive />,
+      title: storageBytes ? `${storageSize(storageBytes)} of storage` : "Storage included",
+      body: "For the boards you publish and the images in them.",
+    },
+  ];
+}
 
 /** How often a sign-in in progress is checked; the approval happens in another tab. */
 const SIGN_IN_POLL_MS = 1500;
@@ -1135,6 +1152,9 @@ function CloudStep({
   const cancel = async () => setStatus(await init.cancelSignIn().catch(() => status));
 
   const signedIn = status !== null && loginAttemptSucceeded(status) && status.verified !== false;
+  const plan = status?.freePlan ?? {};
+  // For people without an account; someone whose sign-in expired has one.
+  const offer = status?.loggedIn ? undefined : status?.initOffer;
   return (
     <>
       <Heading
@@ -1147,8 +1167,8 @@ function CloudStep({
       />
       <SharePreview />
       <ul className="mt-6 grid gap-x-6 gap-y-4 sm:grid-cols-2">
-        {FREE.map((item) => (
-          <li key={item.title} className="flex gap-3">
+        {freeFeatures(plan).map((item) => (
+          <li key={item.body} className="flex gap-3">
             <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/12 text-primary [&_svg]:size-4">
               {item.icon}
             </span>
@@ -1160,8 +1180,11 @@ function CloudStep({
         ))}
       </ul>
       <p className="mt-4 text-xs text-muted-foreground">
-        Free forever. Free links expire 90 days after their last publish; Team and Business add
-        private links and shared workspaces.{" "}
+        Free forever.{" "}
+        {plan.linkDays
+          ? `Free links expire ${plan.linkDays} ${plan.linkDays === 1 ? "day" : "days"} after their last publish. `
+          : null}
+        Team and Business add private links and shared workspaces.{" "}
         <a
           className="font-medium text-foreground underline underline-offset-4"
           href={PRICING_URL}
@@ -1202,25 +1225,36 @@ function CloudStep({
             </div>
           </div>
         ) : (
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="flex flex-1 flex-col gap-0.5">
-              <span className="text-sm font-medium">
-                {status.loggedIn && status.verified === false
-                  ? "Your sign-in has expired"
-                  : "Get a free account"}
-              </span>
-              <span className="text-xs text-muted-foreground">
-                Takes a minute in your browser. No card needed.
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button variant="ghost" onClick={() => void signIn()} disabled={starting}>
-                Sign in
-              </Button>
-              <Button onClick={() => void signIn()} disabled={starting}>
-                {starting ? <Spinner /> : null}
-                Sign up free
-              </Button>
+          <div className="flex flex-col gap-4">
+            {offer ? (
+              <p className="flex items-start gap-3 border-b pb-4" data-testid="init-cloud-offer">
+                <Coins aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-primary" />
+                <span className="flex flex-col gap-0.5">
+                  <span className="text-sm font-medium">{offer.title}</span>
+                  <span className="text-xs text-muted-foreground text-pretty">{offer.body}</span>
+                </span>
+              </p>
+            ) : null}
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="flex flex-1 flex-col gap-0.5">
+                <span className="text-sm font-medium">
+                  {status.loggedIn && status.verified === false
+                    ? "Your sign-in has expired"
+                    : "Get a free account"}
+                </span>
+                <span className="text-xs text-muted-foreground">
+                  Takes a minute in your browser. No card needed.
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Button variant="ghost" onClick={() => void signIn()} disabled={starting}>
+                  Sign in
+                </Button>
+                <Button onClick={() => void signIn()} disabled={starting}>
+                  {starting ? <Spinner /> : null}
+                  Sign up free
+                </Button>
+              </div>
             </div>
           </div>
         )}

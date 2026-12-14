@@ -1,3 +1,4 @@
+import type { FreePlan, InitOffer } from "@velloo/protocol";
 import { postJson } from "./http.ts";
 
 export interface CloudAccount {
@@ -23,6 +24,10 @@ export interface AuthStatus {
   cloudUrl?: string;
   /** User-facing home advertised by that cloud; falls back to the API origin. */
   appUrl?: string;
+  /** What a free account includes, as that cloud enforces it. */
+  freePlan?: FreePlan;
+  /** What that cloud is promoting to people without an account. */
+  initOffer?: InitOffer;
   account?: CloudAccount;
   /** false = the cloud rejected the stored token; null = it couldn't be asked. */
   verified: boolean | null;

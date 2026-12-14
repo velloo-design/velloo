@@ -1,4 +1,4 @@
-import type { BoardLimit, CloudAccount, CloudTeam } from "@velloo/protocol";
+import type { BoardLimit, CloudAccount, CloudTeam, FreePlan, InitOffer } from "@velloo/protocol";
 import type { ComponentProvider } from "@velloo/provider";
 import type { DesignFolder } from "./design-folder.ts";
 
@@ -70,6 +70,10 @@ export interface CanvasAuthStatus {
    * back to the API origin when the cloud doesn't name one.
    */
   appUrl?: string;
+  /** What a free account includes, from the same config; absent from an older cloud. */
+  freePlan?: FreePlan;
+  /** What the cloud is promoting to people without an account, when it is. */
+  initOffer?: InitOffer;
   account?: CanvasAccount;
   /**
    * The cloud's verdict on the stored token: true = accepted, false = rejected

@@ -5,7 +5,12 @@
  * A from-source run (`bun run velloo`, no define) falls back to localhost.
  * `VELLOO_CLOUD_URL` (or a command's `--url`) always overrides at runtime.
  */
-import { AuthConfigResponseSchema, cloudJson, HealthResponseSchema } from "@velloo/protocol";
+import {
+  type AuthConfig,
+  AuthConfigResponseSchema,
+  cloudJson,
+  HealthResponseSchema,
+} from "@velloo/protocol";
 
 declare const __VELLOO_DEFAULT_CLOUD_URL__: string;
 
@@ -26,34 +31,42 @@ function cloudOrigin(baseUrl: string): string {
   return new URL(baseUrl).origin;
 }
 
+/** The cloud's public config; null when it can't be reached or read. */
+export async function fetchCloudConfig(
+  baseUrl: string,
+  timeoutMs = CONFIG_TIMEOUT_MS,
+): Promise<AuthConfig | null> {
+  try {
+    const res = await fetch(`${cloudOrigin(baseUrl)}/v1/auth/config`, {
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return null;
+    const config = await cloudJson(res, AuthConfigResponseSchema, "reading the cloud's config");
+    return config.ok ? config.value : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * User-facing velloo-cloud home. The cloud advertises it on `GET /v1/auth/config`
  * (`APP_BASE_URL` there). When that's missing — local, a custom single-host
  * cloud, or an older server — the API origin is the home: those setups serve
  * UI and API together, and a hosted API-only host 301s UI paths to the app.
  */
-export async function fetchCloudAppUrl(
-  baseUrl: string,
-  timeoutMs = CONFIG_TIMEOUT_MS,
-): Promise<string> {
+export function cloudAppUrl(baseUrl: string, config: AuthConfig | null): string {
   const fallback = cloudOrigin(baseUrl);
-  let res: Response;
+  if (config?.appUrl === undefined) return fallback;
   try {
-    res = await fetch(`${fallback}/v1/auth/config`, {
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-  } catch {
-    return fallback;
-  }
-  if (!res.ok) return fallback;
-  const config = await cloudJson(res, AuthConfigResponseSchema, "reading the cloud's config");
-  if (!config.ok || config.value.appUrl === undefined) return fallback;
-  try {
-    const advertised = new URL(config.value.appUrl).origin;
+    const advertised = new URL(config.appUrl).origin;
     return isSecureCloudUrl(advertised) ? advertised : fallback;
   } catch {
     return fallback;
   }
+}
+
+export async function fetchCloudAppUrl(baseUrl: string): Promise<string> {
+  return cloudAppUrl(baseUrl, await fetchCloudConfig(baseUrl));
 }
 
 /** Human-facing published-board management page for this cloud. */
