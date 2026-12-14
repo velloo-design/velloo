@@ -24,7 +24,7 @@ describe("the public agent plugin", () => {
     expect(skills(join(out, "skills")).sort()).toEqual(skills(join(repoRoot, "skills")).sort());
   });
 
-  test("starts the MCP server from every format", () => {
+  test("starts the MCP server from every format but Claude Code's", () => {
     const launch = mcpLaunch(VERSION);
     expect(launch.command).toBe("npx");
     // Without `-y` npx waits for an answer no one can give; without the retry
@@ -41,10 +41,11 @@ describe("the public agent plugin", () => {
     expect(json("gemini-extension.json").mcpServers.velloo).toEqual(launch);
   });
 
-  // Anthropic's plugin directory refuses a range, or any npx option but `-y`.
+  // Anthropic's plugin directory refuses a range.
   test("starts exactly this release where Claude Code reads it", () => {
-    expect(exactMcpLaunch(VERSION).args).toEqual(["-y", `velloo@${VERSION}`, "mcp"]);
-    expect(json(".mcp.json").mcpServers.velloo).toEqual(exactMcpLaunch(VERSION));
+    const launch = { command: "npx", args: ["-y", `velloo@${VERSION}`, "mcp"] };
+    expect(exactMcpLaunch(VERSION)).toEqual(launch);
+    expect(json(".mcp.json").mcpServers.velloo).toEqual(launch);
   });
 
   // npm's `min-release-age` hides a new release, and an exact version then
