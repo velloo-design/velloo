@@ -14,6 +14,7 @@ import {
 } from "@velloo/protocol";
 import { vellooCommand } from "@velloo/renderer/velloo-command";
 import {
+  EMPTY_SKETCHBOOK,
   findSketchbookImage,
   keptLook,
   type SketchbookFile,
@@ -27,7 +28,13 @@ import type { MutationContext } from "../../mutations/index.ts";
 import { buildSketchbook } from "../../sketchbook/build.ts";
 import { capLeft } from "../../sketchbook/cap.ts";
 import { outputStatus } from "../../sketchbook/links.ts";
-import { type NextWhere, nextStep, recordedStep, screensOwed } from "../../sketchbook/next.ts";
+import {
+  briefStep,
+  type NextWhere,
+  nextStep,
+  recordedStep,
+  screensOwed,
+} from "../../sketchbook/next.ts";
 import { fetchSketchbookOffer, imagePrice, type SketchbookOffer } from "../../sketchbook/offer.ts";
 import {
   createSketchbook,
@@ -279,7 +286,7 @@ export function registerSketchbookTools(
           ? errorResult(`get_sketchbook: there's no sketchbook "${args.id}".`)
           : jsonResult({
               sketchbook: null,
-              next: "There's no sketchbook yet. The person starts one on the canvas (?view=sketchbook); write to one with update_sketchbook, which starts one when there is none.",
+              next: `There's no sketchbook yet: update_sketchbook starts one, as the person can on the canvas (?view=sketchbook). The brief goes in first and alone, with no direction beside it. Where you can't read their code, write it from the copy they give you, or ask for it. ${briefStep(EMPTY_SKETCHBOOK)}`,
             });
       }
       if (state.problem) return errorResult(`get_sketchbook: ${state.problem}`);

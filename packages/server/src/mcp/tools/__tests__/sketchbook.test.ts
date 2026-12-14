@@ -126,6 +126,8 @@ test("with none yet, the agent is told how one starts", async () => {
   const { body } = await call("get_sketchbook");
   expect(body.sketchbook).toBeNull();
   expect(String(body.next)).toContain("There's no sketchbook yet");
+  // The stop comes with the start: an agent told only how to write one wrote the directions too.
+  expect(String(body.next)).toContain("Don't propose directions until they ask");
 });
 
 test("a fresh sketchbook tells the agent to ask for the page and write the brief", async () => {
