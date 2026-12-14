@@ -12,7 +12,6 @@ import {
   type UpdateSketchbookBody,
   UpdateSketchbookBodySchema,
 } from "@velloo/protocol";
-import { vellooCommand } from "@velloo/renderer/velloo-command";
 import {
   EMPTY_SKETCHBOOK,
   findSketchbookImage,
@@ -24,6 +23,7 @@ import { z } from "zod";
 import type { CloudAuth } from "../../cloud.ts";
 import { themeByName } from "../../design-folder.ts";
 import { fitImage, imageMime } from "../../fit-image.ts";
+import { askToSignIn } from "../../free-account.ts";
 import type { MutationContext } from "../../mutations/index.ts";
 import { buildSketchbook } from "../../sketchbook/build.ts";
 import { capLeft } from "../../sketchbook/cap.ts";
@@ -223,7 +223,7 @@ async function resolveId(root: string, id: string | undefined): Promise<string |
 /** Why no image can be drawn now, and what the person can do about it. */
 const cannotDraw = (offer: SketchbookOffer): string =>
   offer.signedOut
-    ? `Drawing images needs the person signed in: they run \`${vellooCommand("login")}\`. Everything else works without it.`
+    ? `Drawing images needs the person signed in. ${askToSignIn()} Everything else works without it.`
     : (offer.problem ?? "");
 
 /**

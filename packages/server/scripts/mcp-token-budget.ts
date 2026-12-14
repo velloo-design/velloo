@@ -29,8 +29,8 @@ const asJson = process.argv.includes("--json");
 const check = process.argv.includes("--check");
 /** Measured before the compact-surface work; kept here so savings stay visible. */
 const LEGACY_BOOT_TOKENS = 19_610;
-// The full surface as a session gets it: ~20,160, with a thin margin. It was
-// ~19,400 until an agent could run a sketchbook from the chat: the person's
+// The full surface as a session gets it: ~20,490, with a thin margin. It was
+// ~19,700 until an agent could run a sketchbook from the chat: the person's
 // choices on `update_sketchbook`, `build_sketchbook` and `get_guide`. Until
 // the script built sessions through `buildMcpServer` it registered a
 // hand-kept list that had missed nine tools (sketchbook, Look, design
@@ -41,7 +41,7 @@ const LEGACY_BOOT_TOKENS = 19_610;
 //
 // Guide BODIES (`velloo://guide/*`) are not counted here, only the one-line
 // blurb in the resource listing, so prose moved into a guide is free.
-const FULL_BOOT_BUDGET_TOKENS = 20_200;
+const FULL_BOOT_BUDGET_TOKENS = 20_500;
 const GUIDED_BOOT_BUDGET_TOKENS = 4_000;
 /**
  * What a session in a checkout with several designs adds on top: the design

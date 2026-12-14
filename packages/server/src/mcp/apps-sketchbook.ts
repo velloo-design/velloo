@@ -11,7 +11,6 @@ import {
   type SketchbookState,
 } from "@velloo/protocol";
 import { chromiumInstallCmd } from "@velloo/renderer";
-import { vellooCommand } from "@velloo/renderer/velloo-command";
 import type { Result } from "@velloo/result";
 import {
   designDirections,
@@ -29,6 +28,7 @@ import { z } from "zod";
 import type { CloudAuth } from "../cloud.ts";
 import { resolveNamedTheme } from "../design-folder.ts";
 import { fitImage, imageMime } from "../fit-image.ts";
+import { howToSignIn } from "../free-account.ts";
 import type { CanvasBundler } from "../live/canvas-bundler.ts";
 import type { LiveBundler } from "../live/component-bundler.ts";
 import type { MutationError } from "../mutations/errors.ts";
@@ -187,7 +187,7 @@ function viewOf(ctx: MutationContext, state: SketchbookState, offer: SketchbookO
     ...(offer.problem
       ? {
           cannotDraw: offer.signedOut
-            ? `To draw images, sign in once from a terminal: ${vellooCommand("login")}`
+            ? `Drawing images needs a Velloo account. ${howToSignIn()}`
             : offer.problem,
         }
       : {}),
