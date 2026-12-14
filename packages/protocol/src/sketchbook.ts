@@ -215,6 +215,14 @@ export const UpdateSketchbookBodySchema = z.object({
   /** Whether the build may draw the mock's images with paid generation. */
   generateImages: z.boolean().nullable().optional(),
   /**
+   * Hand the sketchbook's choices to the agent, within a cap on the credits
+   * it may spend (0: draw nothing paid); null takes them back.
+   */
+  agentDecides: z
+    .object({ maxCredits: z.number().int().min(0).max(100_000) })
+    .nullable()
+    .optional(),
+  /**
    * Screens built from it, recorded (or rebuilt) by screen: the direction
    * each was designed from, or the image it mostly follows.
    */

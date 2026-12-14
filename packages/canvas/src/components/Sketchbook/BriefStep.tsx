@@ -6,6 +6,7 @@ import { toastError } from "../../toast.ts";
 import { EmptyState } from "../EmptyState.tsx";
 import { Button } from "../ui/button.tsx";
 import { ToggleGroup, ToggleGroupItem } from "../ui/toggle-group.tsx";
+import { DecideForMe } from "./AgentDecides.tsx";
 import { BriefView } from "./BriefView.tsx";
 import { proposeDirections } from "./prompts.ts";
 import { SketchbookMark } from "./SketchbookMark.tsx";
@@ -100,6 +101,7 @@ export function BriefStep() {
               ))}
             </ToggleGroup>
             <div className="flex-1" />
+            {sketchbook.agentDecides ? null : <DecideForMe disabled={asking} />}
             <Button size="sm" onClick={() => void propose()} disabled={asking}>
               <Sparkles />
               Propose{" "}

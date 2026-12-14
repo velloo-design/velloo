@@ -177,6 +177,19 @@ function neverArrived(detail: string): boolean {
 }
 
 /**
+ * Whether a failed generation may have been paid for all the same: the cloud
+ * charges before the image comes back, so a broken connection or an
+ * unreadable answer says nothing about the charge.
+ */
+export function mayHaveBeenCharged(error: GenerateAssetError): boolean {
+  if (error.kind === "Unreachable") return !neverArrived(error.detail);
+  if (error.kind === "HttpFailure") {
+    return error.operation === "generation" && error.detail === "unknown" && error.status >= 500;
+  }
+  return error.kind === "ProtocolViolation";
+}
+
+/**
  * The agent-facing sentence for a failed generation.
  *
  * Not `describeCloudError`: that renders for a person at a terminal ("run

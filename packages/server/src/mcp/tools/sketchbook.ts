@@ -25,6 +25,7 @@ import { themeByName } from "../../design-folder.ts";
 import { fitImage, imageMime } from "../../fit-image.ts";
 import type { MutationContext } from "../../mutations/index.ts";
 import { buildSketchbook } from "../../sketchbook/build.ts";
+import { capLeft } from "../../sketchbook/cap.ts";
 import { outputStatus } from "../../sketchbook/links.ts";
 import { nextStep } from "../../sketchbook/next.ts";
 import { fetchSketchbookOffer, imagePrice, type SketchbookOffer } from "../../sketchbook/offer.ts";
@@ -174,8 +175,13 @@ function failingAA(ctx: MutationContext, sketchbook: SketchbookFile): string[] {
 function withFiles(ctx: MutationContext, sketchbook: SketchbookFile) {
   const file = (path: string) => join(ctx.folder.root, path);
   const kept = keptPairs(ctx, sketchbook);
+  const decides = sketchbook.agentDecides;
   return {
     ...sketchbook,
+    agentDecides: decides && {
+      maxCredits: decides.maxCredits,
+      creditsLeft: capLeft(decides) / MICROS_PER_CREDIT,
+    },
     directions: sketchbook.directions.map((d) => ({
       ...d,
       images: d.images.map((i) => ({ ...i, file: file(i.path) })),
@@ -334,6 +340,9 @@ export function registerSketchbookTools(
         new: z.boolean().optional().describe("Start another sketchbook beside the ones there"),
         ...AGENT_UPDATE,
         generateImages: AGENT_UPDATE.generateImages.describe(PERSONS_CHOICE),
+        agentDecides: AGENT_UPDATE.agentDecides.describe(
+          "Only when the person hands you the choices, with the credits they allow; null once done",
+        ),
         directions: z
           .array(DirectionPatchSchema)
           .max(12)
@@ -417,7 +426,9 @@ export function registerSketchbookTools(
       const root = ctx.folder.root;
       const id = await resolveId(root, named);
       if (!id) return errorResult("generate_sketchbook: there's no sketchbook yet.");
-      const r = await generateSketchbook(ctx, cloud, id, GenerateSketchbookBodySchema.parse(args));
+      const r = await generateSketchbook(ctx, cloud, id, GenerateSketchbookBodySchema.parse(args), {
+        byAgent: true,
+      });
       if (!r.ok) return toMcp(r);
       const state = await sketchbookState(root, id);
       return jsonResult({

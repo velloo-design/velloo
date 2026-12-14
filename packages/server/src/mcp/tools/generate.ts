@@ -1,10 +1,16 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import type { CloudAuth } from "../../cloud.ts";
-import { describeGenerateFailure, generateAsset } from "../../cloud-generate.ts";
+import {
+  describeGenerateFailure,
+  fetchIntentCatalog,
+  generateAsset,
+  mayHaveBeenCharged,
+} from "../../cloud-generate.ts";
 import type { MutationContext } from "../../mutations/index.ts";
+import { decidingSketchbook, holdCredits, settleCredits } from "../../sketchbook/sketchbook.ts";
 import { imageryStyle, withImageryStyle } from "../../theme/imagery.ts";
-import { errorResult, jsonResult } from "./result.ts";
+import { errorResult, jsonResult, toMcp } from "./result.ts";
 
 /**
  * `generate_asset` — hosted, credit-metered image/SVG generation via
@@ -73,7 +79,26 @@ export function registerGenerateTools(
         { prompt, intent, aspect, count, reference, filename },
         imageryStyle(ctx, boardId),
       );
+      // Art for a sketchbook the person told the agent to decide on comes out of its cap.
+      const deciding = await decidingSketchbook(ctx, boardId);
+      let held = 0;
+      let price = 0;
+      if (deciding) {
+        const catalog = await fetchIntentCatalog(cloud);
+        if (!catalog.ok) {
+          return errorResult(`generate_asset: ${describeGenerateFailure(catalog.error)}`);
+        }
+        const listed = catalog.value.intents.find((i) => i.intent === intent)?.priceMicros;
+        price = (listed ?? 0) * (count ?? 1);
+        const hold = await holdCredits(ctx, deciding, listed === undefined ? undefined : price);
+        if (!hold.ok) return toMcp(hold);
+        held = hold.value;
+      }
       const r = await generateAsset(ctx.folder.root, cloud, styled.req);
+      if (deciding) {
+        const charged = r.ok ? r.value.chargedMicros : mayHaveBeenCharged(r.error) ? price : 0;
+        await settleCredits(ctx, deciding, held, charged);
+      }
       if (!r.ok) return errorResult(`generate_asset: ${describeGenerateFailure(r.error)}`);
       return jsonResult(styled.said ? { ...r.value, imagery: styled.said } : r.value);
     },

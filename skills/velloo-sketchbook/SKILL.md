@@ -32,6 +32,13 @@ it.
   an inspiration image, or the direction alone). Give them the canvas link
   and let them drive; don't draw images or move the stage on unasked. Every
   image costs their credits.
+- **Or they choose in the chat.** Someone who answers here never needs the
+  canvas: record what they said with `update_sketchbook`, tell them the price
+  before drawing what they ask for, and go on to screens with
+  `build_sketchbook { directions }`. Record their words, not your guess.
+- **Or they say "you decide".** Then set `agentDecides: { maxCredits }` with
+  the most they allow, go on without stopping, and report your choices and why
+  at the end. Only on their say.
 - **`get_sketchbook`** tells you where things stand and ends with `next`. Read it
   at the start of every turn that touches the sketchbook: the user may have
   changed everything since your last call.

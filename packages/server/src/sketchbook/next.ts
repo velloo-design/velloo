@@ -1,5 +1,8 @@
 import {
+  creditAmount,
+  formatCredits,
   kindLabel,
+  MICROS_PER_CREDIT,
   SKETCHBOOK_LIMITS,
   type SketchbookState,
   sketchbookMax,
@@ -18,6 +21,7 @@ import {
   type SketchbookProposal,
   sketchbookName,
 } from "@velloo/schema";
+import { capLeft } from "./cap.ts";
 import { outputStatus } from "./links.ts";
 
 /**
@@ -32,7 +36,23 @@ function fromReferences(sketchbook: SketchbookFile): string {
 
 /** What writing the brief takes, for the start the person picked on the canvas. */
 export function briefStep(sketchbook: SketchbookFile): string {
-  return briefWords(sketchbook) + fromReferences(sketchbook);
+  const step = briefWords(sketchbook) + fromReferences(sketchbook);
+  if (!sketchbook.agentDecides) return step;
+  return `${decidingWords(sketchbook.agentDecides)} Where this says to ask, take the likeliest reading and note it for your report; ask only if you can't tell what the product is. ${step}`;
+}
+
+/**
+ * The person handed the choices over. Said with every step: an agent that has
+ * read "stop and wait" in the guide or the skill needs telling that this is
+ * the exception, and how much it may spend.
+ */
+function decidingWords(decides: NonNullable<SketchbookFile["agentDecides"]>): string {
+  const left = capLeft(decides);
+  const spend =
+    decides.maxCredits === 0
+      ? "draw no paid images"
+      : `spend at most ${creditAmount(left)} more of the ${formatCredits(decides.maxCredits * MICROS_PER_CREDIT)} they allowed`;
+  return `The person asked you to decide: choose, say in a line why, and go on to the next step without stopping; ${spend}.`;
 }
 
 const NUMBERS = ["one", "two", "three", "four", "five", "six"];
@@ -97,7 +117,11 @@ function scopeWords(sketchbook: SketchbookFile): string {
   return "";
 }
 
-/** The brief done, the person reads it before any direction is proposed. */
+/** The brief done: the person reads it before any direction is proposed, unless the agent decides. */
+const afterBrief = (sketchbook: SketchbookFile) =>
+  sketchbook.agentDecides
+    ? "then go on to the directions: the `next` this write returns says how. The guide is velloo://guide/sketchbook."
+    : STOP_AFTER_BRIEF;
 const STOP_AFTER_BRIEF =
   "then stop: the person reads the brief, on the canvas or as you sum it up here, corrects anything that's wrong and picks how many directions to see. Don't propose directions until they ask. The guide is velloo://guide/sketchbook.";
 
@@ -107,7 +131,7 @@ function briefWords(sketchbook: SketchbookFile): string {
       sketchbook.origin === "new"
         ? "ask what the product is, who it's for and the mood it should have, a few questions at a time"
         : "read what the product is from the codebase, and ask the person the mood they want and what to keep";
-    return `This sketchbook explores a Look, with no page: ${read}; then write the brief (update_sketchbook { brief: { origin, product, notes } }, no page or copy), ${STOP_AFTER_BRIEF}`;
+    return `This sketchbook explores a Look, with no page: ${read}; then write the brief (update_sketchbook { brief: { origin, product, notes } }, no page or copy), ${afterBrief(sketchbook)}`;
   }
   const wishes =
     sketchbook.scope === "layout"
@@ -118,7 +142,7 @@ function briefWords(sketchbook: SketchbookFile): string {
           : ` Put what they want changed in \`notes\`, in at most ${sketchbookMax("notes")} characters of your own that keep every change they ask for: "${sketchbook.changes.trim()}".`
         : "";
   // Both eval models overran these on their first brief; every image prompt carries them.
-  const write = `then write the brief (update_sketchbook { brief: { origin: "existing" | "new", product, page, content, notes } }; \`page\` is a short name of at most ${SKETCHBOOK_LIMITS.page} characters, \`content\` the page's copy in about ${SKETCHBOOK_LIMITS.content}, past which a model that takes shorter prompts gets its end cropped: keep every heading, button and label, shorten long paragraphs).${wishes} Then ${STOP_AFTER_BRIEF.replace(/^then /, "")}`;
+  const write = `then write the brief (update_sketchbook { brief: { origin: "existing" | "new", product, page, content, notes } }; \`page\` is a short name of at most ${SKETCHBOOK_LIMITS.page} characters, \`content\` the page's copy in about ${SKETCHBOOK_LIMITS.content}, past which a model that takes shorter prompts gets its end cropped: keep every heading, button and label, shorten long paragraphs).${wishes} Then ${afterBrief(sketchbook).replace(/^then /, "")}`;
   if (sketchbook.origin === "new") {
     return `The person is starting something new: ask what it is, who it's for and what the first page must say, a few questions at a time; ${write}`;
   }
@@ -169,6 +193,67 @@ function proposalGaps(proposal: SketchbookProposal): string[] {
   return gaps;
 }
 
+/** What is still missing from the proposals of `active`, or null when every one is whole. */
+function finishProposals(
+  active: readonly SketchbookDirection[],
+  underAA: readonly string[],
+): string | null {
+  const unproposed = active.filter((d) => !d.proposal);
+  if (unproposed.length > 0) {
+    return `Propose tokens for ${unproposed.map((d) => d.id).join(", ")}. ${tokensStep()}`;
+  }
+  const partial = active.flatMap((d) => {
+    const gaps = d.proposal ? proposalGaps(d.proposal) : [];
+    return gaps.length > 0 ? [`${d.id} lacks ${gaps.join(", ")}`] : [];
+  });
+  if (partial.length > 0) {
+    return `Finish the proposals: ${partial.join("; ")}. ${tokensStep()}`;
+  }
+  const failing = active.filter((d) => underAA.includes(d.id)).map((d) => d.id);
+  if (failing.length > 0) {
+    return `Fix the pairs under AA in ${failing.join(", ")} (\`underAA\`) and write the proposal again.`;
+  }
+  return null;
+}
+
+/**
+ * The step while the agent decides: the same work as when the person does,
+ * with a choice of its own wherever the sketchbook would stop for theirs, and
+ * a report at the end in place of the stops.
+ */
+function decideStep(state: SketchbookState, at: string, underAA: readonly string[]): string {
+  const { sketchbook } = state;
+  const decides = sketchbook.agentDecides;
+  const active = activeDirections(sketchbook);
+  const kept = keepsLook(sketchbook);
+  if (active.length === 0) {
+    return `${proposeStep(sketchbook)}${kept ? "" : ` ${tokensStep()}`}${fromReferences(sketchbook)}`;
+  }
+  const unsketched = kept ? active.filter((d) => !d.sketch) : [];
+  if (unsketched.length > 0) {
+    return `Sketch ${unsketched.map((d) => d.id).join(", ")}. ${sketchStep(sketchbook)}`;
+  }
+  const unfinished = kept ? null : finishProposals(active, underAA);
+  if (unfinished) return unfinished;
+
+  const design = designDirections(sketchbook);
+  const unbuilt = unbuiltDirections(sketchbook);
+  if (sketchbook.stage !== "screens" || unbuilt.length > 0 || design.length === 0) {
+    const left = decides ? capLeft(decides) : 0;
+    const allow = left > 0 && sketchbook.generateImages !== false;
+    const draw =
+      left > 0
+        ? " If a picture would help you choose or build, draw it first within what is left (generate_sketchbook, its price in get_sketchbook's `kinds`): one mood board or mock for a direction you are keeping rather than one for each, and look at it (`inline`, or its `file`) before drawing another. Keep some of the cap for the screens' photographs. If nothing can be drawn (`cannotDraw`), go on without."
+        : "";
+    return `Choose the direction that answers the brief best, or two when they are a real choice for the person.${draw} Then build_sketchbook { directions: [those], generateImages: ${allow} }: it keeps them, sets the rest aside (the person can bring one back) and says what to design.`;
+  }
+  const owed = design.filter(
+    (d) => sketchbook.outputs.filter((o) => o.direction === d.id).length < sketchbook.screenCount,
+  );
+  if (owed.length > 0) return screensStep(sketchbook);
+  return `Every screen is designed. Screenshot each one, fix what is off, then hand the choices back (update_sketchbook { agentDecides: null }) and report: which direction you chose and why, which you set aside, what you assumed, what is sample data, and the credits spent. Say they can change any of it, here or on the canvas${at}.`;
+}
+
 /**
  * What the agent should do next, from where the sketchbook stands. `underAA`
  * names the directions whose proposal has colour pairs under AA.
@@ -181,6 +266,9 @@ export function nextStep(
   const { sketchbook } = state;
   const at = canvasUrl ? ` (${canvasUrl}/?view=sketchbook&sb=${state.id})` : "";
   if (!sketchbook.brief) return briefStep(sketchbook);
+  if (sketchbook.agentDecides) {
+    return `${decidingWords(sketchbook.agentDecides)} ${decideStep(state, at, underAA)}`;
+  }
   const active = activeDirections(sketchbook);
   const asked =
     "Draw or revise images only when the person asks (generate_sketchbook); every one costs their credits, so say the price first (get_sketchbook's `kinds`).";
@@ -212,21 +300,8 @@ export function nextStep(
         }
         return `Every direction has its layout sketch: stop, tell the person to compare them on the canvas${at} and keep the ones worth designing, and wait. When they ask to change one, revise its words and its sketch (compose on the same screen). ${build}`;
       }
-      const unproposed = active.filter((d) => !d.proposal);
-      if (unproposed.length > 0) {
-        return `Propose tokens for ${unproposed.map((d) => d.id).join(", ")}. ${tokensStep()} Then ${pick}`;
-      }
-      const partial = active.flatMap((d) => {
-        const gaps = d.proposal ? proposalGaps(d.proposal) : [];
-        return gaps.length > 0 ? [`${d.id} lacks ${gaps.join(", ")}`] : [];
-      });
-      if (partial.length > 0) {
-        return `Finish the proposals: ${partial.join("; ")}. ${tokensStep()} Then ${pick}`;
-      }
-      const failing = active.filter((d) => underAA.includes(d.id)).map((d) => d.id);
-      if (failing.length > 0) {
-        return `Fix the pairs under AA in ${failing.join(", ")} (\`underAA\`) and write the proposal again. Then ${pick}`;
-      }
+      const unfinished = finishProposals(active, underAA);
+      if (unfinished) return `${unfinished} Then ${pick}`;
       return `Every direction has its proposal: ${pick} Revise a direction or its proposal when they ask (update_sketchbook { directions: [{ id, … }] }).`;
     }
     case "inspiration":
@@ -349,11 +424,15 @@ export function screensStep(sketchbook: SketchbookFile): string {
       : "",
     "Record each screen as you compose it: update_sketchbook { outputs: [{ screen, direction }] }, adding `image` when it mostly follows one mock; this is how the board leads back here.",
     sketchbook.buildNotes ? `The person added: "${sketchbook.buildNotes}"` : "",
-    sketchbook.generateImages === true
-      ? "They allowed paid images: draw the photographs and illustrations the images show with generate_asset, and relay the cost."
-      : sketchbook.generateImages === false
-        ? "They declined paid images: author simple art with upload_asset or leave clear placeholders."
-        : "Ask before drawing any image with generate_asset: it costs credits.",
+    sketchbook.agentDecides && sketchbook.generateImages !== false
+      ? capLeft(sketchbook.agentDecides) > 0
+        ? "Draw the photographs and illustrations the page needs with generate_asset { boardId: its board }, within the credits left, and author simple art with upload_asset for the rest."
+        : "No credits are left to draw with: author simple art with upload_asset or leave clear placeholders."
+      : sketchbook.generateImages === true
+        ? "They allowed paid images: draw the photographs and illustrations the images show with generate_asset, and relay the cost."
+        : sketchbook.generateImages === false
+          ? "They declined paid images: author simple art with upload_asset or leave clear placeholders."
+          : "Ask before drawing any image with generate_asset: it costs credits.",
   ]
     .filter(Boolean)
     .join(" ");
