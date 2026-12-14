@@ -120,5 +120,6 @@ describe("shellArg", () => {
 
   test("preserves trailing backslashes in a quoted Windows path", () => {
     expect(shellArg("C:\\My Designs\\", "win32")).toBe('"C:\\My Designs\\\\"');
+    expect(shellArg("C:\\My Designs\\\\", "win32")).toBe('"C:\\My Designs\\\\\\\\"');
   });
 });

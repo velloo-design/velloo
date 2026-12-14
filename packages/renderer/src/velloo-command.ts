@@ -32,7 +32,10 @@ export function vellooCommand(subcommand: string, env: VellooCommandEnv = liveEn
 export function shellArg(value: string, platform: NodeJS.Platform = process.platform): string {
   if (platform === "win32") {
     if (/^[A-Za-z0-9_@+=:,./\\~-]+$/.test(value)) return value;
-    return `"${value.replace(/\\+$/, "$&$&")}"`;
+    let suffixStart = value.length;
+    while (suffixStart > 0 && value[suffixStart - 1] === "\\") suffixStart--;
+    const trailingBackslashes = value.slice(suffixStart);
+    return `"${value}${trailingBackslashes}"`;
   }
   if (/^[A-Za-z0-9_@%+=:,./~-]+$/.test(value)) return value;
   return `'${value.replaceAll("'", "'\\''")}'`;
