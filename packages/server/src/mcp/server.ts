@@ -39,6 +39,7 @@ import {
   DEFAULT_MCP_SURFACE,
   type McpSurfaceSelection,
   parseMcpSurfaceUrl,
+  takeEnvelope,
 } from "./surface.ts";
 import { applyToolPolicy, leanToolListing } from "./tool-policy.ts";
 import { registerAssetTools } from "./tools/assets.ts";
@@ -469,6 +470,7 @@ export function buildMcpServer(ctx: MutationContext, opts: SessionServerOptions)
       assetOrigin && trimTrailingSlashes(assetOrigin),
       opts.findBrowser,
     );
+    takeEnvelope(mcp, ["show_screen", "show_sketchbook"]);
   }
   leanToolListing(mcp);
   // Long-form guides live here rather than in tool descriptions: fetched on

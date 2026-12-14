@@ -193,6 +193,29 @@ function proposalGaps(proposal: SketchbookProposal): string[] {
   return gaps;
 }
 
+/** How many screens each direction kept for them is still short of. */
+export function screensOwed(sketchbook: SketchbookFile): number {
+  return designDirections(sketchbook).reduce((n, d) => {
+    const built = sketchbook.outputs.filter((o) => o.direction === d.id).length;
+    return n + Math.max(0, sketchbook.screenCount - built);
+  }, 0);
+}
+
+/**
+ * Said once, for the write that records the last screen asked for: `nextStep`
+ * would describe designing them all over again. Reading the sketchbook later
+ * still does, since a second Build asks for more with the same count.
+ */
+export function recordedStep(state: SketchbookState, where: NextWhere = {}): string {
+  const show = where.inline ? " Show the person each one here with show_screen." : "";
+  const at = where.canvasUrl ? ` (${where.canvasUrl})` : "";
+  return `Every screen asked for is recorded. Screenshot any you haven't looked at and fix what is off, then tell the person what you designed, where you departed from the direction and why, and what on the page is sample data.${show} They are on ${
+    Object.values(state.sketchbook.buildBoards)
+      .map((b) => `board ${b}`)
+      .join(", ") || "their boards"
+  } on the canvas${at}.`;
+}
+
 /** What is still missing from the proposals of `active`, or null when every one is whole. */
 function finishProposals(
   active: readonly SketchbookDirection[],
@@ -246,10 +269,7 @@ function decideStep(state: SketchbookState, at: string, underAA: readonly string
         : "";
     return `Choose the direction that answers the brief best, or two when they are a real choice for the person.${draw} Then build_sketchbook { directions: [those] } (leave generateImages out: the cap is what they allowed, and only while you decide): it keeps them, sets the rest aside (the person can bring one back) and says what to design.`;
   }
-  const owed = design.filter(
-    (d) => sketchbook.outputs.filter((o) => o.direction === d.id).length < sketchbook.screenCount,
-  );
-  if (owed.length > 0) return screensStep(sketchbook);
+  if (screensOwed(sketchbook) > 0) return screensStep(sketchbook);
   return `Every screen is designed. Screenshot each one, fix what is off, then hand the choices back (update_sketchbook { agentDecides: null }) and report: which direction you chose and why, which you set aside, what you assumed, what is sample data, and the credits spent. Say they can change any of it, here or on the canvas${at}.`;
 }
 
@@ -277,6 +297,8 @@ export function nextStep(
   }
   // While the agent decides it stops for nothing, so there is nothing to show yet.
   if (sketchbook.agentDecides) return step;
+  // Said only where there is something for them to choose: proposing is the agent's own work.
+  if (!step.includes("on the canvas")) return step;
   return `${step} Wherever this sends them to the canvas, show_sketchbook { id: "${state.id}" } does it here instead: the same choices as buttons, live in this chat. What they press arrives as their message.`;
 }
 
@@ -302,14 +324,18 @@ function stepOf(
   // The canvas is one place to choose; a person in a chat app may only ever be in the chat.
   const build =
     "When they name the directions to design screens from, build_sketchbook { directions, count, generateImages }.";
+  const handOver =
+    ' If they hand the choosing to you ("you decide", "you pick"), record that first, with the most they allow for images (update_sketchbook { agentDecides: { maxCredits } }; 0 when they named nothing), and go on from the `next` it returns.';
+  const look =
+    "Before you speak of an image, look at it: open its `file`, or get_sketchbook { inline: [path] }.";
   switch (sketchbook.stage) {
     case "brief":
     case "directions": {
-      const pick = `stop, tell the person to pick directions and the inspiration to draw for them on the canvas${at}, and wait: don't draw images or move the stage on yourself. They can answer here instead: describe each direction in a line, record what they keep (update_sketchbook { directions: [{ id, picked }] }), say what an image costs before drawing one they ask for (get_sketchbook's \`kinds\`), or go straight to screens. ${build}`;
+      const pick = `stop, tell the person to pick directions and the inspiration to draw for them on the canvas${at}, and wait: don't draw images or move the stage on yourself. They can answer here instead: describe each direction in a line, record what they keep (update_sketchbook { directions: [{ id, picked }] }), say what an image costs before drawing one they ask for (get_sketchbook's \`kinds\`), or go straight to screens. ${build}${handOver}`;
       if (active.length === 0) {
         // The person reads the brief and picks how many directions first.
         if (sketchbook.stage === "brief") {
-          return `The brief is written: stop, tell the person to read it on the canvas${at}, correct anything that's wrong and pick how many directions to see, and wait for them to ask. They can answer here instead: sum the brief up for them, record what they say (update_sketchbook { directionCount, stage: "directions" }; also scope: "layout" with the \`look\` to keep, or scope: "custom" with \`changes\` in their words), and go on from the \`next\` it returns.`;
+          return `The brief is written: stop, tell the person to read it on the canvas${at}, correct anything that's wrong and pick how many directions to see, and wait for them to ask. They can answer here instead: sum the brief up for them, record what they say (update_sketchbook { directionCount, stage: "directions" }; also scope: "layout" with the \`look\` to keep, or scope: "custom" with \`changes\` in their words), and go on from the \`next\` it returns.${handOver}`;
         }
         return keepsLook(sketchbook)
           ? `${proposeStep(sketchbook)}${fromReferences(sketchbook)}`
@@ -318,18 +344,18 @@ function stepOf(
       if (keepsLook(sketchbook)) {
         const unsketched = active.filter((d) => !d.sketch);
         if (unsketched.length > 0) {
-          return `Sketch ${unsketched.map((d) => d.id).join(", ")}. ${sketchStep(sketchbook)} Then stop, tell the person to compare the layouts on the canvas${at} and keep the ones worth designing, and wait. ${build}`;
+          return `Sketch ${unsketched.map((d) => d.id).join(", ")}. ${sketchStep(sketchbook)} Then stop, tell the person to compare the layouts on the canvas${at} and keep the ones worth designing, and wait. ${build}${handOver}`;
         }
-        return `Every direction has its layout sketch: stop, tell the person to compare them on the canvas${at} and keep the ones worth designing, and wait. When they ask to change one, revise its words and its sketch (compose on the same screen). ${build}`;
+        return `Every direction has its layout sketch: stop, tell the person to compare them on the canvas${at} and keep the ones worth designing, and wait. When they ask to change one, revise its words and its sketch (compose on the same screen). ${build}${handOver}`;
       }
       const unfinished = finishProposals(active, underAA);
       if (unfinished) return `${unfinished} Then ${pick}`;
       return `Every direction has its proposal: ${pick} Revise a direction or its proposal when they ask (update_sketchbook { directions: [{ id, … }] }).`;
     }
     case "inspiration":
-      return `The person draws inspiration on the canvas${at} or asks you for it here, then mocks or the screens. ${asked} ${build} ${revise}`;
+      return `The person draws inspiration on the canvas${at} or asks you for it here, then mocks or the screens. ${asked} ${look} ${build} ${revise}${handOver}`;
     case "mocks":
-      return `The person picks the directions to design screens from on the canvas${at} or here, and how many screens each. ${asked} ${build} ${revise}`;
+      return `The person picks the directions to design screens from on the canvas${at} or here, and how many screens each. ${asked} ${look} ${build} ${revise}${handOver}`;
     case "screens": {
       const unbuilt = unbuiltDirections(sketchbook);
       if (unbuilt.length > 0) return buildStep(sketchbook, unbuilt, at);
@@ -367,7 +393,7 @@ function buildStep(
   const makes = keepsLook(sketchbook)
     ? `the board its screens go on, on the Look "${keptLook(sketchbook)}"`
     : "each one's Look from its tokens and the board its screens go on";
-  return `${names} ${unbuilt.length === 1 ? "has" : "have"} no board to design on yet, so compose nothing. The person picks the directions to design from and how many screens each, on the canvas${at} or here. Once they have said, build_sketchbook { directions: [ids], count, generateImages } makes ${makes} (it costs nothing), and its \`next\` says what to design.`;
+  return `${names} ${unbuilt.length === 1 ? "has" : "have"} no board to design on yet, so compose nothing. The person picks the directions to design from and how many screens each, on the canvas${at} or here. Once they have said, build_sketchbook { directions: [ids], count, generateImages } makes ${makes} (it costs nothing), and its \`next\` says what to design. If they hand the choosing to you, record that first (update_sketchbook { agentDecides: { maxCredits } }).`;
 }
 
 /** Proposing a direction's tokens with its words. */

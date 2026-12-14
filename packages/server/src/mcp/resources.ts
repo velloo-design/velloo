@@ -717,6 +717,12 @@ async function guideText(guide: Guide | undefined, auth: CanvasAuth | undefined)
   return guide ? guide.body + ((await guide.live?.(auth)) ?? "") : "";
 }
 
+/** Every guide's uri, with what it covers. */
+const guideIndex = (): string =>
+  Object.entries(GUIDES)
+    .map(([slug, guide]) => `${guideUri(slug)} — ${guide.blurb}`)
+    .join("\n");
+
 /**
  * The guides as a read, for a client that shows its model no resources: some
  * only let the person attach one, and there a guide named by its uri could
@@ -728,16 +734,20 @@ export function registerGuideTool(mcp: McpServer, auth?: CanvasAuth): void {
   mcp.registerTool(
     "get_guide",
     {
-      description: "Read one velloo://guide/* guide.",
+      description: "Read one velloo://guide/* guide; with no `guide`, what each covers.",
       inputSchema: {
-        guide: z.preprocess(
-          (v) => (typeof v === "string" ? v.replace(/^velloo:\/\/guide\//, "") : v),
-          z.enum(slugs),
-        ),
+        guide: z
+          .preprocess(
+            (v) => (typeof v === "string" ? v.replace(/^velloo:\/\/guide\/?/, "") || undefined : v),
+            z.enum(slugs).optional(),
+          )
+          .optional(),
       },
     },
     async ({ guide }) => ({
-      content: [{ type: "text", text: await guideText(GUIDES[guide], auth) }],
+      content: [
+        { type: "text", text: guide ? await guideText(GUIDES[guide], auth) : guideIndex() },
+      ],
     }),
   );
 }
@@ -773,9 +783,7 @@ export function registerGuideResources(mcp: McpServer, auth?: CanvasAuth): void 
   // looks. An exact uri is matched before a template, so these only ever answer
   // the misses — and a template is not in the listing, so neither costs
   // anything at boot.
-  const index = Object.entries(GUIDES)
-    .map(([slug, guide]) => `${guideUri(slug)} — ${guide.blurb}`)
-    .join("\n");
+  const index = guideIndex();
   mcp.registerResource(
     "guide-index",
     new ResourceTemplate("velloo://guide", { list: undefined }),

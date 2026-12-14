@@ -27,7 +27,7 @@ import type { MutationContext } from "../../mutations/index.ts";
 import { buildSketchbook } from "../../sketchbook/build.ts";
 import { capLeft } from "../../sketchbook/cap.ts";
 import { outputStatus } from "../../sketchbook/links.ts";
-import { type NextWhere, nextStep } from "../../sketchbook/next.ts";
+import { type NextWhere, nextStep, recordedStep, screensOwed } from "../../sketchbook/next.ts";
 import { fetchSketchbookOffer, imagePrice, type SketchbookOffer } from "../../sketchbook/offer.ts";
 import {
   createSketchbook,
@@ -388,7 +388,14 @@ export function registerSketchbookTools(
           ...(d.proposal && proposed.has(d.id) ? { underAA: underAA(ctx, d.proposal, kept) } : {}),
         })),
         ...(warnings.length > 0 ? { warnings } : {}),
-        ...(state ? { next: nextStep(state, where, failingAA(ctx, state.sketchbook)) } : {}),
+        ...(state
+          ? {
+              next:
+                body.outputs && !r.value.agentDecides && screensOwed(r.value) === 0
+                  ? recordedStep(state, where)
+                  : nextStep(state, where, failingAA(ctx, state.sketchbook)),
+            }
+          : {}),
       });
     },
   );
@@ -398,7 +405,13 @@ export function registerSketchbookTools(
     {
       description:
         "Go on to screens: make each kept direction's Look and the board its screens go on, then follow `next`. The canvas's Build, so call it once the person says which `directions` to design from. `generateImages` is whether they allow paid images.",
-      inputSchema: { id: ID_ARG, ...BuildSketchbookBodySchema.shape },
+      inputSchema: {
+        id: ID_ARG,
+        ...BuildSketchbookBodySchema.shape,
+        instructions: BuildSketchbookBodySchema.shape.instructions.describe(
+          "What the person added for the screens, in their words; leave your own plans out",
+        ),
+      },
     },
     async ({ id: named, ...args }) => {
       const root = ctx.folder.root;
@@ -432,8 +445,13 @@ export function registerSketchbookTools(
       });
       if (!r.ok) return toMcp(r);
       const state = await sketchbookState(root, id);
+      const paths = r.value.made.map((m) => m.path).slice(0, 3);
       return jsonResult({
         ...r.value,
+        // Said with the paths: an agent in a chat app took them for files it couldn't open.
+        ...(paths.length > 0
+          ? { toLook: `get_sketchbook { id: "${id}", inline: ${JSON.stringify(paths)} }` }
+          : {}),
         ...(state ? { next: nextStep(state, where, failingAA(ctx, state.sketchbook)) } : {}),
       });
     },

@@ -182,7 +182,7 @@ test("moving the stage to screens doesn't claim a Look and a board nobody made",
 });
 
 test("build_sketchbook makes the named direction's Look and board, and sets the rest aside", async () => {
-  t = await testContext();
+  t = await testContext({ screens: { one: designScreen("one"), two: designScreen("two") } });
   await call("update_sketchbook", {
     brief: BRIEF,
     directions: [PROPOSED, { ...PROPOSED, id: "ledger", title: "Ledger" }],
@@ -206,6 +206,12 @@ test("build_sketchbook makes the named direction's Look and board, and sets the 
   expect(again.body.boards).toEqual(boards);
   expect(String(again.body.next)).toContain("declined paid images");
 
+  // The last screen asked for, recorded: what is left is to tell them, not to design it again.
+  const record = (screen: string) =>
+    call("update_sketchbook", { outputs: [{ screen, direction: "poster" }] });
+  expect(String((await record("one")).body.next)).toContain("Design 2 screens");
+  expect(String((await record("two")).body.next)).toStartWith("Every screen asked for is recorded");
+
   const unknown = await call("build_sketchbook", { directions: ["nope"] });
   expect(unknown.isError).toBe(true);
   expect(unknown.text).toContain('\\"poster\\", \\"ledger\\"');
@@ -215,6 +221,7 @@ test("what the person says in the chat is recorded, and the next step follows it
   t = await testContext();
   const start = await call("update_sketchbook", { brief: BRIEF });
   expect(String(start.body.next)).toContain("They can answer here instead");
+  expect(String(start.body.next)).toContain("agentDecides: { maxCredits }");
   const { body } = await call("update_sketchbook", {
     directionCount: 3,
     scope: "custom",
@@ -488,6 +495,7 @@ describe("when the person says you decide", () => {
     expect(drawn).toHaveLength(0);
     const one = await call("generate_sketchbook", { kind: "moodboard", directions: ["poster"] });
     expect(one.isError).toBe(false);
+    expect(String(one.body.toLook)).toContain("inline: [");
     expect(await spent()).toBe(30_000);
     const { body } = await call("get_sketchbook");
     expect((body.sketchbook as Record<string, unknown>).agentDecides).toEqual({

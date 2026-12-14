@@ -159,9 +159,40 @@ describe("the inline sketchbook view", () => {
       (await session.call("read_velloo", { operation: "get_sketchbook", arguments: {} })).text;
     const here = await open();
     expect(await next(here)).toContain("show_sketchbook { id:");
+    // Proposing is the agent's own work: there is nothing to show them yet.
+    await updateSketchbook(t.ctx, here.id, { stage: "directions" });
+    expect(await next(here)).not.toContain("show_sketchbook");
     await t.cleanup();
     const elsewhere = await open(undefined, false);
     expect(await next(elsewhere)).not.toContain("show_sketchbook");
+  });
+
+  test("takes the envelope the other tools take, as an object or as text", async () => {
+    const { call, id } = await open();
+    for (const args of [{ arguments: { id } }, { arguments: JSON.stringify({ id }) }]) {
+      expect((await call("show_sketchbook", args)).data).toMatchObject({ id });
+    }
+    // Anything else is still the tool's own to refuse.
+    expect((await call("show_sketchbook", { arguments: { id }, more: 1 })).isError).toBe(true);
+  });
+
+  test("a sketchbook under way is named where an agent looks for work, until it is done", async () => {
+    const { call, id } = await open();
+    const listed = async (operation: string) =>
+      JSON.parse((await call("read_velloo", { operation, arguments: {} })).text);
+    expect((await listed("list_boards")).sketchbooks).toEqual([
+      { id, name: "Home", stage: "brief" },
+    ]);
+    expect((await listed("list_screens")).sketchbooksNote).toContain("get_sketchbook { id }");
+    await updateSketchbook(t.ctx, id, { stage: "screens" });
+    expect((await listed("list_boards")).sketchbooks).toBeUndefined();
+  });
+
+  test("the guides list themselves when none is named", async () => {
+    const { call } = await open();
+    const { text, isError } = await call("read_velloo", { operation: "get_guide", arguments: {} });
+    expect(isError).toBe(false);
+    expect(text).toContain("velloo://guide/sketchbook — ");
   });
 
   test("the state is sent once, then only when it changes", async () => {
