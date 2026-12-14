@@ -2,7 +2,7 @@
 /**
  * Assemble the public agent plugin: one folder that installs into Claude Code,
  * Codex, Cursor, GitHub Copilot, Gemini CLI, Antigravity and the agents that
- * read their formats (Factory Droid, Devin, Kiro), published by the release
+ * read their formats (Grok Build, Factory Droid, Devin, Kiro), published by the release
  * workflow to velloo-design/velloo-plugin.
  *
  *   bun scripts/build-agent-plugin.ts --version 0.11.0 [--out <dir>]
@@ -11,9 +11,10 @@
  * `velloo connect` installs (skills/, plugins/claude/velloo, plugins/gemini).
  * What differs is the MCP server: connect wires `velloo mcp` into each agent's
  * own config, while an installed plugin has to bring it along, so every
- * manifest here starts it through npx, pinned to this release. Each format
- * reads only its own files, so they share one root: the Agent Plugins
- * `plugin.json` + `mcp.json` (Codex, Copilot, Cursor, Kiro), `.claude-plugin/`
+ * manifest here starts it through npx, at this release (`mcpLaunch`, or
+ * `exactMcpLaunch` for `.mcp.json`). Each format reads only its own files, so
+ * they share one root: the Agent Plugins `plugin.json` + `mcp.json` (Codex,
+ * Copilot, Cursor, Kiro), `.claude-plugin/`
  * + `.mcp.json`, `.cursor-plugin/`, `.antigravity-plugin/` + `mcp_config.json`,
  * and `gemini-extension.json`, which Gemini's gallery requires at a repo root.
  */
@@ -35,9 +36,53 @@ const HOMEPAGE = "https://velloo.design";
 const REPOSITORY = `https://github.com/${PLUGIN_REPO}`;
 const LICENSE = "Apache-2.0";
 
-/** The MCP server every manifest starts: the CLI from npm, at this release. */
-export function mcpLaunch(version: string): { command: string; args: string[] } {
+/** The first release whose `velloo mcp` starts in a project with no design, as a plugin's must. */
+export const OLDEST_PLUGIN_CLI = "0.11.0";
+
+/**
+ * The MCP server as `.mcp.json` starts it, for Claude Code, Grok Build and any
+ * other agent that reads Claude Code's plugin format: this exact release.
+ * Anthropic's plugin directory refuses a version range there ("Can't confirm
+ * which code runs"), and `claude plugin validate` doesn't catch one. The cost is
+ * that npm's `min-release-age` keeps the server from starting there for a
+ * release's first days, which {@link mcpLaunch} avoids in the other formats.
+ */
+export function exactMcpLaunch(version: string): { command: string; args: string[] } {
   return { command: "npx", args: ["-y", `velloo@${version}`, "mcp"] };
+}
+
+/**
+ * The MCP server every other manifest starts: the CLI from npm, at this release.
+ *
+ * It is asked for as a range ending at this release, not as the exact version:
+ * npm's `min-release-age` hides a release for its first days, an exact version
+ * then fails with ETARGET, and the plugin has no server for that long. With a
+ * range npm takes the newest release the person's own setting allows, and this
+ * one whenever nothing hides it. (`min-release-age-exclude` is no way out: npx
+ * ignores it, as of npm 12.0.2.) A prerelease stays exact: npm answers a range
+ * with the version tagged `latest` when that fits, which would be the stable one.
+ *
+ * npx looks a range up on every start, where an exact version came straight
+ * from its cache. Offline, npm's default retries hold that up for 70 seconds,
+ * past the time agents give a server to start; these bring it to about three.
+ */
+export function mcpLaunch(version: string): { command: string; args: string[] } {
+  const spec = fallsBack(version) ? `${OLDEST_PLUGIN_CLI} - ${version}` : version;
+  return {
+    command: "npx",
+    args: [
+      "-y",
+      "--fetch-retry-mintimeout=500",
+      "--fetch-retry-maxtimeout=2000",
+      `velloo@${spec}`,
+      "mcp",
+    ],
+  };
+}
+
+/** Whether a plugin of this version may start an older CLI — see {@link mcpLaunch}. */
+function fallsBack(version: string): boolean {
+  return !version.includes("-") && Bun.semver.order(version, OLDEST_PLUGIN_CLI) > 0;
 }
 
 export function buildAgentPlugin(version: string, out: string): void {
@@ -91,7 +136,7 @@ export function buildAgentPlugin(version: string, out: string): void {
   // Claude Code, and the agents that read its marketplace (Copilot CLI,
   // Factory Droid, Devin).
   write(".claude-plugin/plugin.json", common);
-  write(".mcp.json", { mcpServers: { velloo: launch } });
+  write(".mcp.json", { mcpServers: { velloo: exactMcpLaunch(version) } });
   write(".claude-plugin/marketplace.json", {
     name: MARKETPLACE,
     owner: AUTHOR,
@@ -150,6 +195,13 @@ export function buildAgentPlugin(version: string, out: string): void {
 }
 
 function readme(version: string): string {
+  const fallback = fallsBack(version)
+    ? `- **If your npm holds back new releases** (\`min-release-age\`), the server runs the newest one
+  your setting allows, back to ${OLDEST_PLUGIN_CLI}, and moves to ${version} once that is old enough. Claude
+  Code, Grok Build and other agents that read Claude Code's plugin format ask for exactly
+  ${version}, so there the server starts once your setting allows that version.
+`
+    : "";
   return `# Velloo plugin
 
 **Decide the design with your agent.**
@@ -206,6 +258,14 @@ gemini extensions install https://github.com/${PLUGIN_REPO}
 agy plugin install https://github.com/${PLUGIN_REPO}
 \`\`\`
 
+**Grok Build**
+
+\`\`\`bash
+grok plugin install ${PLUGIN_REPO} --trust
+\`\`\`
+
+\`--trust\` lets Grok start the plugin's MCP server.
+
 **Factory Droid**
 
 \`\`\`bash
@@ -257,9 +317,9 @@ anywhere.
 
 ## Good to know
 
-- **Node.js 18 or newer** is the only requirement. The plugin starts Velloo with
-  \`npx -y velloo@${version} mcp\`; the first start downloads it.
-- **Add the CLI for the terminal.** The plugin puts no \`velloo\` on your \`PATH\`. For
+- **Node.js 18 or newer** is the only requirement. The plugin runs Velloo ${version} from
+  npm through \`npx\`; the first start downloads it.
+${fallback}- **Add the CLI for the terminal.** The plugin puts no \`velloo\` on your \`PATH\`. For
   \`velloo run\`, \`login\`, \`publish\` and \`upgrade\`, run \`npm install -g velloo@${version}\`, and
   keep the two on the same version.
 - **One setup per agent.** If you already ran \`velloo connect\` for an agent, it wired the same
@@ -268,6 +328,27 @@ anywhere.
 This is version ${version}. The plugin is generated from
 [velloo-design/velloo](https://github.com/velloo-design/velloo) on every release; open issues
 and pull requests there.
+
+## What it runs and sends
+
+- **On your machine:** the MCP server, and a canvas it serves to your browser on
+  \`127.0.0.1\`. Designs are files in your project, or under \`~/.velloo\` if you choose to
+  keep them outside it. There are no hooks, no account is needed, and there is no telemetry.
+- **Your app's components:** the canvas loads them from your project and runs them in your
+  browser, so a design shows the real ones.
+- **Your coding agent:** the canvas's Agent tab starts the Codex, Claude Code or other agent
+  already installed on your machine, only when you start a session there. Velloo never
+  answers an approval request for you; only its own tools are approved in advance.
+- **Web pages:** comparing a screen with your running app, or capturing a page, opens the
+  address you or your agent gives in a browser on your machine.
+- **npm:** \`npx\` downloads the [\`velloo\`](https://www.npmjs.com/package/velloo) package.
+  Velloo checks for a new release at most once a day, anonymously;
+  \`VELLOO_DISABLE_UPDATE_CHECK=1\` turns that off.
+- **Google Fonts:** a design whose theme uses a Google font loads it from there.
+- **A headless browser**, for screenshots, is downloaded only when you run
+  \`velloo browser install\`.
+- **Velloo Cloud:** optional, and used only once you sign in: to publish a design you choose
+  to share, read the comments on it, generate images, or send feedback you approved.
 
 ## License
 
