@@ -521,6 +521,11 @@ const ARGUMENT_REWRITES: Record<
       ? { ...rest, boardIds: [boardId] }
       : args;
   },
+  // `{ name: "sketchbook" }`, `{ uri: "velloo://guide/sketchbook" }`.
+  get_guide: (args) => {
+    const { name, slug, uri, guide = name ?? slug ?? uri, ...rest } = args;
+    return guide === undefined ? args : { ...rest, guide };
+  },
   // `get_look { name }`: a Look is a theme, named as one.
   get_theme: (args) => {
     const { name, look, theme, ...rest } = args;

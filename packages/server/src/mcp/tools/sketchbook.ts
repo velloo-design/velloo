@@ -22,6 +22,7 @@ import {
 import { z } from "zod";
 import type { CloudAuth } from "../../cloud.ts";
 import { themeByName } from "../../design-folder.ts";
+import { fitImage, imageMime } from "../../fit-image.ts";
 import type { MutationContext } from "../../mutations/index.ts";
 import { buildSketchbook } from "../../sketchbook/build.ts";
 import { outputStatus } from "../../sketchbook/links.ts";
@@ -43,6 +44,7 @@ import {
   proposalContrast,
 } from "../../theme/proposal.ts";
 import { errorResult, jsonResult, type McpContent, type McpResult, toMcp } from "./result.ts";
+import { browserErrorMessage } from "./screenshot-helpers.ts";
 
 /**
  * The sketchbook: a design's look explored in images before it is built. The
@@ -211,8 +213,34 @@ const cannotDraw = (offer: SketchbookOffer): string =>
     ? `Drawing images needs the person signed in: they run \`${vellooCommand("login")}\`. Everything else works without it.`
     : (offer.problem ?? "");
 
-/** An image inlined in the result is capped: a mood board can be several megabytes. */
-const MAX_INLINE_BYTES = 3 * 1024 * 1024;
+/**
+ * What every image in one result may come to, base64-encoded: a mood board can
+ * be several megabytes, and a chat client with no file to open instead has
+ * only this. Larger ones are shrunk to their share of it.
+ */
+const INLINE_BUDGET = 1_000_000;
+/** With no browser to shrink it in, the largest image sent as it is. */
+const MAX_UNSHRUNK_BYTES = 3 * 1024 * 1024;
+
+/** An image for a result: as it is when it is small enough, else drawn smaller. */
+async function inlineImage(
+  path: string,
+  bytes: Buffer,
+  budget: number,
+): Promise<McpContent | string> {
+  const mimeType = imageMime(path);
+  let why = "it couldn't be made small enough to send";
+  try {
+    const fitted = await fitImage(bytes, mimeType, budget);
+    if (fitted) return { type: "image", ...fitted };
+  } catch (e) {
+    why = browserErrorMessage(e) ?? (e instanceof Error ? e.message : String(e));
+  }
+  if (bytes.length <= MAX_UNSHRUNK_BYTES) {
+    return { type: "image", data: bytes.toString("base64"), mimeType };
+  }
+  return `"${path}" is ${(bytes.length / 1048576).toFixed(1)} MB and can't be inlined: ${why}`;
+}
 
 export function registerSketchbookTools(
   mcp: McpServer,
@@ -227,7 +255,11 @@ export function registerSketchbookTools(
         "Read the sketchbook: the brief, the person's `references`, the directions and their images (each with its `file` on disk: open it to look), the `kinds` the cloud draws with the credits one image costs, and `next`, what to do now. Guide: velloo://guide/sketchbook.",
       inputSchema: {
         id: ID_ARG,
-        inline: z.array(z.string()).max(3).optional().describe("Image paths to also return inline"),
+        inline: z
+          .array(z.string())
+          .max(3)
+          .optional()
+          .describe("Image paths to also return inline, to look at without opening a file"),
         models: z.boolean().optional().describe("List the image models and their prices too"),
       },
     },
@@ -252,16 +284,10 @@ export function registerSketchbookTools(
         if (!known) return errorResult(`get_sketchbook: "${path}" isn't a sketchbook image.`);
         const bytes = await readFile(join(ctx.folder.root, path)).catch(() => null);
         if (!bytes) return errorResult(`get_sketchbook: "${path}" is missing on disk.`);
-        if (bytes.length > MAX_INLINE_BYTES) {
-          return errorResult(
-            `get_sketchbook: "${path}" is ${(bytes.length / 1048576).toFixed(1)} MB, too large to inline; open its file instead.`,
-          );
-        }
-        images.push({
-          type: "image",
-          data: bytes.toString("base64"),
-          mimeType: /\.jpe?g$/i.test(path) ? "image/jpeg" : "image/png",
-        });
+        const budget = Math.floor(INLINE_BUDGET / (args.inline?.length ?? 1));
+        const image = await inlineImage(path, bytes, budget);
+        if (typeof image === "string") return errorResult(`get_sketchbook: ${image}`);
+        images.push(image);
       }
       const others = (await listSketchbooks(root))
         .filter((o) => o.id !== state.id)

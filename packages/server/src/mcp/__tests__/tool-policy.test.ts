@@ -9,6 +9,7 @@ import { createProvider as createShadcnProvider } from "@velloo/shadcn-snapshot"
 import { loadDesignFolder } from "../../design-folder.ts";
 import type { MutationContext } from "../../mutations/index.ts";
 import { registerScreenViewApp } from "../apps.ts";
+import { registerGuideTool } from "../resources.ts";
 import { applyToolPolicy, TOOL_ANNOTATIONS } from "../tool-policy.ts";
 import { registerAssetTools } from "../tools/assets.ts";
 import { registerBatchTool } from "../tools/batch.ts";
@@ -137,6 +138,7 @@ beforeAll(async () => {
   registerSketchbookTools(mcp, ctx, { url: "https://cloud.invalid" });
   registerLookTools(mcp, ctx);
   registerPublishTools(mcp, ctx, { canvasOpen: () => false }, undefined);
+  registerGuideTool(mcp);
   // Registered only in an HTML folder.
   registerHostFileTools(mcp, ctx);
   // Registered only for a host that renders MCP Apps.

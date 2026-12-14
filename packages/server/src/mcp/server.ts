@@ -31,7 +31,7 @@ import {
   type SessionDesigns,
   sessionDesigns,
 } from "./designs.ts";
-import { registerGuideResources } from "./resources.ts";
+import { registerGuideResources, registerGuideTool } from "./resources.ts";
 import {
   applyMcpToolSurface,
   DEFAULT_MCP_SURFACE,
@@ -211,7 +211,7 @@ const BIG_STROKES =
   'Read `list_components` and `get_theme` first. `compose` takes the JSX you\'d write for the app (`const` data, `.map`, `cond && <X />`, a page `file`); `get_screen { mode: "jsx" }` reads it back.';
 
 const FINISH =
-  "Prefer theme tokens and library families to `Box` stacks, `screenshot` before calling it done, hand off with `emit_code`. Guides: the `velloo://guide/*` resources.";
+  "Prefer theme tokens and library families to `Box` stacks, `screenshot` before calling it done, hand off with `emit_code`. Guides (`velloo://guide/*`): `get_guide`.";
 
 const FULL_HEAD = [
   INTRO_LINE,
@@ -438,6 +438,7 @@ export function buildMcpServer(ctx: MutationContext, opts: SessionServerOptions)
     opts.publishing ?? { canvasOpen: () => false },
     assetOrigin && trimTrailingSlashes(assetOrigin),
   );
+  registerGuideTool(mcp, opts.publishing?.auth);
   if (designs) registerDesignTools(mcp, ctx, designs);
   toolSurface.finish();
   // Only for a host that draws the view: anywhere else `show_screen` returns a

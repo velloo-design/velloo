@@ -45,6 +45,7 @@ export const TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   get_board: read,
   get_capture: read,
   get_comment_thread: read,
+  get_guide: read,
   get_screen: read,
   get_snippet: read,
   get_theme: read,
