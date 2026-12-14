@@ -445,7 +445,9 @@ describe("starting unbound, as an agent plugin's server does", () => {
         arguments: { path: "/work/app" },
       });
       expect(result.isError).toBe(true);
-      expect(texts(result)).toEqual(["No Velloo design in /work/app."]);
+      expect(texts(result).map((text) => JSON.parse(text))).toEqual([
+        { kind: "OpenDesignFailed", message: "No Velloo design in /work/app." },
+      ]);
       const names = (await agent.client.listTools()).tools.map((tool) => tool.name);
       expect(names).toEqual(["open_design"]);
     } finally {

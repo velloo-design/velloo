@@ -114,6 +114,8 @@ describe("guided façade", () => {
       const annotations = (name: string) => tools.find((tool) => tool.name === name)?.annotations;
       expect(annotations("read_velloo")?.readOnlyHint).toBe(true);
       expect(annotations("call_velloo")?.readOnlyHint).toBeUndefined();
+      // It reaches the network: paid images, publishing, feedback.
+      expect(annotations("call_velloo")).toEqual({ destructiveHint: true });
     } finally {
       await f.close();
     }
@@ -308,6 +310,131 @@ describe("native compatibility", () => {
   });
 });
 
+describe("the façade's own envelope", () => {
+  const listed = '"screens":["landing"]';
+
+  test("a call is read however its envelope was nested, encoded or left open", async () => {
+    const f = await fixture({ mode: "guided" });
+    try {
+      const reads = [
+        { operation: "list_screens" },
+        { arguments: { operation: "list_screens", arguments: {} } },
+        { arguments: '{"operation":"list_screens","arguments":{"mode":"full"}}' },
+        { operation: "list_screens", arguments: '{"mode":"full"}' },
+        { operation: "list_screens", mode: "full" },
+        { operation: "list_screens", mode: "full", arguments: { mode: "full" } },
+      ];
+      for (const given of reads) {
+        const result = await f.client.callTool({ name: "read_velloo", arguments: given });
+        expect(result.isError).toBeUndefined();
+        expect(textOf(result)).toContain(listed);
+        if (JSON.stringify(given).includes("full")) {
+          expect(textOf(result)).toContain('"mode":"full"');
+        }
+      }
+    } finally {
+      await f.close();
+    }
+  });
+
+  test("a plan and its entries are read the same way", async () => {
+    const f = await fixture({ mode: "guided" });
+    try {
+      const calls = [
+        { operation: "list_screens" },
+        { operation: "add_screen", name: "Settings" },
+        { arguments: { operation: "add_screen", arguments: { name: "Billing" } } },
+      ];
+      for (const given of [{ calls }, { arguments: { calls } }, { calls: JSON.stringify(calls) }]) {
+        const result = await f.client.callTool({ name: "run_velloo_plan", arguments: given });
+        expect(result.isError).toBeUndefined();
+        expect(textOf(result)).toContain('"completed":3');
+      }
+      expect(f.writes).toEqual(Array.from({ length: 3 }, () => ["Settings", "Billing"]).flat());
+    } finally {
+      await f.close();
+    }
+  });
+
+  test("an argument given twice with two values is refused, not chosen between", async () => {
+    const f = await fixture({ mode: "guided" });
+    try {
+      const result = await f.client.callTool({
+        name: "call_velloo",
+        arguments: { operation: "add_screen", name: "A", arguments: { name: "B" } },
+      });
+      expect(result.isError).toBe(true);
+      expect(f.writes).toEqual([]);
+    } finally {
+      await f.close();
+    }
+  });
+
+  test("a change nested in read_velloo is still refused there", async () => {
+    const f = await fixture({ mode: "guided" });
+    try {
+      const result = await f.client.callTool({
+        name: "read_velloo",
+        arguments: { arguments: { operation: "add_screen", arguments: { name: "A" } } },
+      });
+      expect(result.isError).toBe(true);
+      expect(f.writes).toEqual([]);
+    } finally {
+      await f.close();
+    }
+  });
+});
+
+describe("a rewritten call says how it was read", () => {
+  async function framed() {
+    const mcp = new McpServer({ name: "surface-test", version: "0.0.0" });
+    const surface = applyMcpToolSurface(mcp, { mode: "guided" }, () => [
+      { boardId: "main", frameId: "home-1", screenId: "home" },
+    ]);
+    applyToolPolicy(mcp);
+    mcp.registerTool(
+      "update_frame",
+      {
+        description: "Resize",
+        inputSchema: {
+          boardId: z.string(),
+          patches: z.array(z.object({ frameId: z.string(), patch: z.object({ h: z.number() }) })),
+        },
+      },
+      async ({ patches }) => jsonResult({ resized: patches[0]?.patch.h }),
+    );
+    surface.finish();
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "surface-client", version: "0.0.0" });
+    await Promise.all([client.connect(clientTransport), mcp.connect(serverTransport)]);
+    return client;
+  }
+
+  test("a guess is named with the form it stood for; the form the description teaches is not", async () => {
+    const client = await framed();
+    const resize = async (args: Record<string, unknown>) =>
+      textOf(
+        await client.callTool({
+          name: "call_velloo",
+          arguments: { operation: "update_frame", arguments: args },
+        }),
+      );
+    const guessed = await resize({ screenId: "home", height: 1200 });
+    expect(guessed).toContain('"resized":1200');
+    expect(guessed).toContain('"kind":"ArgumentsRead"');
+    expect(guessed).toContain('\\"h\\":1200');
+
+    for (const taught of [
+      { screenId: "home", h: 900 },
+      { boardId: "main", patches: [{ frameId: "home-1", patch: { h: 900 } }] },
+    ]) {
+      const result = await resize(taught);
+      expect(result).toContain('"resized":900');
+      expect(result).not.toContain("ArgumentsRead");
+    }
+  });
+});
+
 describe("operation aliases", () => {
   async function aliased(selection: McpSurfaceSelection) {
     const mcp = new McpServer({ name: "surface-test", version: "0.0.0" });
@@ -409,6 +536,36 @@ describe("normalizeArguments", () => {
       screenId: "home",
       patches: [{ path: "@cta" }],
     });
+  });
+
+  test("an empty path is the root", () => {
+    expect(
+      normalizeArguments("update_props", {
+        screenId: "home",
+        patches: [{ path: "", style: "p-4" }],
+      }),
+    ).toEqual({ screenId: "home", patches: [{ path: [], style: "p-4" }] });
+  });
+
+  test("find_nodes { className } is classContains", () => {
+    expect(normalizeArguments("find_nodes", { screenId: "home", className: "text-5xl" })).toEqual({
+      screenId: "home",
+      classContains: "text-5xl",
+    });
+  });
+
+  test("screenshot's boardId is dropped only where it says what the render does anyway", () => {
+    const frames = () => [
+      { boardId: "main", frameId: "a", screenId: "home" },
+      { boardId: "main", frameId: "b", screenId: "both" },
+      { boardId: "night", frameId: "c", screenId: "both" },
+    ];
+    const read = (screenId: string, boardId: string) =>
+      normalizeArguments("screenshot", { screenId, boardId }, frames);
+    expect(read("home", "main")).toEqual({ screenId: "home" });
+    // On two boards, the board may pick a Look: left for the schema to refuse.
+    expect(read("both", "night")).toEqual({ screenId: "both", boardId: "night" });
+    expect(read("home", "night")).toEqual({ screenId: "home", boardId: "night" });
   });
 
   test("propPatch spelled out works the same", () => {

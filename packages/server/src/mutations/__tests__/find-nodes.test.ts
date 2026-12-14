@@ -129,6 +129,19 @@ describe("findNodes", () => {
   });
 });
 
+describe("findNodes with no screen", () => {
+  test("searches every screen and names the one each match is on", async () => {
+    const ctx = ctxOf();
+    ctx.folder.screens.set("about", { ...screen, id: "about", name: "About" });
+    const r = unwrap(await findNodes(ctx, { text: "hello", limit: 1 }));
+    expect(r.matches).toMatchObject([{ screenId: "home", path: [0] }]);
+    expect(r.total).toBe(2);
+    // One named screen needs no telling.
+    const one = unwrap(await findNodes(ctx, { screenId: "about", text: "hello" }));
+    expect(one.matches[0]).not.toHaveProperty("screenId");
+  });
+});
+
 describe("findNodes by text", () => {
   test("matches a node's own text, case-insensitively, and returns that node", async () => {
     const r = unwrap(await findNodes(ctxOf(), { screenId: "home", text: "HELLO" }));

@@ -479,6 +479,11 @@ export function buildMcpServer(ctx: MutationContext, opts: SessionServerOptions)
   return mcp;
 }
 
+/** An HTTP-level refusal as the JSON-RPC error a client's transport reads. */
+function sendRpcError(res: ServerResponse, status: number, code: number, message: string): void {
+  sendJson(res, status, { jsonrpc: "2.0", id: null, error: { code, message } });
+}
+
 async function readBody(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(chunk as Buffer);
@@ -510,6 +515,16 @@ function sendJson(res: ServerResponse, status: number, value: unknown): void {
   res.end(JSON.stringify(value));
 }
 
+/**
+ * A request outside any session. The spec gives an ended one 404, which is
+ * what tells a client connected over HTTP to `initialize` again after the
+ * daemon restarts; 400 is for a request that named none.
+ */
+function refuseSession(res: ServerResponse, sessionId: string | undefined): void {
+  if (sessionId) sendRpcError(res, 404, -32001, "Session not found: send `initialize` again");
+  else sendRpcError(res, 400, -32000, "Missing mcp-session-id: send `initialize` first");
+}
+
 export async function createMcpServer(
   ctx: MutationContext,
   opts: McpServerOptions,
@@ -534,14 +549,19 @@ export async function createMcpServer(
 
     try {
       if (req.method === "POST") {
-        const body = await readBody(req);
+        let body: unknown;
+        try {
+          body = await readBody(req);
+        } catch (err) {
+          if (!(err instanceof SyntaxError)) throw err;
+          sendRpcError(res, 400, -32700, "Parse error: the request body is not JSON");
+          return;
+        }
         let session = sessionIdStr ? sessions.get(sessionIdStr) : undefined;
 
         if (!session) {
           if (!isInitializeRequest(body)) {
-            sendJson(res, 400, {
-              error: "missing or unknown mcp-session-id; send `initialize` first",
-            });
+            refuseSession(res, sessionIdStr);
             return;
           }
           // Fresh session: build a dedicated McpServer + transport pair.
@@ -592,13 +612,9 @@ export async function createMcpServer(
       }
 
       if (req.method === "GET" || req.method === "DELETE") {
-        if (!sessionIdStr || !sessions.has(sessionIdStr)) {
-          sendJson(res, 400, { error: "missing or unknown mcp-session-id" });
-          return;
-        }
-        const session = sessions.get(sessionIdStr);
+        const session = sessionIdStr ? sessions.get(sessionIdStr) : undefined;
         if (!session) {
-          sendJson(res, 400, { error: "session lost" });
+          refuseSession(res, sessionIdStr);
           return;
         }
         await session.transport.handleRequest(req, res);

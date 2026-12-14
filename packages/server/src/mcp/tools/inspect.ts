@@ -129,7 +129,7 @@ export function registerInspectTool(
         'Find nodes by ANDed filters — $ref, $snippet, $id, className or text substring, prop presence/value — to target update_props/move_node without walking the tree. Example: { screenId: "home", text: "Add contact" }.',
       outputSchema: FindNodesOutput,
       inputSchema: {
-        screenId: z.string(),
+        screenId: z.string().optional().describe("Default: every screen"),
         ref: z.string().optional().describe("Exact component $ref, e.g. 'Button'"),
         snippetId: z.string().optional().describe("Exact $snippet id for snippet instances"),
         id: z.string().optional().describe("Exact $id anchor"),

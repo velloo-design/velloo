@@ -6,12 +6,13 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { createProvider as createShadcnProvider } from "@velloo/shadcn-snapshot";
+import { z } from "zod";
 import { loadDesignFolder } from "../../design-folder.ts";
 import type { MutationContext } from "../../mutations/index.ts";
 import { registerScreenViewApp } from "../apps.ts";
 import { registerSketchbookViewApp } from "../apps-sketchbook.ts";
 import { registerGuideTool } from "../resources.ts";
-import { applyToolPolicy, TOOL_ANNOTATIONS } from "../tool-policy.ts";
+import { applyToolPolicy, leanSchema, TOOL_ANNOTATIONS } from "../tool-policy.ts";
 import { registerAssetTools } from "../tools/assets.ts";
 import { registerBatchTool } from "../tools/batch.ts";
 import { registerCaptureTools } from "../tools/captures.ts";
@@ -301,5 +302,35 @@ describe("error charter", () => {
     expect(error.kind).toBe("FeedbackNotSent");
     expect(error.reason).toBe("signed-out");
     expect(error.retryable).toBe(false);
+  });
+});
+
+describe("leanSchema", () => {
+  test("drops what zod adds and keeps every bound and name an agent needs", () => {
+    const schema = z.toJSONSchema(
+      z.strictObject({
+        w: z.number().int().positive(),
+        count: z.number().int().min(1).max(4),
+        tokens: z.record(z.string(), z.number()),
+        keyed: z.record(z.string().min(2), z.number()),
+        maximum: z.number(),
+      }),
+    );
+    expect(leanSchema(schema)).toEqual({
+      type: "object",
+      properties: {
+        w: { type: "integer", exclusiveMinimum: 0 },
+        count: { type: "integer", minimum: 1, maximum: 4 },
+        tokens: { type: "object", additionalProperties: { type: "number" } },
+        keyed: {
+          type: "object",
+          propertyNames: { type: "string", minLength: 2 },
+          additionalProperties: { type: "number" },
+        },
+        maximum: { type: "number" },
+      },
+      required: ["w", "count", "tokens", "keyed", "maximum"],
+      additionalProperties: false,
+    });
   });
 });

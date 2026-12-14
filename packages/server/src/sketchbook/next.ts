@@ -79,7 +79,7 @@ function proposeStep(sketchbook: SketchbookFile): string {
       : look
         ? " that differ from each other in palette (hex values) and type pairing (Google Fonts)"
         : " that differ from each other and from what the app looks like now";
-  return `Propose ${count}${differ} (update_sketchbook { directions }), each with its proposal.${look ? "" : scopeWords(sketchbook)}${part}`;
+  return `Propose ${count}${differ} (update_sketchbook { directions }), each with its proposal and a \`description\` of at most ${SKETCHBOOK_LIMITS.description} characters.${look ? "" : scopeWords(sketchbook)}${part}`;
 }
 
 /** What a sketchbook that keeps the look keeps, said once. */
