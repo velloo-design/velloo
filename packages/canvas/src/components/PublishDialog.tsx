@@ -93,8 +93,9 @@ export function PublishDialog() {
   const [targets, setTargets] = useState<PublishTargets | null>(null);
   const [run, setRun] = useState<PublishState>({ state: "idle" });
   const [title, setTitle] = useState("");
-  const [boardIds, setBoardIds] = useState<string[]>([]);
-  const [visibility, setVisibility] = useState<PublishVisibility>("public");
+  const [ticked, setTicked] = useState<string[]>([]);
+  /** Null until it is chosen here: an existing link then keeps its own. */
+  const [visibility, setVisibility] = useState<PublishVisibility | null>(null);
   /** Never persisted anywhere: typed here, sent once, forgotten on close. */
   const [password, setPassword] = useState("");
   /** Null until the teams load, and stays null when there's nothing to choose. */
@@ -112,6 +113,12 @@ export function PublishDialog() {
   const [bring, setBring] = useState<string[]>([]);
 
   const boards = design?.boards ?? [];
+  // Only what the form lists: a board archived or deleted since an agent asked
+  // for it would otherwise go out ticked where nobody can see it.
+  const boardIds = useMemo(
+    () => ticked.filter((id) => design?.boards.some((board) => board.id === id)),
+    [ticked, design?.boards],
+  );
 
   const startRun = useCallback(async (request: PublishRequest) => {
     setBusy(true);
@@ -138,9 +145,9 @@ export function PublishDialog() {
     );
     // A board menu and the toolbar name the open board; opened with no board
     // in view, nothing is ticked, so what leaves the canvas is always chosen.
-    setBoardIds(asked ? asked.boards.map((board) => board.id) : scope ? [scope.id] : []);
+    setTicked(asked ? asked.boards.map((board) => board.id) : scope ? [scope.id] : []);
     setBring([]);
-    setVisibility("public");
+    setVisibility(null);
     setPassword("");
     setPublicComments(false);
     setPublicCommentsTouched(false);
@@ -200,8 +207,11 @@ export function PublishDialog() {
     return () => clearInterval(timer);
   }, [open, run.state]);
 
-  // Published from another tab: follow that run instead of offering a second one.
-  const underWay = open && request?.outcome.state === "publishing" && run.state === "idle" && !busy;
+  // Published from another tab: follow that run, or show how it ended, instead
+  // of offering a second one.
+  const answered =
+    request?.outcome.state === "publishing" || request?.outcome.state === "published";
+  const underWay = open && answered && run.state === "idle" && !busy;
   useEffect(() => {
     if (!underWay) return;
     void publish
@@ -271,11 +281,12 @@ export function PublishDialog() {
   // Derived rather than reset: a plan read that lands after the form opened,
   // or a team list that no longer offers team-only, must not send what can't
   // be honored — and must not wipe the rest of the form either.
+  const chosenVisibility = visibility ?? selectedSlot?.visibility ?? "public";
   const effectiveVisibility: PublishVisibility = !protectedShares
     ? "public"
-    : visibility === "team" && !teamOnlyName
+    : chosenVisibility === "team" && !teamOnlyName
       ? "private"
-      : visibility;
+      : chosenVisibility;
   const effectivePassword = protectedShares ? password : "";
   // Outsiders only ever reach a public link or one behind a password.
   const reachableOutside = effectiveVisibility === "public" || effectivePassword.length >= 3;
@@ -317,6 +328,11 @@ export function PublishDialog() {
     // the run goes asynchronous the moment it starts. A pre-flight that itself
     // fails is not a reason to block the publish.
     const found = await preflightBoards(boardIds).catch(() => []);
+    // Closed while it checked: that was a no, whoever asked for the publish.
+    if (!useCanvas.getState().publishOpen) {
+      setBusy(false);
+      return;
+    }
     if (found.length > 0) {
       setBusy(false);
       setFailures(found);
@@ -424,7 +440,7 @@ export function PublishDialog() {
                 boards={boards}
                 boardIds={boardIds}
                 onToggleBoard={(id, on) =>
-                  setBoardIds((ids) =>
+                  setTicked((ids) =>
                     on ? [...new Set([...ids, id])] : ids.filter((x) => x !== id),
                   )
                 }
@@ -441,6 +457,7 @@ export function PublishDialog() {
                 onVisibilityChange={setVisibility}
                 teamOnlyName={teamOnlyName}
                 password={effectivePassword}
+                hasPassword={selectedSlot?.passwordProtected === true}
                 onPasswordChange={setPassword}
                 upgradeUrl={upgradeUrl}
                 teams={teams}

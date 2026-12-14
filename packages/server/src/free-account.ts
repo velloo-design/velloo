@@ -2,12 +2,18 @@ import { type FreePlan, type InitOffer, storageSize } from "@velloo/protocol";
 import { vellooCommand } from "@velloo/renderer/velloo-command";
 
 /**
- * What an agent tells someone who isn't signed in. Signing in and signing up
- * are the same step: the page the device flow opens does both, which is the
- * part nobody guesses from the words "log in".
+ * The way to sign in, for messages a person may read on the canvas as well as
+ * an agent in a tool result. Signing in and signing up are the same step: the
+ * page the device flow opens does both, which is the part nobody guesses from
+ * the words "log in".
  */
+export function howToSignIn(): string {
+  return `Sign in from the canvas, or run \`${vellooCommand("login")}\`: the page it opens can also create a free account.`;
+}
+
+/** The same for an agent alone, with whose steps those are. */
 export function askToSignIn(): string {
-  return `Ask the user to sign in from the canvas, or to run \`${vellooCommand("login")}\`: the page it opens can also create a free account. Creating it, accepting the terms and approving the sign-in are theirs to do.`;
+  return `The user isn't signed in. Give them this: ${howToSignIn()} Creating the account, accepting the terms and approving the sign-in are theirs to do.`;
 }
 
 /**

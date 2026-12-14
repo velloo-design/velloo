@@ -22,7 +22,7 @@ function forAgent(error: FeedbackError): FeedbackError {
   if (error.reason === "signed-out") {
     return {
       ...error,
-      message: `Not signed in to velloo-cloud, so feedback can't be sent. If the user wants to send it: ${askToSignIn()} Carry on meanwhile — don't retry without that.`,
+      message: `Not signed in to velloo-cloud, so feedback can't be sent. ${askToSignIn()} Carry on meanwhile — don't retry without that.`,
     };
   }
   if (error.reason === "unreachable") {

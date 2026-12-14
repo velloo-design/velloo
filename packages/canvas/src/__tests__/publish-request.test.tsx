@@ -36,6 +36,7 @@ afterEach(async () => {
   });
   server.publishRequest = null;
   server.publishAccess = "ready";
+  server.publishSlots = [];
   server.publishRequests.length = 0;
 });
 
@@ -119,5 +120,99 @@ domSuite("a publish an agent asked for", () => {
     await interact(() => useCanvas.getState().resumePublishRequest(false));
     await settle(20);
     expect(server.publishRequest?.outcome.state).toBe("dismissed");
+  });
+
+  test("a newer request never changes the form being looked at", async () => {
+    await arrive(asked());
+    server.publishRequest = asked({
+      id: "r2",
+      boards: [{ id: "main", name: "Main" }],
+      title: "Something else",
+    });
+    await interact(() => useCanvas.getState().loadPublishRequest());
+    await settle(20);
+    await interact(() => button("Publish")?.click());
+    await settle(20);
+    expect(server.publishRequests[0]).toMatchObject({ boardIds: ["checkout"], requestId: "r1" });
+  });
+
+  test("the toast's click takes the newer request", async () => {
+    await arrive(asked());
+    server.publishRequest = asked({ id: "r2", boards: [{ id: "main", name: "Main" }] });
+    await interact(() => {
+      useCanvas.setState({ publishOpen: false, publishRequest: null });
+      return useCanvas.getState().loadPublishRequest({ take: true });
+    });
+    await settle(20);
+    expect(useCanvas.getState().publishRequest?.id).toBe("r2");
+    expect($("#publish-board-main")?.getAttribute("aria-checked")).toBe("true");
+  });
+
+  test("it waits behind any other dialog", async () => {
+    const other = document.createElement("div");
+    other.setAttribute("role", "dialog");
+    other.setAttribute("data-state", "open");
+    document.body.append(other);
+    await arrive(asked());
+    other.remove();
+    expect(useCanvas.getState().publishOpen).toBe(false);
+  });
+
+  test("a board the form doesn't list is not published", async () => {
+    await arrive(
+      asked({
+        boards: [
+          { id: "checkout", name: "Checkout" },
+          { id: "archived", name: "Archived" },
+        ],
+      }),
+    );
+    await interact(() => button("Publish")?.click());
+    await settle(20);
+    expect(server.publishRequests[0]?.boardIds).toEqual(["checkout"]);
+  });
+
+  test("timing out leaves an open form alone; a decline elsewhere closes it", async () => {
+    await arrive(asked());
+    server.publishRequest = asked({ outcome: { state: "expired" } });
+    await interact(() => useCanvas.getState().loadPublishRequest());
+    expect(useCanvas.getState().publishOpen).toBe(true);
+    server.publishRequest = asked({ outcome: { state: "dismissed" } });
+    await interact(() => useCanvas.getState().loadPublishRequest());
+    expect(useCanvas.getState().publishOpen).toBe(false);
+  });
+
+  test("closing while the boards are checked publishes nothing", async () => {
+    await arrive(asked());
+    await interact(() => {
+      button("Publish")?.click();
+      useCanvas.getState().setPublishOpen(false);
+    });
+    await settle(20);
+    expect(server.publishRequests).toEqual([]);
+  });
+
+  test("updating a private link starts from private", async () => {
+    server.publishSlots = [
+      {
+        slug: "abc",
+        url: "https://share.velloo.dev/s/abc/",
+        title: "Review",
+        teamId: null,
+        visibility: "private",
+        passwordProtected: true,
+        latestVersionId: "v1",
+        lastPublishedAt: "2030-01-01T00:00:00.000Z",
+        context: { boardIds: ["checkout"], contextKnown: true, repo: null, branch: null },
+      },
+    ];
+    await arrive(asked());
+    expect(text(document.body)).toContain("This link has a password now.");
+    await interact(() => button("Publish")?.click());
+    await settle(20);
+    expect(server.publishRequests[0]).toMatchObject({
+      visibility: "private",
+      destination: { mode: "update", slug: "abc" },
+    });
   });
 });

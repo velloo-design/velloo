@@ -2,7 +2,7 @@ import type { StateCreator } from "zustand";
 import { type AuthStatus, auth, credentialJustRejected } from "../api/auth.ts";
 import { type AgentPublishRequest, type PublishSlot, publish } from "../api/publish.ts";
 import type { SignInPrompt } from "../api/sign-in-gate.ts";
-import { pushToast } from "../toast.ts";
+import { dismissToast, pushToast } from "../toast.ts";
 import type { CanvasState } from "./index.ts";
 
 /**
@@ -74,10 +74,10 @@ export interface CloudSlice {
   publishAndWait(board: { id: string; name: string }): Promise<boolean>;
   /**
    * Read the agent's publish request and show it: on a page load, and whenever
-   * the daemon says it changed. A dialog already open for something else is
-   * left alone, with a toast offering the request instead.
+   * the daemon says it changed. An open dialog is left alone, with a toast
+   * offering the request instead; `take` is the click on that toast.
    */
-  loadPublishRequest(): Promise<void>;
+  loadPublishRequest(opts?: { take?: boolean }): Promise<void>;
   /** Sign in on the way to a publish, without reading as having closed it. */
   signInToPublish(prompt: SignInPrompt): void;
   /** The sign-in is over: return to the request that needed it, or decline it. */
@@ -116,6 +116,18 @@ const publishedAt = (value: string | null): number => {
   const parsed = value ? Date.parse(value) : Number.NaN;
   return Number.isFinite(parsed) ? parsed : Number.NEGATIVE_INFINITY;
 };
+
+const REQUEST_TOAST = "publish-request";
+
+/** Whether any dialog is up, whichever part of the canvas opened it. */
+function dialogOpen(): boolean {
+  if (typeof document === "undefined") return false;
+  return (
+    document.querySelector(
+      '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"]',
+    ) !== null
+  );
+}
 
 /**
  * Tell the agent the person closed its request. The daemon ignores this once a
@@ -187,36 +199,47 @@ export const createCloudSlice: StateCreator<CanvasState, [], [], CloudSlice> = (
     set({ publishOpen, publishScope: null, publishRequest: null });
   },
 
-  async loadPublishRequest() {
+  async loadPublishRequest({ take = false } = {}) {
     const next = await publish.request().catch(() => null);
+    if (next?.outcome.state !== "waiting") dismissToast(REQUEST_TOAST);
     const showing = get().publishRequest;
     if (showing && next?.id === showing.id) {
-      // Declined or timed out elsewhere: nothing is left here to answer.
-      const over = next.outcome.state === "dismissed" || next.outcome.state === "expired";
-      set(over ? { publishRequest: null, publishOpen: false } : { publishRequest: next });
+      // Declined in another tab: nothing is left here to answer. One that
+      // timed out is still on screen, and the person may yet publish it.
+      const declined = next.outcome.state === "dismissed";
+      set(declined ? { publishRequest: null, publishOpen: false } : { publishRequest: next });
       return;
     }
     if (next?.outcome.state !== "waiting") return;
-    // A newer request takes the older one's place; anything else is the
-    // person's own, and a modal must not land on top of it.
-    if (!showing && (get().publishOpen || get().signInPrompt)) {
+    // A sign-in on the way to an older request leads to this one instead:
+    // its form hasn't been looked at yet.
+    if (showing && !get().publishOpen) {
+      set({ publishRequest: next });
+      return;
+    }
+    // Never over a dialog the person is in, and never into an open Publish
+    // form: what it sends has to be what they were looking at.
+    if (!take && (get().publishOpen || get().signInPrompt || dialogOpen())) {
       pushToast({
-        id: "publish-request",
+        id: REQUEST_TOAST,
         title: "Your agent asked to publish",
         message: next.boards.map((board) => board.name).join(", "),
-        ttl: 30_000,
-        // Read again on the click: by then it may have been answered elsewhere.
+        // The only way to it from here, so it stays until it is answered.
+        ttl: Number.POSITIVE_INFINITY,
+        closeButton: true,
         action: {
           label: "Review",
           onClick: () => {
             get().settlePublish(false);
-            set({ publishOpen: false, publishScope: null, signInPrompt: null });
-            void get().loadPublishRequest();
+            set({ publishOpen: false, publishRequest: null, signInPrompt: null });
+            // Read again: by now it may have been answered elsewhere.
+            void get().loadPublishRequest({ take: true });
           },
         },
       });
       return;
     }
+    dismissToast(REQUEST_TOAST);
     set({ publishRequest: next, publishScope: null, publishOpen: true, signInPrompt: null });
   },
 

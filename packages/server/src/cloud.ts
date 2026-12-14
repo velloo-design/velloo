@@ -132,6 +132,9 @@ export interface CanvasPublishSlot {
   url: string;
   title: string;
   teamId: string | null;
+  /** What the link asks of a visitor now, which an update starts from. */
+  visibility?: "public" | "private";
+  passwordProtected?: boolean;
   latestVersionId: string | null;
   lastPublishedAt: string | null;
   context: {
