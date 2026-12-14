@@ -8,7 +8,7 @@
  * switch off any hook the contributor already has. A configured hooksPath or an
  * existing pre-commit hook is left alone.
  */
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 const SHIM = `#!/bin/sh
@@ -25,9 +25,10 @@ function git(root: string, args: string[]): string | null {
 
 /** Whether the shim was written. Throws when git is missing or the hook can't be created. */
 export function installPreCommit(root: string): boolean {
-  const toplevel = git(root, ["rev-parse", "--show-toplevel"]);
-  // An unpacked source archive can sit inside someone else's repository.
-  if (!toplevel || realpathSync(toplevel) !== realpathSync(root)) return false;
+  // Empty only at the top of a checkout: an unpacked source archive can sit inside
+  // someone else's repository. Comparing --show-toplevel with the root instead fails
+  // on Windows, where one folder has both a long and an 8.3 name.
+  if (git(root, ["rev-parse", "--show-prefix"]) !== "") return false;
   if (git(root, ["config", "--get", "core.hooksPath"]) !== null) return false;
 
   const commonDir = git(root, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
