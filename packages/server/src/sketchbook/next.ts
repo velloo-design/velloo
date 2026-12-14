@@ -240,12 +240,11 @@ function decideStep(state: SketchbookState, at: string, underAA: readonly string
   const unbuilt = unbuiltDirections(sketchbook);
   if (sketchbook.stage !== "screens" || unbuilt.length > 0 || design.length === 0) {
     const left = decides ? capLeft(decides) : 0;
-    const allow = left > 0 && sketchbook.generateImages !== false;
     const draw =
       left > 0
         ? " If a picture would help you choose or build, draw it first within what is left (generate_sketchbook, its price in get_sketchbook's `kinds`): one mood board or mock for a direction you are keeping rather than one for each, and look at it (`inline`, or its `file`) before drawing another. Keep some of the cap for the screens' photographs. If nothing can be drawn (`cannotDraw`), go on without."
         : "";
-    return `Choose the direction that answers the brief best, or two when they are a real choice for the person.${draw} Then build_sketchbook { directions: [those], generateImages: ${allow} }: it keeps them, sets the rest aside (the person can bring one back) and says what to design.`;
+    return `Choose the direction that answers the brief best, or two when they are a real choice for the person.${draw} Then build_sketchbook { directions: [those] } (leave generateImages out: the cap is what they allowed, and only while you decide): it keeps them, sets the rest aside (the person can bring one back) and says what to design.`;
   }
   const owed = design.filter(
     (d) => sketchbook.outputs.filter((o) => o.direction === d.id).length < sketchbook.screenCount,

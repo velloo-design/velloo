@@ -38,6 +38,10 @@ export async function fetchSketchbookOffer(cloud: CloudAuth | undefined): Promis
     fetchImageModels(cloud),
   ]);
   if (models.ok) return { kinds, models: models.value.models, defaults: models.value.defaults };
+  // A cloud from before it listed models still draws, on its own defaults at the kinds' prices.
+  if (models.error.kind === "HttpFailure" && models.error.status === 404) {
+    return { kinds, models: [], defaults: {} };
+  }
   return {
     kinds,
     models: [],

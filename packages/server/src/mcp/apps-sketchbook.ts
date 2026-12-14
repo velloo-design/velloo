@@ -19,9 +19,9 @@ import {
   keepsLook,
   keptLook,
   type Screen,
+  type SketchbookDirection,
   type SketchbookFile,
   type SketchbookProposal,
-  sketchbookDrawPlan,
   sketchbookName,
   type Theme,
 } from "@velloo/schema";
@@ -88,6 +88,10 @@ function swatches(proposal: SketchbookProposal, scheme: "colors" | "colorsDark")
   });
 }
 
+/** Kept all the way through: the view has one Keep where the canvas has one per step. */
+const isKept = (d: SketchbookDirection): boolean =>
+  !d.dropped && d.picked && d.toMocks && d.toScreens && d.toDesign;
+
 /** Changes when a screen does, so the view asks for its picture again. */
 const drawnFrom = (ctx: MutationContext, screenId: string): string =>
   Bun.hash(JSON.stringify(ctx.folder.screens.get(screenId) ?? null)).toString(36);
@@ -97,21 +101,24 @@ function viewOf(ctx: MutationContext, state: SketchbookState, offer: SketchbookO
   const { sketchbook } = state;
   const kept = keepsLook(sketchbook);
   const label = (kind: string) => kindLabel(kind, offer.kinds);
+  const keptIds = sketchbook.directions.filter(isKept).map((d) => d.id);
   const draws = offer.kinds
     // A kept look has nothing to show in a mood board or a palette; its mocks are the pages.
     .filter((k) => !kept || MOCK_KINDS.includes(k.intent))
+    // A custom image is drawn from the person's words, which this view doesn't ask for.
+    .filter((k) => k.intent !== "custom" || sketchbook.inspiration.custom.trim() !== "")
     .flatMap((k) => {
-      const body = { kind: k.intent };
+      // What the cards show as kept, whichever step set another aside.
+      const body = { kind: k.intent, directions: keptIds };
       const { images, micros } = drawQuote(offer, sketchbook, body);
       if (images === 0 || micros === undefined) return [];
-      const directions = sketchbookDrawPlan(sketchbook, body).directions.map((d) => d.id);
       return [
         {
           kind: k.intent,
           label: label(k.intent),
           images,
           credits: micros / MICROS_PER_CREDIT,
-          directions,
+          directions: keptIds,
         },
       ];
     });
@@ -136,7 +143,7 @@ function viewOf(ctx: MutationContext, state: SketchbookState, offer: SketchbookO
       title: d.title,
       description: d.description,
       layout: d.layout,
-      kept: !d.dropped && d.picked && d.toMocks && d.toScreens && d.toDesign,
+      kept: isKept(d),
       /** Whether it can be judged yet: its tokens, or the sketch of its layout. */
       ready: kept ? d.sketch !== null : d.proposal !== null,
       ...(kept && d.sketch ? { drawn: drawnFrom(ctx, d.sketch) } : {}),
@@ -383,7 +390,7 @@ export function registerSketchbookViewApp(
     if (now.problem) return errorResult(now.problem);
     const { micros } = drawQuote(now, state.sketchbook, body);
     if (micros === undefined) return errorResult("Velloo Cloud didn't say what this costs.");
-    if (micros === seen * MICROS_PER_CREDIT) return null;
+    if (micros === Math.round(seen * MICROS_PER_CREDIT)) return null;
     return errorResult(
       `This now costs ${micros / MICROS_PER_CREDIT} credits, so nothing was drawn. Press it again to draw at that price.`,
     );
@@ -405,7 +412,6 @@ export function registerSketchbookViewApp(
         if (!state.sketchbook.directions.some((d) => d.id === action.direction)) {
           return errorResult("This direction was removed.");
         }
-        // Kept all the way through: the view has one Keep where the canvas has one per step.
         const flags = action.keep
           ? { dropped: false, picked: true, toMocks: true, toScreens: true, toDesign: true }
           : { picked: false };

@@ -186,6 +186,7 @@ export function mayHaveBeenCharged(error: GenerateAssetError): boolean {
   if (error.kind === "HttpFailure") {
     return error.operation === "generation" && error.detail === "unknown" && error.status >= 500;
   }
+  if (error.kind === "InvalidRequest") return error.charged === true;
   return error.kind === "ProtocolViolation";
 }
 
@@ -574,7 +575,10 @@ export async function generateSketchbookImage(
   try {
     stored = await storeAssetAt(root, `${req.storeAt}.${ext}`, bytes);
   } catch (e) {
-    return err(invalidRequest(`Couldn't store the image: ${(e as Error).message}`));
+    return err({
+      ...invalidRequest(`Couldn't store the image: ${(e as Error).message}`),
+      charged: true,
+    });
   }
   return ok({
     ...stored,

@@ -54,7 +54,7 @@ ${BASE_CSS}
 <script>
 ${BRIDGE_JS}
 const BASE_MS = 2000, MAX_MS = 15000;
-const state = { id: null, version: null, data: null, timer: null, delay: BASE_MS, dark: false, open: null, busy: false, form: {} };
+const state = { id: null, version: null, data: null, timer: null, delay: BASE_MS, dark: false, open: null, busy: false, note: null, form: {} };
 
 /** An element with its properties and children; text only ever goes in as text. */
 function h(tag, props, ...children) {
@@ -71,7 +71,10 @@ const credits = (n) => n.toLocaleString("en-US") + (n === 1 ? " credit" : " cred
 const count = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
 function say(text, bad) { $("status").textContent = text; $("status").className = bad ? "bad" : ""; }
 const ref = () => " (Velloo sketchbook " + state.id + ")";
-const quoted = (titles) => titles.map((t) => '"' + t + '"').join(", ").replace(/, ([^,]*)$/, " and $1");
+const quoted = (titles) => {
+  const all = titles.map((t) => '"' + t + '"');
+  return all.length < 2 ? all.join("") : all.slice(0, -1).join(", ") + " and " + all[all.length - 1];
+};
 
 // Two pictures at a time: each is a render or a resize on the person's machine.
 const shown = new Map(), wanted = new Map();
@@ -103,9 +106,10 @@ function picture(of, alt, stamp) {
   return box;
 }
 
+/** Do it, and say whether it was taken: what was typed for it is only cleared then. */
 async function act(action, after) {
-  if (state.busy) return;
-  state.busy = true;
+  if (state.busy) return false;
+  state.busy = true; state.note = null;
   document.querySelectorAll("main button").forEach((b) => { b.disabled = true; });
   let failed = null;
   try {
@@ -114,23 +118,29 @@ async function act(action, after) {
       await tell(after).catch((err) => { throw new Error("Your choice is saved, but the chat didn't take the message: " + err.message + ". Tell your agent yourself."); });
     }
   } catch (err) { failed = err.message; state.version = null; }
-  state.busy = false; state.delay = BASE_MS;
+  // Kept under every redraw until the next thing they do, so it can be read.
+  state.note = failed; state.busy = false; state.delay = BASE_MS;
   draw();
-  if (failed) say(failed, true);
-  schedule(failed ? MAX_MS / 3 : BASE_MS);
+  // What was refused was pressed on an old state (a price that moved): read it again now.
+  if (failed) await refresh(); else schedule(BASE_MS);
+  return !failed;
 }
-const ask = (text) => tell(text + ref()).then(() => say("Sent to your agent."), (err) => say("The chat didn't take the message: " + err.message, true));
+const ask = (text) => tell(text + ref()).then(() => { state.note = null; say("Sent to your agent."); return true; }, (err) => { state.note = "The chat didn't take the message: " + err.message; say(state.note, true); return false; });
 
 /**
  * A line of text and the button that sends it. Not a form: a host may sandbox
- * the view without allow-forms, and then submitting one does nothing.
+ * the view without allow-forms, and then submitting one does nothing. What was
+ * typed stays until send says it was taken.
  */
 function lineBox(key, label, placeholder, button, send) {
   const go = h("button", { disabled: !(state.form[key] || "").trim(), onclick: () => {
     const text = input.value.trim();
     if (!text || go.disabled) return;
-    state.form[key] = ""; input.value = ""; go.disabled = true;
-    send(text);
+    go.disabled = true;
+    send(text).then((taken) => {
+      if (taken && state.form[key] === text) state.form[key] = "";
+      if (state.data) { const note = $("status").textContent, bad = $("status").className === "bad"; draw(); say(note, bad); }
+    });
   } }, button);
   const input = h("input", { type: "text", className: "grow", placeholder, "aria-label": label, value: state.form[key] || "",
     oninput: () => { state.form[key] = input.value; go.disabled = !input.value.trim(); },
@@ -191,7 +201,7 @@ function card(d, dir) {
   const waiting = d.pending.filter((p) => p.direction === dir.id);
   const tiles = [
     ...dir.screens.map((s) => tile({ screen: s.id }, s.name, dir, s.drawn)),
-    ...dir.images.map((i) => tile({ path: i.path }, i.label, dir, 0, i)),
+    ...dir.images.map((i) => tile({ path: i.path }, i.label, dir, 0)),
     ...waiting.map((p) => h("div", { className: "tile wait", role: "img", "aria-label": "Drawing " + p.count }, p.stopping ? "Stopping" : "Drawing " + p.count)),
   ];
   return h("section", { className: "card " + (dir.kept ? "kept" : "aside"), "aria-label": dir.title }, face,
@@ -208,11 +218,13 @@ function card(d, dir) {
       h("button", { "aria-pressed": String(dir.kept), onclick: () => act({ do: "keep", direction: dir.id, keep: true }) }, "Keep"),
       h("button", { "aria-pressed": String(!dir.kept), onclick: () => act({ do: "keep", direction: dir.id, keep: false }) }, "Set aside")));
 }
-const tile = (of, label, dir, stamp, image) => h("button", { className: "tile", title: label, "aria-label": "See " + label + " of " + dir.title, onclick: () => view({ of, title: dir.title + ": " + label, dir: dir.id, image, stamp }) }, picture(of, label, stamp));
+const tile = (of, label, dir, stamp) => h("button", { className: "tile", title: label, "aria-label": "See " + label + " of " + dir.title, onclick: () => view({ of, title: dir.title + ": " + label, dir: dir.id, stamp }) }, picture(of, label, stamp));
 
 function view(what) { state.open = what; draw(); const v = $("viewer"); if (v) v.scrollIntoView({ block: "nearest" }); }
 function viewer() {
-  const { of, title, image, stamp } = state.open;
+  const { of, title, stamp } = state.open;
+  // As it stands now: its price can move while the picture is open.
+  const image = of.path && state.data.directions.flatMap((x) => x.images).find((i) => i.path === of.path);
   const redraw = image && image.redraw !== undefined && !state.data.deciding;
   return h("section", { id: "viewer", className: "panel", "aria-label": title },
     h("div", { className: "row" }, h("h3", { className: "grow" }, title), h("button", { onclick: () => { state.open = null; draw(); } }, "Close")),
@@ -261,6 +273,7 @@ function draw() {
     d.directions.length && !d.deciding ? actions(d) : null,
   ].filter(Boolean));
   if (label) { const back = [...document.querySelectorAll("[aria-label]")].find((e) => e.getAttribute("aria-label") === label); if (back) { back.focus({ preventScroll: true }); if (caret !== null && back.setSelectionRange) back.setSelectionRange(caret, caret); } }
+  if (state.note) return say(state.note, true);
   say("Live · " + (d.cannotDraw && d.draws.length === 0 ? d.cannotDraw : "your choices save as you make them"));
 }
 function take(r) { if (r.unchanged) return false; state.data = r; state.version = r.version; return true; }
@@ -270,9 +283,11 @@ async function refresh() {
   if (!state.id || state.busy) return;
   try {
     const r = await callTool("sketchbook_view_state", { id: state.id, ...(state.version ? { since: state.version } : {}) });
+    const back = $("dot").className !== "dot live";
     $("dot").className = "dot live";
     if (state.busy) return;
-    if (take(r)) { state.delay = BASE_MS; draw(); }
+    // After a call that failed, say Live again even when nothing else changed.
+    if (take(r) || (back && state.data)) { state.delay = BASE_MS; draw(); }
     else state.delay = state.data && state.data.pending.length ? BASE_MS : Math.min(MAX_MS, state.delay * 1.5);
   } catch (err) { $("dot").className = "dot"; say(err.message, true); state.delay = MAX_MS; }
   schedule(state.delay);

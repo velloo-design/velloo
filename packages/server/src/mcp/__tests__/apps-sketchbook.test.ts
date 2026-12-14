@@ -33,7 +33,7 @@ afterEach(async () => {
   await t.cleanup();
 });
 
-function cloud(): CloudAuth {
+function cloud({ custom = false } = {}): CloudAuth {
   price = 30;
   drawn = 0;
   server = Bun.serve({
@@ -46,17 +46,29 @@ function cloud(): CloudAuth {
           label: "Sketch",
           summary: "",
           tier: "starter",
-          intents: ["moodboard"],
+          intents: ["moodboard", "custom"],
           priceMicros: price * 1000,
           locked: false,
         };
         return Response.json({
           models: [model],
-          defaults: { moodboard: "sketch" },
+          defaults: { moodboard: "sketch", custom: "sketch" },
           unlocked: false,
         });
       }
-      if (req.method === "GET") return Response.json({ intents: [] });
+      if (req.method === "GET") {
+        const kind = (intent: string) => ({
+          intent,
+          group: "sketchbook",
+          summary: intent,
+          priceMicros: price * 1000,
+          output: "image",
+          aspects: ["3:2"],
+          defaultAspect: "3:2",
+          reference: "optional",
+        });
+        return Response.json({ intents: custom ? [kind("moodboard"), kind("custom")] : [] });
+      }
       drawn++;
       if (gate) await gate;
       return Response.json({
@@ -207,6 +219,28 @@ describe("the inline sketchbook view", () => {
     while ((await sketchbookState(t.root, id))?.pending.length) await Bun.sleep(5);
     const done = await call("sketchbook_view_state", { id });
     expect(done.data.directions).toMatchObject([{ images: [{ kind: "moodboard", redraw: 30 }] }]);
+  });
+
+  test("Draw covers the directions the cards show as kept, whichever step set one aside", async () => {
+    const { id, call } = await open(cloud());
+    await updateSketchbook(t.ctx, id, {
+      directions: [DIRECTION, { ...DIRECTION, id: "ledger", title: "Ledger", toDesign: false }],
+    });
+    const { data } = await call("sketchbook_view_state", { id });
+    expect(data.directions).toMatchObject([{ kept: true }, { id: "ledger", kept: false }]);
+    expect(data.draws).toMatchObject([{ images: 1, credits: 30, directions: ["poster"] }]);
+  });
+
+  test("a custom image is offered only when the person has said what it shows", async () => {
+    const { id, call } = await open(cloud({ custom: true }));
+    await updateSketchbook(t.ctx, id, { directions: [DIRECTION] });
+    const kinds = async () =>
+      ((await call("sketchbook_view_state", { id })).data.draws as { kind: string }[]).map(
+        (d) => d.kind,
+      );
+    expect(await kinds()).toEqual(["moodboard"]);
+    await updateSketchbook(t.ctx, id, { inspiration: { kinds: [], custom: "a tent at night" } });
+    expect(await kinds()).toEqual(["moodboard", "custom"]);
   });
 
   test("a price that moved since the person saw it draws nothing", async () => {

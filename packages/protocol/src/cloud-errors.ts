@@ -63,7 +63,12 @@ export type CloudError =
    * every call site with one, and splitting it into its own union is what
    * produced a second dialect last time.
    */
-  | { kind: "InvalidRequest"; detail: string };
+  | {
+      kind: "InvalidRequest";
+      detail: string;
+      /** It went wrong here after the cloud had already answered, and charged. */
+      charged?: true;
+    };
 
 export const unreachable = (
   error: unknown,

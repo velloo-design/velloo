@@ -46,6 +46,7 @@ mock.module("../api/sketchbook.ts", () => ({
 
 const { SketchbookView } = await import("../components/Sketchbook/SketchbookView.tsx");
 const { SketchbookRail } = await import("../components/Sketchbook/SketchbookRail.tsx");
+const { decideForMe } = await import("../components/Sketchbook/prompts.ts");
 const { useCanvas } = await import("../store.ts");
 
 const DIR = "assets/sketchbook/sb1";
@@ -668,6 +669,24 @@ domSuite("handing the choices to the agent", () => {
     await interact(() => button(/^Let it decide$/).click());
     await settle(5);
     expect(updates.at(-1)).toEqual({ agentDecides: null });
+  });
+
+  test("cancelling the agent picker takes the choices back, and Propose always does", async () => {
+    open(file({ stage: "brief", directions: [], agentDecides: { maxCredits: 120 } }));
+    useCanvas.setState({ sketchbookAsk: decideForMe(120) });
+    useCanvas.getState().cancelSketchbookAsk();
+    await settle(5);
+    expect(updates).toEqual([{ agentDecides: null }]);
+    // Another ask cancelled while an agent decides leaves it deciding.
+    useCanvas.setState({ sketchbookAsk: "Propose 1 more direction." });
+    useCanvas.getState().cancelSketchbookAsk();
+    await settle(5);
+    expect(updates).toHaveLength(1);
+    useCanvas.setState({ askSketchbookAgent: async () => {} } as never);
+    views.push(await mount(<SketchbookView />));
+    await interact(() => button(/^Propose/).click());
+    await settle(5);
+    expect(updates.at(-1)).toMatchObject({ stage: "directions", agentDecides: null });
   });
 
   test("the rail says what was spent of the cap, and Take over ends it", async () => {

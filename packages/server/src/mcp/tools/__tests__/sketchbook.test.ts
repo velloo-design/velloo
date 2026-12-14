@@ -58,13 +58,14 @@ const model = (id: string, credits: number, locked = false) => ({
 });
 
 /** A cloud that draws at 30 credits a mood board and 50 a mock. */
-function signIn(answer?: (n: number) => Response | Promise<Response>) {
+function signIn(answer?: (n: number) => Response | Promise<Response>, { listsModels = true } = {}) {
   const drawn: Record<string, unknown>[] = [];
   server = Bun.serve({
     port: 0,
     async fetch(req) {
       const { pathname } = new URL(req.url);
       if (pathname === "/v1/assets/models") {
+        if (!listsModels) return Response.json({ error: "not_found" }, { status: 404 });
         return Response.json({
           models: [model("sketch", 30), model("study", 50), model("grand", 200, true)],
           defaults: { moodboard: "sketch", mock: "study" },
@@ -261,6 +262,15 @@ test("get_sketchbook says what an image costs, on the person's model, before one
   expect(String((await call("get_sketchbook")).body.cannotDraw)).toContain("velloo login");
 });
 
+test("a cloud that lists no models still draws, at its kinds' prices", async () => {
+  t = await testContext();
+  signIn(undefined, { listsModels: false });
+  await call("update_sketchbook", { brief: BRIEF });
+  const { body } = await call("get_sketchbook");
+  expect(body.cannotDraw).toBeUndefined();
+  expect(body.kinds).toMatchObject([{ kind: "moodboard", credits: 20 }, { kind: "mock" }]);
+});
+
 test("the screens step says whether paid images were allowed", async () => {
   t = await testContext();
   await call("update_sketchbook", { brief: BRIEF, directions: [PROPOSED] });
@@ -451,6 +461,8 @@ describe("when the person says you decide", () => {
     const proposed = await call("update_sketchbook", { directions: [WHOLE] });
     expect(String(proposed.body.next)).toContain("build_sketchbook { directions");
     expect(String(proposed.body.next)).not.toMatch(/\bstop, tell\b|and wait/);
+    // The cap is the permission: one recorded beside it would outlive the run.
+    expect(String(proposed.body.next)).not.toContain("generateImages:");
     const built = await call("build_sketchbook", { directions: ["poster"] });
     expect(String(built.body.next)).toContain("No credits are left to draw with");
     expect(String(built.body.next)).toContain("Design a screen from the direction");
@@ -458,6 +470,8 @@ describe("when the person says you decide", () => {
       outputs: [{ screen: "home", direction: "poster" }],
     });
     expect(String(done.body.next)).toContain("agentDecides: null");
+    const ended = await call("update_sketchbook", { agentDecides: null });
+    expect(String(ended.body.next)).toContain("Ask before drawing any image");
   });
 
   test("a draw past the cap is refused before anything is sent, and the rest still fits", async () => {

@@ -53,7 +53,7 @@ export function BriefStep() {
     // The stage moves first, so the agent's next read says to propose rather than wait.
     let moved = false;
     try {
-      await update({ directionCount: n, stage: "directions" });
+      await update({ directionCount: n, stage: "directions", agentDecides: null });
       moved = true;
       await ask(proposeDirections(n));
       setStep("directions");
