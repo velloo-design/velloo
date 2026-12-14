@@ -5,8 +5,10 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CloudAuth } from "../../../cloud.ts";
 import {
   generateSketchbook,
+  holdCredits,
   listSketchbooks,
   readSketchbook,
+  settleCredits,
   updateSketchbook,
 } from "../../../sketchbook/sketchbook.ts";
 import {
@@ -538,6 +540,26 @@ describe("when the person says you decide", () => {
     expect(await spent()).toBe(0);
     await call("generate_sketchbook", { kind: "moodboard" });
     expect(await spent()).toBe(30_000);
+  });
+
+  test("nothing is held once the choices are taken back, or at a price nobody said", async () => {
+    t = await testContext();
+    signIn();
+    const { body } = await call("update_sketchbook", {
+      brief: BRIEF,
+      directions: [PROPOSED],
+      agentDecides: { maxCredits: 100 },
+    });
+    const id = String(body.id);
+    const unpriced = await holdCredits(t.ctx, id, undefined);
+    expect(unpriced).toMatchObject({ ok: false });
+    expect(JSON.stringify(unpriced)).toContain("didn't say what this image costs");
+    expect(await spent()).toBe(0);
+    await call("update_sketchbook", { agentDecides: null });
+    const late = await holdCredits(t.ctx, id, 30_000);
+    expect(JSON.stringify(late)).toContain("took the choices back");
+    await settleCredits(t.ctx, id, 30_000, 0);
+    expect((await readSketchbook(t.root, id))?.sketchbook.agentDecides).toBeNull();
   });
 
   test("art for its screens comes out of the same cap; art for another board doesn't", async () => {
