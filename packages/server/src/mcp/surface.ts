@@ -326,7 +326,9 @@ export function applyMcpToolSurface(
         operation,
         tool,
       );
-      const noted = rewritten ? withReadingNote(result, normalized) : result;
+      // A refused call has its own advice; this would send the agent back to it.
+      const noted =
+        rewritten && result.isError !== true ? withReadingNote(result, normalized) : result;
       return Object.keys(renamed).length > 0 ? withRenameNote(noted, renamed) : noted;
     }
     return appendSchemaHelp(textOnly(await tool.handler(extra, undefined)), operation, tool);
@@ -411,7 +413,8 @@ export function applyMcpToolSurface(
           inputSchema: {
             calls: z
               .array(
-                z.object({
+                // Strict, so a value given twice is refused rather than stripped.
+                z.strictObject({
                   operation,
                   arguments: z.record(z.string(), z.unknown()).optional(),
                 }),
@@ -858,7 +861,10 @@ function takeFacadeCalls(mcp: McpServer): void {
       return { ...params, arguments: readEnvelope(given) };
     }
     if (params.name !== "run_velloo_plan") return params;
-    const plan = given.calls === undefined ? (asObject(given.arguments) ?? given) : given;
+    const { arguments: nested, ...beside } = given;
+    const inner = given.calls === undefined ? asObject(nested) : undefined;
+    const plan = inner ? merged(beside, inner) : given;
+    if (!plan) return params;
     const calls = typeof plan.calls === "string" ? parsed(plan.calls) : plan.calls;
     if (!Array.isArray(calls)) return params;
     const read = calls.map((call) => {
@@ -887,10 +893,28 @@ function readEnvelope(given: Record<string, unknown>): Record<string, unknown> {
       Object.keys(beside).length === 0;
     return nested ? readEnvelope(inner) : given;
   }
+  const keys = Object.keys(inner);
+  if (
+    keys.length === 2 &&
+    inner.operation === operation &&
+    "arguments" in inner &&
+    Object.keys(beside).length === 0
+  ) {
+    return readEnvelope(inner);
+  }
+  const args = merged(beside, inner);
+  return args ? { operation, arguments: args } : given;
+}
+
+/** Both sets of arguments as one, or undefined when they disagree on a value. */
+function merged(
+  beside: Record<string, unknown>,
+  inner: Record<string, unknown>,
+): Record<string, unknown> | undefined {
   const conflict = Object.entries(beside).some(
-    ([key, value]) => key in inner && !isDeepStrictEqual(inner[key], value),
+    ([key, value]) => Object.hasOwn(inner, key) && !isDeepStrictEqual(inner[key], value),
   );
-  return conflict ? given : { operation, arguments: { ...beside, ...inner } };
+  return conflict ? undefined : { ...beside, ...inner };
 }
 
 /** `value` as an object, reading JSON text; undefined for anything else. */

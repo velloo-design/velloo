@@ -323,6 +323,10 @@ describe("the façade's own envelope", () => {
         { operation: "list_screens", arguments: '{"mode":"full"}' },
         { operation: "list_screens", mode: "full" },
         { operation: "list_screens", mode: "full", arguments: { mode: "full" } },
+        {
+          operation: "list_screens",
+          arguments: { operation: "list_screens", arguments: { mode: "full" } },
+        },
       ];
       for (const given of reads) {
         const result = await f.client.callTool({ name: "read_velloo", arguments: given });
@@ -370,6 +374,47 @@ describe("the façade's own envelope", () => {
     }
   });
 
+  test("a plan refuses the same conflict before running any of it", async () => {
+    const f = await fixture({ mode: "guided" });
+    try {
+      const result = await f.client.callTool({
+        name: "run_velloo_plan",
+        arguments: {
+          calls: [
+            { operation: "add_screen", arguments: { name: "First" } },
+            { operation: "add_screen", name: "A", arguments: { name: "B" } },
+          ],
+        },
+      });
+      expect(result.isError).toBe(true);
+      expect(f.writes).toEqual([]);
+    } finally {
+      await f.close();
+    }
+  });
+
+  test("stopOnError beside a nested plan still counts", async () => {
+    const f = await fixture({ mode: "guided" });
+    try {
+      const result = await f.client.callTool({
+        name: "run_velloo_plan",
+        arguments: {
+          stopOnError: false,
+          arguments: {
+            calls: [
+              { operation: "add_screen", arguments: { nope: 1 } },
+              { operation: "add_screen", arguments: { name: "After" } },
+            ],
+          },
+        },
+      });
+      expect(result.isError).toBeUndefined();
+      expect(f.writes).toEqual(["After"]);
+    } finally {
+      await f.close();
+    }
+  });
+
   test("a change nested in read_velloo is still refused there", async () => {
     const f = await fixture({ mode: "guided" });
     try {
@@ -401,7 +446,10 @@ describe("a rewritten call says how it was read", () => {
           patches: z.array(z.object({ frameId: z.string(), patch: z.object({ h: z.number() }) })),
         },
       },
-      async ({ patches }) => jsonResult({ resized: patches[0]?.patch.h }),
+      async ({ patches }) => {
+        const h = patches[0]?.patch.h ?? 0;
+        return h > 0 ? jsonResult({ resized: h }) : errorResult({ kind: "BadHeight" });
+      },
     );
     surface.finish();
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -423,6 +471,11 @@ describe("a rewritten call says how it was read", () => {
     expect(guessed).toContain('"resized":1200');
     expect(guessed).toContain('"kind":"ArgumentsRead"');
     expect(guessed).toContain('\\"h\\":1200');
+
+    // One that failed is not a form to send again.
+    const refused = await resize({ screenId: "home", height: -5 });
+    expect(refused).toContain("BadHeight");
+    expect(refused).not.toContain("ArgumentsRead");
 
     for (const taught of [
       { screenId: "home", h: 900 },
