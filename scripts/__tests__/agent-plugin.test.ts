@@ -183,6 +183,13 @@ describe("the public agent plugin", () => {
     expect(readFileSync(join(out, "LICENSE"), "utf8")).toContain("Apache License");
   });
 
+  test("ships every image its README shows", () => {
+    const readme = readFileSync(join(out, "README.md"), "utf8");
+    const images = [...readme.matchAll(/(?:src|srcset)="\.\/([^"]+)"/g)].map((m) => m[1] ?? "");
+    expect(images.length).toBeGreaterThan(0);
+    expect(images.filter((path) => !existsSync(join(out, path)))).toEqual([]);
+  });
+
   test("refuses a version that isn't a release", () => {
     expect(() => buildAgentPlugin("main", join(out, "never"))).toThrow("not a release version");
   });
