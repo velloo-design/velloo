@@ -43,6 +43,9 @@ async function accountFor(auth: CanvasAuth | undefined) {
   };
 }
 
+/** Off unless switched on, so a client sent the link to comment on finds they can't. */
+const COMMENT_SWITCH = "“Let people outside your organization comment”";
+
 /** The request as an agent should hear it: what happened, and the one thing to do about it. */
 function describeRequest(
   request: PublishRequestView,
@@ -58,12 +61,15 @@ function describeRequest(
     case "waiting":
       return {
         ...base,
-        next: `Nothing is published yet. Tell the user ${where}, where they choose who can see it and click Publish. Then stop and wait for them; don't poll.`,
+        next: `Nothing is published yet. Tell the user ${where}, where they choose who can see it and click Publish. If a client or anyone else outside their organization should comment, tell them to turn on ${COMMENT_SWITCH} there: it is off by default. Then stop and wait for them; don't poll.`,
       };
     case "publishing":
       return { ...base, next: "The user clicked Publish; the upload takes up to a minute." };
     case "published": {
       const { result } = outcome;
+      // Private to people who are all in the organization: the switch isn't theirs to need.
+      const outsiders = result.visibility === "public" || result.passwordProtected;
+      const closed = outsiders && result.publicComments === false;
       return {
         ...base,
         url: result.shareUrl,
@@ -76,8 +82,13 @@ function describeRequest(
               ? "anyone with the link"
               : "the user's organization",
         updatedExistingLink: !result.created,
+        ...(outsiders && result.publicComments !== undefined
+          ? { outsidersCanComment: result.publicComments }
+          : {}),
         ...(outcome.warnings.length > 0 ? { warnings: outcome.warnings } : {}),
-        next: "Give the user the URL. Reviewers' comments arrive in `list_comment_threads`.",
+        next: closed
+          ? `Give the user the URL. People outside their organization can read it but not comment: if they should, the user publishes again with ${COMMENT_SWITCH} on.`
+          : "Give the user the URL. Reviewers' comments arrive in `list_comment_threads`.",
       };
     }
     case "failed":
@@ -110,7 +121,7 @@ export function registerPublishTools(
     "request_publish",
     {
       description:
-        "Ask the user to publish boards as a share link. Opens the canvas's Publish dialog filled in; nothing is uploaded until they choose who can see it and click Publish. Only when they ask to share. The same boards update their existing link. Signed out, it says what a free account includes. Read the link with `publish_status`. Guide: velloo://guide/sharing.",
+        "Ask the user to publish boards as a share link. Opens the canvas's Publish dialog filled in; nothing is uploaded until they choose who can see it and click Publish. Only when they ask to share. The same boards update their existing link. Works signed out too: the dialog starts with the sign-in. Read the link with `publish_status`. Guide: velloo://guide/sharing.",
       inputSchema: {
         boardIds: z.array(z.string()).min(1),
         title: z.string().max(200).optional().describe("The link's title"),
@@ -140,6 +151,10 @@ export function registerPublishTools(
         });
       }
       const { state, account } = await accountFor(publishing.auth);
+      const publicOnly =
+        "plan" in account && account.plan === "free"
+          ? " Their free plan offers only a public link: if this has to stay private or behind a password, say so before they publish."
+          : "";
       const canvas = { url: canvasUrl, open: publishing.canvasOpen() };
       const described = describeRequest(request, canvas);
       const signIn = {
@@ -152,7 +167,7 @@ export function registerPublishTools(
         ...described,
         canvasOpen: canvas.open,
         account,
-        next: described.next + signIn,
+        next: described.next + publicOnly + signIn,
       });
     },
   );
@@ -186,7 +201,9 @@ export function registerPublishTools(
                 linksProblem: error instanceof Error ? error.message : String(error),
               }),
             )
-          : { signIn: askToSignIn() };
+          : {
+              signIn: `${askToSignIn()} To publish, don't wait for that: \`request_publish\` works now, and its dialog leads through the sign-in.`,
+            };
       return jsonResult({
         account,
         request: request

@@ -369,7 +369,8 @@ export function PublishDialog() {
         }}
       />
       <Dialog open={open} onOpenChange={(next) => !next && setOpen(false)}>
-        <DialogContent className="sm:max-w-md">
+        {/* The form is taller than a small laptop's window: it scrolls, so Publish stays in reach. */}
+        <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Publish to velloo-cloud</DialogTitle>
             <DialogDescription>
@@ -385,106 +386,111 @@ export function PublishDialog() {
             </DialogDescription>
           </DialogHeader>
 
-          {unavailable ? (
-            <p className="py-4 text-sm text-muted-foreground">
-              This canvas isn't running through the velloo CLI, so it has no account to publish
-              with.
-            </p>
-          ) : signedOut ? (
-            <div className="flex flex-col gap-3 py-2">
-              <p className="text-sm text-muted-foreground">
-                {expired
-                  ? "Your velloo-cloud session has ended. Sign in again to publish these boards."
-                  : `Publishing needs a velloo-cloud account. A free one includes ${freeAmounts(freePlan)}.`}
+          <div className="-mx-4 -my-1 grid gap-4 overflow-y-auto px-4 py-1">
+            {unavailable ? (
+              <p className="py-4 text-sm text-muted-foreground">
+                This canvas isn't running through the velloo CLI, so it has no account to publish
+                with.
               </p>
-              <Button onClick={() => signInAgain({ expired })} className="self-start">
-                {expired ? "Sign in again…" : "Sign in or create an account…"}
-              </Button>
-            </div>
-          ) : blocked ? (
-            <p className="py-4 text-sm text-muted-foreground" data-testid="publish-blocked">
-              {blocked.charAt(0).toUpperCase() + blocked.slice(1)}.
-            </p>
-          ) : run.state === "running" ? (
-            <PublishRunning run={run} />
-          ) : run.state === "done" ? (
-            <PublishDone
-              run={run}
-              upgradeUrl={upgradeUrl}
-              // A new link has no guests yet, and only a plan with guests can
-              // take them; the publisher manages what they just created.
-              onInviteGuests={
-                run.result.created && guestsPlan && run.result.slug
-                  ? () => {
-                      setOpen(false);
-                      openGuests({ slug: run.result.slug, title: title.trim() || run.result.slug });
-                    }
-                  : null
-              }
-            />
-          ) : run.state === "error" ? (
-            <PublishFailed
-              run={run}
-              upgradeUrl={upgradeUrl}
-              onSeePublished={() => {
-                setOpen(false);
-                openPublishedBoards(true);
-              }}
-              onSignIn={() => signInAgain({ expired: run.signInRequired === "expired" })}
-            />
-          ) : (
-            <>
-              <PublishForm
-                title={title}
-                onTitleChange={setTitle}
-                boards={boards}
-                boardIds={boardIds}
-                onToggleBoard={(id, on) =>
-                  setTicked((ids) =>
-                    on ? [...new Set([...ids, id])] : ids.filter((x) => x !== id),
-                  )
-                }
-                destinationSlug={destinationSlug}
-                onDestinationChange={(slug) => {
-                  setDestinationTouched(true);
-                  setDestinationSlug(slug);
-                }}
-                matchingSlots={matchingSlots}
-                selectedSlot={selectedSlot}
-                destinationError={targets?.destinationError}
-                protectedShares={protectedShares}
-                visibility={effectiveVisibility}
-                onVisibilityChange={setVisibility}
-                teamOnlyName={teamOnlyName}
-                password={effectivePassword}
-                hasPassword={selectedSlot?.passwordProtected === true}
-                onPasswordChange={setPassword}
+            ) : signedOut ? (
+              <div className="flex flex-col gap-3 py-2">
+                <p className="text-sm text-muted-foreground">
+                  {expired
+                    ? "Your velloo-cloud session has ended. Sign in again to publish these boards."
+                    : `Publishing needs a velloo-cloud account. A free one includes ${freeAmounts(freePlan)}.`}
+                </p>
+                <Button onClick={() => signInAgain({ expired })} className="self-start">
+                  {expired ? "Sign in again…" : "Sign in or create an account…"}
+                </Button>
+              </div>
+            ) : blocked ? (
+              <p className="py-4 text-sm text-muted-foreground" data-testid="publish-blocked">
+                {blocked.charAt(0).toUpperCase() + blocked.slice(1)}.
+              </p>
+            ) : run.state === "running" ? (
+              <PublishRunning run={run} />
+            ) : run.state === "done" ? (
+              <PublishDone
+                run={run}
                 upgradeUrl={upgradeUrl}
-                teams={teams}
-                teamId={teamId}
-                onTeamChange={setTeamId}
-                publicComments={
-                  reachableOutside
-                    ? {
-                        on: publicComments,
-                        keepsExisting: Boolean(selectedSlot) && !publicCommentsTouched,
+                // A new link has no guests yet, and only a plan with guests can
+                // take them; the publisher manages what they just created.
+                onInviteGuests={
+                  run.result.created && guestsPlan && run.result.slug
+                    ? () => {
+                        setOpen(false);
+                        openGuests({
+                          slug: run.result.slug,
+                          title: title.trim() || run.result.slug,
+                        });
                       }
                     : null
                 }
-                onPublicCommentsChange={(on) => {
-                  setPublicCommentsTouched(true);
-                  setPublicComments(on);
+              />
+            ) : run.state === "error" ? (
+              <PublishFailed
+                run={run}
+                upgradeUrl={upgradeUrl}
+                onSeePublished={() => {
+                  setOpen(false);
+                  openPublishedBoards(true);
                 }}
+                onSignIn={() => signInAgain({ expired: run.signInRequired === "expired" })}
               />
-              <MigrateComments
-                groups={elsewhere}
-                chosen={bring}
-                onToggle={(slug, on) =>
-                  setBring((slugs) => (on ? [...slugs, slug] : slugs.filter((s) => s !== slug)))
-                }
-              />
-            </>
-          )}
+            ) : (
+              <>
+                <PublishForm
+                  title={title}
+                  onTitleChange={setTitle}
+                  boards={boards}
+                  boardIds={boardIds}
+                  onToggleBoard={(id, on) =>
+                    setTicked((ids) =>
+                      on ? [...new Set([...ids, id])] : ids.filter((x) => x !== id),
+                    )
+                  }
+                  destinationSlug={destinationSlug}
+                  onDestinationChange={(slug) => {
+                    setDestinationTouched(true);
+                    setDestinationSlug(slug);
+                  }}
+                  matchingSlots={matchingSlots}
+                  selectedSlot={selectedSlot}
+                  destinationError={targets?.destinationError}
+                  protectedShares={protectedShares}
+                  visibility={effectiveVisibility}
+                  onVisibilityChange={setVisibility}
+                  teamOnlyName={teamOnlyName}
+                  password={effectivePassword}
+                  hasPassword={selectedSlot?.passwordProtected === true}
+                  onPasswordChange={setPassword}
+                  upgradeUrl={upgradeUrl}
+                  teams={teams}
+                  teamId={teamId}
+                  onTeamChange={setTeamId}
+                  publicComments={
+                    reachableOutside
+                      ? {
+                          on: publicComments,
+                          keepsExisting: Boolean(selectedSlot) && !publicCommentsTouched,
+                        }
+                      : null
+                  }
+                  onPublicCommentsChange={(on) => {
+                    setPublicCommentsTouched(true);
+                    setPublicComments(on);
+                  }}
+                />
+                <MigrateComments
+                  groups={elsewhere}
+                  chosen={bring}
+                  onToggle={(slug, on) =>
+                    setBring((slugs) => (on ? [...slugs, slug] : slugs.filter((s) => s !== slug)))
+                  }
+                />
+              </>
+            )}
+          </div>
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>

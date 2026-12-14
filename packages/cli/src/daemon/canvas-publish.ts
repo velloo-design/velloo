@@ -320,6 +320,7 @@ export function createCanvasPublish(cloudUrl: string, auth: CanvasAuth): CanvasP
         slug: outcome.slug,
         visibility: outcome.visibility,
         passwordProtected: outcome.passwordProtected,
+        ...(outcome.publicComments !== undefined ? { publicComments: outcome.publicComments } : {}),
         ...(teamAudience ? { onlyTeam: teamAudience.name || "your team" } : {}),
         files: outcome.files,
         bytes: outcome.bytes,

@@ -163,6 +163,38 @@ describe("request_publish", () => {
     });
   });
 
+  test("a client who was meant to comment isn't sent a link that won't let them", async () => {
+    const switchName = "Let people outside your organization comment";
+    const { body } = await call("request_publish", { boardIds: ["main"] });
+    expect(body.next).toContain(switchName);
+
+    const publishedWith = async (result: Partial<CanvasPublishResult>) => {
+      await call("request_publish", { boardIds: ["main"] });
+      await clickPublish(["main"]);
+      settle.resolve({ ...RESULT, ...result });
+      await flush();
+      return (await call("publish_status")).body.request;
+    };
+    const closed = await publishedWith({ publicComments: false });
+    expect(closed.outsidersCanComment).toBe(false);
+    expect(closed.next).toContain(switchName);
+    const opened = await publishedWith({ publicComments: true });
+    expect(opened.outsidersCanComment).toBe(true);
+    expect(opened.next).not.toContain(switchName);
+    // Nobody outside can open this one, so there is nothing to switch on.
+    const inside = await publishedWith({ visibility: "private", publicComments: false });
+    expect(inside).not.toHaveProperty("outsidersCanComment");
+    expect(inside.next).not.toContain(switchName);
+  });
+
+  test("a free plan's only kind of link is said before it is published", async () => {
+    expect((await call("request_publish", { boardIds: ["main"] })).body.next).not.toContain("free");
+    status = { ...status, account: { email: "dana@example.com", tier: "free" } };
+    expect((await call("request_publish", { boardIds: ["main"] })).body.next).toContain(
+      "only a public link",
+    );
+  });
+
   test("the outcome outlives the dialog clearing its own run", async () => {
     await call("request_publish", { boardIds: ["main"] });
     await clickPublish(["main"]);
@@ -254,6 +286,10 @@ describe("helping someone sign up", () => {
     expect(body.account.freePlan).toContain("4 live share links");
     expect(body.account.freePlan).toContain("512 MB of storage");
     expect(body.account.freePlan).toContain("A link lives 45 days after its last publish");
+  });
+
+  test("checking first still leads to the request, which does the sign-in too", async () => {
+    expect((await call("publish_status")).body.signIn).toContain("`request_publish` works now");
   });
 
   test("an amount the cloud doesn't send is left unsaid", async () => {

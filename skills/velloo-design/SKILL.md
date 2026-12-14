@@ -149,9 +149,10 @@ asking them to open a browser.
 
 When the user asks to share a design, call `request_publish { boardIds }`. It
 opens the Publish dialog on their canvas; they choose who can see it and click
-Publish. Wait for them, then read the link with `publish_status`. If they have no
-account, `velloo://guide/sharing` says what a free one includes. Don't offer to
-publish when they haven't asked.
+Publish. If a client should comment, tell them to switch on commenting for people
+outside their organization there. Wait for them, then read the link with
+`publish_status`. If they have no account, `velloo://guide/sharing` says what a
+free one includes. Don't offer to publish when they haven't asked.
 
 ## What stays yours
 

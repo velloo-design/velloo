@@ -513,6 +513,14 @@ const ARGUMENT_REWRITES: Record<
     }
     return { ...rest, edges: [arrow] };
   },
+  // `{ boardId: "main" }` for a list of one, as every other board tool takes
+  // it: Sonnet 5.5's first call in the publishing evals.
+  request_publish: (args) => {
+    const { boardId, ...rest } = args;
+    return typeof boardId === "string" && rest.boardIds === undefined
+      ? { ...rest, boardIds: [boardId] }
+      : args;
+  },
   // `get_look { name }`: a Look is a theme, named as one.
   get_theme: (args) => {
     const { name, look, theme, ...rest } = args;

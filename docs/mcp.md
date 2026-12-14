@@ -240,7 +240,7 @@ An agent asks; a person publishes. There is no tool that uploads a design.
 | Tool | Args | Notes |
 |---|---|---|
 | `request_publish` | `boardIds, title?` | Opens the canvas's Publish dialog filled in, and returns at once. The user chooses who can see the link and clicks Publish; the same boards update the link they already have. `canvasOpen: false` means there is no tab to show it in, so the agent hands over the canvas URL and the dialog opens there. Refuses an archived board, boards with no frames (`NothingToPublish`) and a request while a publish runs (`PublishRunning`). Signed out, the result carries `account.freePlan` and the dialog leads through the sign-in |
-| `publish_status` | — | `account` (`signed-out` / `expired` / `ready`, the plan, and what a free account includes as Velloo Cloud states it; never the email), `request` (`waiting`, `publishing`, `published` with its `url`, `failed`, `dismissed` when the user closed the dialog, `expired` after half an hour), and the design's published `links` |
+| `publish_status` | — | `account` (`signed-out` / `expired` / `ready`, the plan, and what a free account includes as Velloo Cloud states it; never the email), `request` (`waiting`, `publishing`, `published` with its `url` and `outsidersCanComment`, `failed`, `dismissed` when the user closed the dialog, `expired` after half an hour), and the design's published `links` |
 
 ### Inline screen view (MCP Apps)
 
