@@ -6,6 +6,7 @@ import {
   describeCloudError,
   GUESTS_UNAVAILABLE,
 } from "@velloo/protocol";
+import { vellooCommand } from "@velloo/renderer/velloo-command";
 import type { Result } from "@velloo/result";
 import type {
   CanvasAuth,
@@ -83,7 +84,7 @@ export function createCanvasPublish(cloudUrl: string, auth: CanvasAuth): CanvasP
    */
   const rejection = (error: CloudError): Error =>
     error.kind === "LoggedOut"
-      ? signInRequired("expired", describeCloudError(error))
+      ? signInRequired("expired", describeCloudError(error, vellooCommand("login")))
       : new Error(describeCloudError(error));
 
   /**
@@ -319,6 +320,7 @@ export function createCanvasPublish(cloudUrl: string, auth: CanvasAuth): CanvasP
         slug: outcome.slug,
         visibility: outcome.visibility,
         passwordProtected: outcome.passwordProtected,
+        ...(outcome.publicComments !== undefined ? { publicComments: outcome.publicComments } : {}),
         ...(teamAudience ? { onlyTeam: teamAudience.name || "your team" } : {}),
         files: outcome.files,
         bytes: outcome.bytes,

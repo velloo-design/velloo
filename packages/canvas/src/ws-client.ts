@@ -62,6 +62,8 @@ export function connectWs(): () => void {
       // Comments the sync pulled while no canvas was open are still on offer.
       void state.loadCommentArrivals();
       void state.refreshPlaceThreads();
+      // So is a publish an agent asked for while none was.
+      void state.loadPublishRequest();
       // Recover automatically: a failed boot retries in full; an established
       // session refetches everything that may have changed while away.
       if (state.design === null) {
@@ -95,6 +97,10 @@ export function connectWs(): () => void {
         };
         useCanvas.getState().receiveCommentArrival(arrival);
         announceCommentArrival(arrival);
+        return;
+      }
+      if (payload.type === "publish-request-changed") {
+        void useCanvas.getState().loadPublishRequest();
         return;
       }
       if (payload.type === "sketchbook-changed") {

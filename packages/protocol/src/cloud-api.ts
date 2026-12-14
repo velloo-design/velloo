@@ -31,6 +31,14 @@ export const FreePlanSchema = z.object({
 });
 export type FreePlan = z.infer<typeof FreePlanSchema>;
 
+const MB = 1024 * 1024;
+
+/** A storage amount as every surface writes it: "250 MB", "1.5 GB". */
+export function storageSize(bytes: number): string {
+  const mb = Math.max(1, Math.round(bytes / MB));
+  return mb >= 1024 ? `${Math.round((mb / 1024) * 10) / 10} GB` : `${mb} MB`;
+}
+
 /**
  * What the cloud is promoting to people without an account, as plain text. The
  * lengths are what the init page has room for.

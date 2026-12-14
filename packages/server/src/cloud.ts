@@ -132,6 +132,9 @@ export interface CanvasPublishSlot {
   url: string;
   title: string;
   teamId: string | null;
+  /** What the link asks of a visitor now, which an update starts from. */
+  visibility?: "public" | "private";
+  passwordProtected?: boolean;
   latestVersionId: string | null;
   lastPublishedAt: string | null;
   context: {
@@ -267,6 +270,8 @@ export interface CanvasPublishResult {
   /** What the link asks of a visitor, so the dialog can say it back. */
   visibility: "public" | "private";
   passwordProtected: boolean;
+  /** Whether people outside the account's organization may comment; absent when the cloud didn't say. */
+  publicComments?: boolean | undefined;
   /** Set for a team-only link: the team it is private to. */
   onlyTeam?: string | undefined;
   files: number;

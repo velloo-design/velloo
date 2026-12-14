@@ -1,4 +1,4 @@
-import type { FreePlan } from "@velloo/protocol";
+import { type FreePlan, storageSize } from "@velloo/protocol";
 import type { AgentProviderInfo } from "@velloo/protocol/agent";
 import type {
   InitCapture,
@@ -1037,13 +1037,6 @@ function ConnectStep({
 }
 
 const PRICING_URL = "https://velloo.design/pricing/";
-
-const MB = 1024 * 1024;
-
-function storageSize(bytes: number): string {
-  const mb = Math.max(1, Math.round(bytes / MB));
-  return mb >= 1024 ? `${Math.round((mb / 1024) * 10) / 10} GB` : `${mb} MB`;
-}
 
 /**
  * What a free Velloo Cloud account adds to the canvas, which needs none. The

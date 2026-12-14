@@ -39,7 +39,7 @@ const LEGACY_BOOT_TOKENS = 19_610;
 //
 // Guide BODIES (`velloo://guide/*`) are not counted here, only the one-line
 // blurb in the resource listing, so prose moved into a guide is free.
-const FULL_BOOT_BUDGET_TOKENS = 19_400;
+const FULL_BOOT_BUDGET_TOKENS = 19_700;
 const GUIDED_BOOT_BUDGET_TOKENS = 4_000;
 /**
  * What a session in a checkout with several designs adds on top: the design

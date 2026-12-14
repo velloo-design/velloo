@@ -1,5 +1,7 @@
 import { type McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
+import type { CanvasAuth } from "../cloud.ts";
+import { freeAccountFacts } from "../free-account.ts";
 
 /**
  * Long-form guides, served as MCP resources rather than tool descriptions.
@@ -23,6 +25,18 @@ interface Guide {
   /** One line — this is what a session pays for at boot, so keep it short. */
   blurb: string;
   body: string;
+  /** A section written when the guide is read, for what only the cloud can say. */
+  live?: (auth: CanvasAuth | undefined) => Promise<string>;
+}
+
+/** What a free account includes now, as the cloud states it. */
+async function freeAccountSection(auth: CanvasAuth | undefined): Promise<string> {
+  const status = await auth?.status().catch(() => null);
+  return `\n\n## What a free account includes\n\n${freeAccountFacts(status ?? {})
+    .map((fact) => `- ${fact}`)
+    .join(
+      "\n",
+    )}\n\nThese come from Velloo Cloud as you read this. Quote them, not amounts you remember.`;
 }
 
 const GUIDES: Record<string, Guide> = {
@@ -507,7 +521,7 @@ Returns server-rendered HTML plus resolved props for a specific node, when you n
 
 ## generate_asset costs the user real money
 
-Photography, textured illustration and true vector logos are the one place Velloo spends the user's money. \`generate_asset\` is PAY-AS-YOU-GO against their credit balance and needs \`velloo login\`.
+Photography, textured illustration and true vector logos are the one place Velloo spends the user's money. \`generate_asset\` is PAY-AS-YOU-GO against their credit balance and needs a Velloo Cloud account; velloo://guide/sharing says what a free one includes.
 
 Name an *intent* and the server picks the model:
 
@@ -532,6 +546,39 @@ Default shadcn + Inter + one indigo reads as template. The levers, in rough orde
 5. \`set_theme { from: { seedColor } }\` or \`{ tokens }\` — an opinionated palette instead of the default.
 
 Big type, real art, confident color — then verify with screenshots.`,
+  },
+
+  sharing: {
+    title: "Sharing and accounts",
+    blurb: "Publishing a share link; signing up.",
+    body: `# Sharing and accounts
+
+Velloo works without an account. Velloo Cloud is for what leaves this machine: a share link that teammates and clients open in a browser and comment on, and generated images.
+
+## Publish a share link
+
+Only when the user asks to share. You ask; they publish.
+
+1. \`request_publish { boardIds, title? }\` opens the Publish dialog on their canvas, filled in. Nothing has left the machine yet.
+2. Tell them what you asked to share, and that they choose who can see it and click Publish. Reviewers outside their organization, such as a client, can comment only with **Let people outside your organization comment** switched on there; it is off by default, so mention it when they want feedback. Then stop and wait.
+3. When they say it's done, \`publish_status\` has the share URL. Give it to them.
+
+The same boards from the same repository and branch update the link they already have, so reviewers keep one URL. They can untick boards: \`publishedBoardIds\` is what went out. If they close the dialog, the answer was no.
+
+Don't publish another way, such as running \`velloo publish\` in a shell, unless they ask for that command. It needs \`--public\` or another access flag, and that choice is theirs to state.
+
+## When they have no account
+
+Publishing still starts with \`request_publish\`: its dialog offers the sign-in and comes back to the publish afterwards. Your part is to say what the account is for and what it includes, below. The sign-in page opens on "Sign in"; someone new chooses **Create account** there.
+
+Creating the account, agreeing to the terms, the emailed code and approving the sign-in are theirs. Never ask for a password or a code, and never fill in that page.
+
+## After it is shared
+
+Reviewers' comments arrive in \`list_comment_threads\` (\`scope: "shared"\`). Publishing again updates what they see; edits on the canvas don't reach a link by themselves.
+
+When the plan's links are all in use, the user takes one down from **Published boards** in the canvas menu, or upgrades. Which one goes is their choice.`,
+    live: freeAccountSection,
   },
 
   sketchbook: {
@@ -666,7 +713,7 @@ const guideUri = (slug: GuideSlug): string => `velloo://guide/${slug}`;
  * Register every guide as a readable resource. The listing is what a session
  * pays for at boot — one uri + title + blurb each — so blurbs stay to a line.
  */
-export function registerGuideResources(mcp: McpServer): void {
+export function registerGuideResources(mcp: McpServer, auth?: CanvasAuth): void {
   for (const [slug, guide] of Object.entries(GUIDES)) {
     mcp.registerResource(
       `guide-${slug}`,
@@ -677,7 +724,13 @@ export function registerGuideResources(mcp: McpServer): void {
         mimeType: "text/markdown",
       },
       async (uri) => ({
-        contents: [{ uri: uri.href, mimeType: "text/markdown", text: guide.body }],
+        contents: [
+          {
+            uri: uri.href,
+            mimeType: "text/markdown",
+            text: guide.body + ((await guide.live?.(auth)) ?? ""),
+          },
+        ],
       }),
     );
   }

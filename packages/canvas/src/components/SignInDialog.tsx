@@ -58,6 +58,7 @@ export function SignInDialog() {
   const prompt = useCanvas((s) => s.signInPrompt);
   const closeSignIn = useCanvas((s) => s.closeSignIn);
   const refreshAuth = useCanvas((s) => s.refreshAuth);
+  const resumePublishRequest = useCanvas((s) => s.resumePublishRequest);
   const open = prompt !== null;
   // Latched, because closing clears the prompt while the dialog is still
   // animating out — reading it directly would flip the heading to the generic
@@ -93,6 +94,7 @@ export function SignInDialog() {
           : "Signed in to velloo-cloud.",
       });
       closeSignIn();
+      resumePublishRequest(true);
     };
 
     void (async () => {
@@ -133,7 +135,7 @@ export function SignInDialog() {
         });
       }, POLL_MS);
     })();
-  }, [refreshAuth, closeSignIn]);
+  }, [refreshAuth, closeSignIn, resumePublishRequest]);
 
   useEffect(() => {
     if (!open) {
@@ -152,6 +154,7 @@ export function SignInDialog() {
 
   const close = () => {
     closeSignIn();
+    resumePublishRequest(false);
     // Abandon a half-finished device code rather than leaving the daemon
     // polling the issuer for a sign-in nobody is waiting on.
     if (login.state === "pending") void auth.cancelLogin().catch(() => undefined);
@@ -184,7 +187,8 @@ export function SignInDialog() {
             </div>
             <p className="text-sm text-muted-foreground">
               A browser tab should have opened. Enter the code there to finish signing in — this
-              dialog closes itself once it lands.
+              dialog closes itself once it lands. No account yet? Choose Create account there; it's
+              free.
             </p>
             <a
               href={login.verificationUrl}

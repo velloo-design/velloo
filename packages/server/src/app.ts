@@ -8,6 +8,7 @@ import type { CanvasBundler } from "./live/canvas-bundler.ts";
 import type { LiveBundler } from "./live/component-bundler.ts";
 import { LocalCommentsService } from "./local-comments.ts";
 import type { MutationContext } from "./mutations/index.ts";
+import type { PublishRequests } from "./publish-request.ts";
 import type { PublishRunner } from "./publish-run.ts";
 import { createAgentRouter } from "./routes/agent.ts";
 import { createAssetsRouter } from "./routes/assets.ts";
@@ -59,6 +60,7 @@ export function createApp(
   updates?: CanvasUpdates,
   agents?: AgentSessionManager,
   appRoutes?: AppRoutes,
+  publishRequests?: PublishRequests,
 ): Hono {
   const app = new Hono();
   const folder: () => DesignFolder = () => ctxFor().folder;
@@ -104,7 +106,7 @@ export function createApp(
   app.route("/api/annotations", createAnnotationsRouter(ctxFor));
   app.route("/api/notes", createNotesRouter(ctxFor));
   app.route("/api/auth", createAuthRouter(auth));
-  app.route("/api/publish", createPublishRouter(publish));
+  app.route("/api/publish", createPublishRouter(publish, publishRequests));
   app.route("/api/updates", createUpdatesRouter(updates));
   app.route("/api/prefs", createPrefsRouter());
   app.route(

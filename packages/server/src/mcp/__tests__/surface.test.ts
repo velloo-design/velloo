@@ -479,6 +479,15 @@ describe("normalizeArguments", () => {
     expect(normalizeArguments("update_board", bare)).toBe(bare);
   });
 
+  test("request_publish { boardId } is a list of one board", () => {
+    expect(normalizeArguments("request_publish", { boardId: "main", title: "Review" })).toEqual({
+      boardIds: ["main"],
+      title: "Review",
+    });
+    const both = { boardId: "main", boardIds: ["checkout"] };
+    expect(normalizeArguments("request_publish", both)).toBe(both);
+  });
+
   test("get_theme takes the theme as a Look's name", () => {
     expect(normalizeArguments("get_theme", { name: "Park poster" })).toEqual({
       theme: "Park poster",

@@ -27,6 +27,7 @@ import { registerInspectTool } from "../tools/inspect.ts";
 import { registerLookTools } from "../tools/looks.ts";
 import { registerMutationTools } from "../tools/mutations.ts";
 import { registerNoteTools } from "../tools/notes.ts";
+import { registerPublishTools } from "../tools/publish.ts";
 import { registerRepoTools } from "../tools/repo.ts";
 import { registerScreenshotTool } from "../tools/screenshot.ts";
 import { registerSketchbookTools } from "../tools/sketchbook.ts";
@@ -135,6 +136,7 @@ beforeAll(async () => {
   registerGenerateTools(mcp, ctx, { url: "https://cloud.invalid" });
   registerSketchbookTools(mcp, ctx, { url: "https://cloud.invalid" });
   registerLookTools(mcp, ctx);
+  registerPublishTools(mcp, ctx, { canvasOpen: () => false }, undefined);
   // Registered only in an HTML folder.
   registerHostFileTools(mcp, ctx);
   // Registered only for a host that renders MCP Apps.

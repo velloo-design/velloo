@@ -1,5 +1,6 @@
 import { confirm, isCancel, select } from "@clack/prompts";
 import { type CloudError, describeCloudError } from "@velloo/protocol";
+import { vellooCommand } from "@velloo/renderer/velloo-command";
 import { defaultCloudUrl, publishedBoardsUrl } from "../cloud.ts";
 import { loadCredential } from "../cloud-credentials.ts";
 import {
@@ -24,13 +25,13 @@ async function resolveCloud(
   const baseUrl = args.url ? args.url.replace(/\/+$/, "") : defaultCloudUrl();
   const token =
     args.token ?? process.env.VELLOO_CLOUD_TOKEN ?? (await loadCredential(baseUrl))?.token;
-  if (!token) fail(command, "not logged in. Run `velloo login` first.");
+  if (!token) fail(command, `not logged in. Run \`${vellooCommand("login")}\` first.`);
   return { baseUrl, token };
 }
 
 /** One rendering for every typed cloud failure this command can hit. */
 function cloudFailure(command: string, error: CloudError): never {
-  fail(command, describeCloudError(error));
+  fail(command, describeCloudError(error, vellooCommand("login")));
 }
 
 /** `velloo publish list` */

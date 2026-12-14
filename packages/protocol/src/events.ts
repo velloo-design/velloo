@@ -34,6 +34,8 @@ export type WatchEvent =
   | { type: "config-changed" }
   /** A sketchbook changed (a stage, a direction, an image), or one was added or deleted. */
   | { type: "sketchbook-changed"; id?: string }
+  /** An agent's publish request was filed, answered or finished (`GET /api/publish/request`). */
+  | { type: "publish-request-changed" }
   /**
    * Host component source changed, so any rendered frame may be stale.
    * Clients drop every cache and refetch. Emitted by the host-source
@@ -97,6 +99,7 @@ export const SocketFrameSchema = z.union([
   }),
   z.object({ type: z.literal("config-changed") }),
   z.object({ type: z.literal("sketchbook-changed"), id: z.string().optional() }),
+  z.object({ type: z.literal("publish-request-changed") }),
   z.object({ type: z.literal("folder-reloaded") }),
   z.object({
     type: z.literal("reload-error"),

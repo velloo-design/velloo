@@ -67,6 +67,7 @@ Every registered tool carries MCP behavioural annotations, classified in one tab
 | `velloo://guide/extensions` | Registering the app's own components, live islands |
 | `velloo://guide/art` | Authoring assets vs paying to generate them |
 | `velloo://guide/comments` | Working the user's visual feedback threads |
+| `velloo://guide/sharing` | Publishing a share link, and helping someone sign up. Its free-plan amounts are read from Velloo Cloud when the guide is opened |
 
 Two unlisted fallbacks sit behind these, for an agent that guesses: `velloo://guide` reads as an index of the guides, and any other `velloo://guide/<slug>` is refused with that same list rather than a bare "not found". Both are resource templates, which the exact URIs above are matched before, so neither joins the listing a session pays for at boot.
 
@@ -231,6 +232,15 @@ Persistent app state, never repo files. Every open thread is work addressed to t
 | `list_comment_threads` | `boardId?, status?, scope?` | Open threads across the folder by default. `scope` separates `local` (pinned by the user in their canvas) from `shared` (left by a reviewer on a published link) |
 | `get_comment_thread` | `threadId` | The complete conversation plus its node/board anchor. A stale anchor keeps its saved bounds + fingerprint as context — never silently re-attach it to a different node |
 | `update_comment_thread` | `threadId, reply?, status?` | Act on a thread: `reply` posts an agent message, `status` moves it to `resolved` / `open` / `deleted`. Both in one call is the normal close-out (the reply lands before the status moves). `deleted` is permanent — only on the user's explicit ask |
+
+### Sharing
+
+An agent asks; a person publishes. There is no tool that uploads a design.
+
+| Tool | Args | Notes |
+|---|---|---|
+| `request_publish` | `boardIds, title?` | Opens the canvas's Publish dialog filled in, and returns at once. The user chooses who can see the link and clicks Publish; the same boards update the link they already have. `canvasOpen: false` means there is no tab to show it in, so the agent hands over the canvas URL and the dialog opens there. Refuses an archived board, boards with no frames (`NothingToPublish`) and a request while a publish runs (`PublishRunning`). Signed out, the result carries `account.freePlan` and the dialog leads through the sign-in |
+| `publish_status` | — | `account` (`signed-out` / `expired` / `ready`, the plan, and what a free account includes as Velloo Cloud states it; never the email), `request` (`waiting`, `publishing`, `published` with its `url` and `outsidersCanComment`, `failed`, `dismissed` when the user closed the dialog, `expired` after half an hour), and the design's published `links` |
 
 ### Inline screen view (MCP Apps)
 
