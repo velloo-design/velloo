@@ -128,7 +128,7 @@ describe("buildInstructions", () => {
       expect(text).toContain("`compose`");
       expect(text).toContain('get_screen { mode: "jsx" }');
       expect(text).toContain("list_components");
-      expect(text).toContain("`velloo://guide/*` resources");
+      expect(text).toContain("`velloo://guide/*`): `get_guide`");
       expect(text).not.toContain("velloo://guide/porting");
     }
   });

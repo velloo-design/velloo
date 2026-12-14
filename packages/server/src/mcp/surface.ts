@@ -81,7 +81,7 @@ const CORE_CALLS =
 
 /** The reads most sessions make — `read_velloo`'s counterpart of {@link CORE_CALLS}. */
 const CORE_READS =
-  'The reads most sessions make: `get_screen { screenId, mode?: "jsx" | "outline" }` · `list_components { filter? }` · `screenshot { screenId }` · `compare_to_url { screenId, source: { url } }` · `emit_code { screenId }`.';
+  'The reads most sessions make: `get_screen { screenId, mode?: "jsx" | "outline" }` · `list_components { filter? }` · `screenshot { screenId }` · `compare_to_url { screenId, source: { url } }` · `emit_code { screenId }` · `get_sketchbook {}` when someone wants to see options for a redesign or a new look before anything is built: start there, and its `next` says what to do and what is theirs to choose.';
 
 /**
  * Claude Code defers MCP tools behind its tool search by default: a session
@@ -521,6 +521,11 @@ const ARGUMENT_REWRITES: Record<
       ? { ...rest, boardIds: [boardId] }
       : args;
   },
+  // `{ name: "sketchbook" }`, `{ uri: "velloo://guide/sketchbook" }`.
+  get_guide: (args) => {
+    const { name, slug, uri, guide = name ?? slug ?? uri, ...rest } = args;
+    return guide === undefined ? args : { ...rest, guide };
+  },
   // `get_look { name }`: a Look is a theme, named as one.
   get_theme: (args) => {
     const { name, look, theme, ...rest } = args;
@@ -740,6 +745,45 @@ export function normalizeArguments(
   const rewrite = ARGUMENT_REWRITES[operation];
   if (!rewrite || typeof args !== "object" || args === null || Array.isArray(args)) return args;
   return rewrite(args as Record<string, unknown>, frames);
+}
+
+/**
+ * Let tools listed beside the façade take its envelope: an agent that has only called
+ * `read_velloo { operation, arguments }` sends `show_sketchbook { arguments: "{\"id\": …}" }`,
+ * as an object or as text — every Sonnet run in the chat evals did. Wraps the one place
+ * a call is answered, ahead of the SDK's own argument check.
+ */
+export function takeEnvelope(mcp: McpServer, tools: readonly string[]): void {
+  const handlers = (mcp.server as unknown as { _requestHandlers?: Map<string, CallHandler> })
+    ._requestHandlers;
+  const original = handlers?.get("tools/call");
+  if (!handlers || !original) throw new Error("takeEnvelope: no tools/call handler to wrap");
+  handlers.set("tools/call", (request, extra) => {
+    const { params } = request;
+    if (!params?.name || !tools.includes(params.name)) return original(request, extra);
+    const given = params.arguments;
+    if (!given || Object.keys(given).some((key) => key !== "arguments" && key !== "operation")) {
+      return original(request, extra);
+    }
+    const inner = typeof given.arguments === "string" ? parsed(given.arguments) : given.arguments;
+    if (typeof inner !== "object" || inner === null || Array.isArray(inner)) {
+      return original(request, extra);
+    }
+    return original({ ...request, params: { ...params, arguments: { ...inner } } }, extra);
+  });
+}
+
+type CallHandler = (
+  request: { params?: { name?: string; arguments?: Record<string, unknown> } },
+  extra: unknown,
+) => Promise<unknown>;
+
+function parsed(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
 }
 
 function unwrapEnvelope(operation: string, args: unknown): unknown {

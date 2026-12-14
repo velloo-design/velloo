@@ -45,6 +45,7 @@ export const TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   get_board: read,
   get_capture: read,
   get_comment_thread: read,
+  get_guide: read,
   get_screen: read,
   get_snippet: read,
   get_theme: read,
@@ -70,6 +71,11 @@ export const TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   render_snippet: read,
   // The inline screen view (MCP Apps), for a host that renders it.
   show_screen: read,
+  show_sketchbook: read,
+  sketchbook_view_state: readRemote,
+  sketchbook_view_image: read,
+  // The person's own press, a paid draw among them.
+  sketchbook_view_act: remote,
   screen_view_render: read,
   compare_to_url: readRemote,
 
@@ -144,6 +150,8 @@ export const TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   // The sketchbook: a design's look explored in images before it is built.
   get_sketchbook: read,
   update_sketchbook: set,
+  // Makes a Look and a board per direction kept, once: a second call reuses them.
+  build_sketchbook: set,
   // Bills the user's account for every image.
   generate_sketchbook: remote,
   // A Look: its theme's imagery, rules and origin (a direction makes its theme too).

@@ -27,6 +27,7 @@ import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import { Button } from "../ui/button.tsx";
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from "../ui/item.tsx";
 import { Spinner } from "../ui/spinner.tsx";
+import { AgentDeciding } from "./AgentDecides.tsx";
 import { SketchbookMark } from "./SketchbookMark.tsx";
 
 const ICONS: Record<SketchbookStage, LucideIcon> = {
@@ -153,6 +154,7 @@ export function SketchbookRail() {
           </Button>
         </div>
       ) : null}
+      <AgentDeciding />
       {id && !state?.problem ? (
         <nav aria-label="Sketchbook" className="flex flex-col gap-0.5 p-2">
           {stages.map((id) => {

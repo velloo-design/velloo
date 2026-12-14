@@ -2,15 +2,18 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
+  BuildSketchbookBodySchema,
   type ContrastPair,
   DirectionPatchSchema,
   GenerateSketchbookBodySchema,
+  MICROS_PER_CREDIT,
   overTarget,
   ReferencePatchSchema,
   type UpdateSketchbookBody,
   UpdateSketchbookBodySchema,
 } from "@velloo/protocol";
 import {
+  EMPTY_SKETCHBOOK,
   findSketchbookImage,
   keptLook,
   type SketchbookFile,
@@ -18,14 +21,24 @@ import {
 } from "@velloo/schema";
 import { z } from "zod";
 import type { CloudAuth } from "../../cloud.ts";
-import { fetchSketchbookKinds } from "../../cloud-generate.ts";
 import { themeByName } from "../../design-folder.ts";
+import { fitImage, imageMime } from "../../fit-image.ts";
+import { askToSignIn } from "../../free-account.ts";
 import type { MutationContext } from "../../mutations/index.ts";
+import { buildSketchbook } from "../../sketchbook/build.ts";
+import { capLeft } from "../../sketchbook/cap.ts";
 import { outputStatus } from "../../sketchbook/links.ts";
-import { nextStep } from "../../sketchbook/next.ts";
-import { PROMPTED_KINDS } from "../../sketchbook/prompts.ts";
+import {
+  briefStep,
+  type NextWhere,
+  nextStep,
+  recordedStep,
+  screensOwed,
+} from "../../sketchbook/next.ts";
+import { fetchSketchbookOffer, imagePrice, type SketchbookOffer } from "../../sketchbook/offer.ts";
 import {
   createSketchbook,
+  deleteSketchbook,
   generateSketchbook,
   listSketchbooks,
   sketchbookState,
@@ -39,6 +52,7 @@ import {
   proposalContrast,
 } from "../../theme/proposal.ts";
 import { errorResult, jsonResult, type McpContent, type McpResult, toMcp } from "./result.ts";
+import { browserErrorMessage } from "./screenshot-helpers.ts";
 
 /**
  * The sketchbook: a design's look explored in images before it is built. The
@@ -168,8 +182,13 @@ function failingAA(ctx: MutationContext, sketchbook: SketchbookFile): string[] {
 function withFiles(ctx: MutationContext, sketchbook: SketchbookFile) {
   const file = (path: string) => join(ctx.folder.root, path);
   const kept = keptPairs(ctx, sketchbook);
+  const decides = sketchbook.agentDecides;
   return {
     ...sketchbook,
+    agentDecides: decides && {
+      maxCredits: decides.maxCredits,
+      creditsLeft: capLeft(decides) / MICROS_PER_CREDIT,
+    },
     directions: sketchbook.directions.map((d) => ({
       ...d,
       images: d.images.map((i) => ({ ...i, file: file(i.path) })),
@@ -183,24 +202,17 @@ function withFiles(ctx: MutationContext, sketchbook: SketchbookFile) {
 const ID_ARG = z.string().optional().describe("Which sketchbook; default the one changed last");
 
 /**
- * What the agent writes. The rest is the person's to set on the canvas: the
- * page and origin they start from, how many directions and what they may change, their model, inspiration, mock and paid-image picks,
- * the Agent-tab session and a pasted image's data.
+ * What the agent writes: the brief and the directions, and the person's own
+ * choices when they say them in the chat rather than on the canvas. A person
+ * who never opens the canvas (Claude Desktop's chat) has no other way to make
+ * them. Left to the canvas are the Agent-tab session and a pasted image's data.
  */
-const AGENT_UPDATE = UpdateSketchbookBodySchema.omit({
-  agentSession: true,
-  models: true,
-  inspiration: true,
-  mockCount: true,
-  screenCount: true,
-  generateImages: true,
-  origin: true,
-  page: true,
-  directionCount: true,
-  scope: true,
-  changes: true,
-  references: true,
-}).shape;
+const {
+  agentSession: _session,
+  references: _references,
+  ...AGENT_UPDATE
+} = UpdateSketchbookBodySchema.shape;
+const PERSONS_CHOICE = "The person's, only as they said it.";
 const AGENT_REFERENCE = ReferencePatchSchema.omit({ data: true });
 
 /** The sketchbook a call means: the one named, else the one changed last. */
@@ -208,23 +220,61 @@ async function resolveId(root: string, id: string | undefined): Promise<string |
   return id ?? (await listSketchbooks(root))[0]?.id ?? null;
 }
 
-/** An image inlined in the result is capped: a mood board can be several megabytes. */
-const MAX_INLINE_BYTES = 3 * 1024 * 1024;
+/** Why no image can be drawn now, and what the person can do about it. */
+const cannotDraw = (offer: SketchbookOffer): string =>
+  offer.signedOut
+    ? `Drawing images needs the person signed in. ${askToSignIn()} Everything else works without it.`
+    : (offer.problem ?? "");
+
+/**
+ * What every image in one result may come to, base64-encoded: a mood board can
+ * be several megabytes, and a chat client with no file to open instead has
+ * only this. Larger ones are shrunk to their share of it.
+ */
+const INLINE_BUDGET = 1_000_000;
+/** With no browser to shrink it in, the largest image sent as it is. */
+const MAX_UNSHRUNK_BYTES = 3 * 1024 * 1024;
+
+/** An image for a result: as it is when it is small enough, else drawn smaller. */
+async function inlineImage(
+  path: string,
+  bytes: Buffer,
+  budget: number,
+): Promise<McpContent | string> {
+  const mimeType = imageMime(path);
+  let why = "it couldn't be made small enough to send";
+  try {
+    const fitted = await fitImage(bytes, mimeType, budget);
+    if (fitted) return { type: "image", ...fitted };
+  } catch (e) {
+    why = browserErrorMessage(e) ?? (e instanceof Error ? e.message : String(e));
+  }
+  if (bytes.length <= MAX_UNSHRUNK_BYTES) {
+    return { type: "image", data: bytes.toString("base64"), mimeType };
+  }
+  return `"${path}" is ${(bytes.length / 1048576).toFixed(1)} MB and can't be inlined: ${why}`;
+}
 
 export function registerSketchbookTools(
   mcp: McpServer,
   ctx: MutationContext,
   cloud: CloudAuth | undefined,
-  canvasUrl?: string,
+  /** `inline`: the client draws MCP App views, so `show_sketchbook` is there to send the person to. */
+  where: NextWhere = {},
 ): void {
   mcp.registerTool(
     "get_sketchbook",
     {
       description:
-        "Read the sketchbook: the brief, the person's `references`, the directions and their images (each with its `file` on disk: open it to look), the `kinds` the cloud draws, and `next`, what to do now. Guide: velloo://guide/sketchbook.",
+        "Read the sketchbook: the brief, the person's `references`, the directions and their images (each with its `file` on disk: open it to look), the `kinds` the cloud draws with the credits one image costs, and `next`, what to do now. Guide: velloo://guide/sketchbook.",
       inputSchema: {
         id: ID_ARG,
-        inline: z.array(z.string()).max(3).optional().describe("Image paths to also return inline"),
+        inline: z
+          .array(z.string())
+          .max(3)
+          .optional()
+          .describe("Image paths to also return inline, to look at without opening a file"),
+        models: z.boolean().optional().describe("List the image models and their prices too"),
       },
     },
     async (args): Promise<McpResult> => {
@@ -236,7 +286,7 @@ export function registerSketchbookTools(
           ? errorResult(`get_sketchbook: there's no sketchbook "${args.id}".`)
           : jsonResult({
               sketchbook: null,
-              next: "There's no sketchbook yet. The person starts one on the canvas (?view=sketchbook); write to one with update_sketchbook, which starts one when there is none.",
+              next: `There's no sketchbook yet: update_sketchbook starts one, as the person can on the canvas (?view=sketchbook). The brief goes in first and alone, with no direction beside it. Where you can't read their code, write it from the copy they give you, or ask for it. ${briefStep(EMPTY_SKETCHBOOK)}`,
             });
       }
       if (state.problem) return errorResult(`get_sketchbook: ${state.problem}`);
@@ -248,27 +298,41 @@ export function registerSketchbookTools(
         if (!known) return errorResult(`get_sketchbook: "${path}" isn't a sketchbook image.`);
         const bytes = await readFile(join(ctx.folder.root, path)).catch(() => null);
         if (!bytes) return errorResult(`get_sketchbook: "${path}" is missing on disk.`);
-        if (bytes.length > MAX_INLINE_BYTES) {
-          return errorResult(
-            `get_sketchbook: "${path}" is ${(bytes.length / 1048576).toFixed(1)} MB, too large to inline; open its file instead.`,
-          );
-        }
-        images.push({
-          type: "image",
-          data: bytes.toString("base64"),
-          mimeType: /\.jpe?g$/i.test(path) ? "image/jpeg" : "image/png",
-        });
+        const budget = Math.floor(INLINE_BUDGET / (args.inline?.length ?? 1));
+        const image = await inlineImage(path, bytes, budget);
+        if (typeof image === "string") return errorResult(`get_sketchbook: ${image}`);
+        images.push(image);
       }
       const others = (await listSketchbooks(root))
         .filter((o) => o.id !== state.id)
         .map((o) => ({ id: o.id, name: o.name, stage: o.stage }));
-      const { kinds } = await fetchSketchbookKinds(cloud, PROMPTED_KINDS);
+      const offer = await fetchSketchbookOffer(cloud);
       const body = {
         ...state,
         sketchbook: withFiles(ctx, state.sketchbook),
-        kinds: kinds.map((k) => ({ kind: k.intent, label: k.label, aspects: k.aspects })),
+        kinds: offer.kinds.map((k) => {
+          const price = imagePrice(offer, state.sketchbook, k.intent);
+          return {
+            kind: k.intent,
+            label: k.label,
+            aspects: k.aspects,
+            ...(price === undefined ? {} : { credits: price / MICROS_PER_CREDIT }),
+          };
+        }),
+        ...(offer.problem ? { cannotDraw: cannotDraw(offer) } : {}),
+        ...(args.models
+          ? {
+              models: offer.models.map((m) => ({
+                id: m.id,
+                label: m.label,
+                credits: m.priceMicros / MICROS_PER_CREDIT,
+                kinds: m.intents,
+                ...(m.locked ? { locked: "needs a first credit purchase" } : {}),
+              })),
+            }
+          : {}),
         ...(others.length ? { others } : {}),
-        next: nextStep(state, canvasUrl, failingAA(ctx, state.sketchbook)),
+        next: nextStep(state, where, failingAA(ctx, state.sketchbook)),
       };
       return { content: [{ type: "text", text: JSON.stringify(body) }, ...images] };
     },
@@ -278,10 +342,15 @@ export function registerSketchbookTools(
     "update_sketchbook",
     {
       description:
-        "Write the sketchbook, starting one if there is none: the `brief` (product, page, its real copy top to bottom), `directions` (a new one needs `title`, `description` — the look in words an image model can draw, palette in hex — and `layout`), `stage`, and `references` the person likes (`{ url | path, note }`). Each direction's `proposal` (set_theme's tokens + fonts) is answered with its pairs under AA. Under `scope: \"layout\"` a direction has no proposal; its `sketch` is a screen you compose.",
+        "Write the sketchbook, starting one if there is none: the `brief` (product, page, its real copy top to bottom), `directions` (a new one needs `title`, `description` — the look in words an image model can draw, palette in hex — and `layout`), `stage`, and `references` the person likes (`{ url | path, note }`). Each direction's `proposal` (set_theme's tokens + fonts) is answered with its pairs under AA. Under `scope: \"layout\"` a direction has no proposal; its `sketch` is a screen you compose. Choices the person makes in the chat go here too, never ones you make for them: `directionCount`, `scope`, `changes`, `picked` and `dropped`, `inspiration`, `models`, `mockCount`, `screenCount`, `generateImages`.",
       inputSchema: {
         id: ID_ARG,
+        new: z.boolean().optional().describe("Start another sketchbook beside the ones there"),
         ...AGENT_UPDATE,
+        generateImages: AGENT_UPDATE.generateImages.describe(PERSONS_CHOICE),
+        agentDecides: AGENT_UPDATE.agentDecides.describe(
+          "Only when the person hands you the choices, with the credits they allow; null once done",
+        ),
         directions: z
           .array(DirectionPatchSchema)
           .max(12)
@@ -290,17 +359,28 @@ export function registerSketchbookTools(
         references: z.array(AGENT_REFERENCE).max(12).optional(),
       },
     },
-    async ({ id: named, ...args }) => {
+    async ({ id: named, new: another, ...args }) => {
       const root = ctx.folder.root;
       const body = UpdateSketchbookBodySchema.omit({ agentSession: true }).parse(args);
-      let id = await resolveId(root, named);
-      if (!id) {
-        const made = await createSketchbook(ctx, {});
+      if (another && named) {
+        return errorResult(
+          "update_sketchbook: `new` starts a sketchbook and `id` names one that exists; send one.",
+        );
+      }
+      let id = another ? null : await resolveId(root, named);
+      const starting = id === null;
+      if (id === null) {
+        // Only what a start can't take back later: a Look's origin is read from the app here.
+        const made = await createSketchbook(ctx, body.subject ? { subject: body.subject } : {});
         if (!made.ok) return toMcp(made);
         id = made.value.id;
       }
       const r = await updateSketchbook(ctx, id, body);
-      if (!r.ok) return toMcp(r);
+      if (!r.ok) {
+        // A refused first write leaves no empty sketchbook behind for the next one to find.
+        if (starting) await deleteSketchbook(ctx, id);
+        return toMcp(r);
+      }
       const state = await sketchbookState(root, id);
       const proposed = new Set(body.directions?.filter((p) => p.proposal).map((p) => p.id));
       const kept = keptPairs(ctx, r.value);
@@ -315,7 +395,43 @@ export function registerSketchbookTools(
           ...(d.proposal && proposed.has(d.id) ? { underAA: underAA(ctx, d.proposal, kept) } : {}),
         })),
         ...(warnings.length > 0 ? { warnings } : {}),
-        ...(state ? { next: nextStep(state, canvasUrl, failingAA(ctx, state.sketchbook)) } : {}),
+        ...(state
+          ? {
+              next:
+                body.outputs && !r.value.agentDecides && screensOwed(r.value) === 0
+                  ? recordedStep(state, where)
+                  : nextStep(state, where, failingAA(ctx, state.sketchbook)),
+            }
+          : {}),
+      });
+    },
+  );
+
+  mcp.registerTool(
+    "build_sketchbook",
+    {
+      description:
+        "Go on to screens: make each kept direction's Look and the board its screens go on, then follow `next`. The canvas's Build, so call it once the person says which `directions` to design from. `generateImages` is whether they allow paid images.",
+      inputSchema: {
+        id: ID_ARG,
+        ...BuildSketchbookBodySchema.shape,
+        instructions: BuildSketchbookBodySchema.shape.instructions.describe(
+          "What the person added for the screens, in their words; leave your own plans out",
+        ),
+      },
+    },
+    async ({ id: named, ...args }) => {
+      const root = ctx.folder.root;
+      const id = await resolveId(root, named);
+      if (!id) return errorResult("build_sketchbook: there's no sketchbook yet.");
+      const r = await buildSketchbook(ctx, id, BuildSketchbookBodySchema.parse(args));
+      if (!r.ok) return toMcp(r);
+      const state = await sketchbookState(root, id);
+      return jsonResult({
+        id,
+        boards: r.value.boards,
+        looks: r.value.looks,
+        ...(state ? { next: nextStep(state, where, failingAA(ctx, state.sketchbook)) } : {}),
       });
     },
   );
@@ -324,19 +440,26 @@ export function registerSketchbookTools(
     "generate_sketchbook",
     {
       description:
-        "Draw sketchbook images — **paid from the user's credits**: relay the returned cost and balance. `kind` is moodboard, mock or another of get_sketchbook's `kinds`; `revise: { image, instruction }` redraws one image with a change. The person usually draws from the canvas: do it when asked, and pass `model` only when they picked one.",
+        "Draw sketchbook images — **paid from the user's credits**: relay the returned cost and balance. `kind` is moodboard, mock or another of get_sketchbook's `kinds`; `revise: { image, instruction }` redraws one image with a change. Do it when the person asks, having told them the price (get_sketchbook's `kinds`), and pass `model` only when they picked one.",
       inputSchema: { id: ID_ARG, ...GenerateSketchbookBodySchema.shape },
     },
     async ({ id: named, ...args }) => {
       const root = ctx.folder.root;
       const id = await resolveId(root, named);
       if (!id) return errorResult("generate_sketchbook: there's no sketchbook yet.");
-      const r = await generateSketchbook(ctx, cloud, id, GenerateSketchbookBodySchema.parse(args));
+      const r = await generateSketchbook(ctx, cloud, id, GenerateSketchbookBodySchema.parse(args), {
+        byAgent: true,
+      });
       if (!r.ok) return toMcp(r);
       const state = await sketchbookState(root, id);
+      const paths = r.value.made.map((m) => m.path).slice(0, 3);
       return jsonResult({
         ...r.value,
-        ...(state ? { next: nextStep(state, canvasUrl, failingAA(ctx, state.sketchbook)) } : {}),
+        // Said with the paths: an agent in a chat app took them for files it couldn't open.
+        ...(paths.length > 0
+          ? { toLook: `get_sketchbook { id: "${id}", inline: ${JSON.stringify(paths)} }` }
+          : {}),
+        ...(state ? { next: nextStep(state, where, failingAA(ctx, state.sketchbook)) } : {}),
       });
     },
   );

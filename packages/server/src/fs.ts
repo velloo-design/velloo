@@ -34,6 +34,23 @@ export function pngSize(bytes: Buffer): { width: number; height: number } | null
   return width > 0 && height > 0 ? { width, height } : null;
 }
 
+/** Pixel size from a JPEG's start-of-frame marker, or null when there is none. */
+export function jpegSize(bytes: Buffer): { width: number; height: number } | null {
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  let i = 2;
+  while (i + 9 < bytes.length) {
+    if (bytes[i] !== 0xff) return null;
+    const marker = bytes[i + 1] as number;
+    const length = bytes.readUInt16BE(i + 2);
+    // SOF0–SOF15, less the DHT/JPG/DAC markers that share the range.
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+      return { height: bytes.readUInt16BE(i + 5), width: bytes.readUInt16BE(i + 7) };
+    }
+    i += 2 + length;
+  }
+  return null;
+}
+
 /**
  * Extensions allowed in a design folder's `assets/` store. Restricted to images
  * and fonts so a `.html`/`.js`/`.svg`-that-navigates asset can never be written

@@ -1,8 +1,10 @@
-# The inline screen view (MCP Apps)
+# The inline views (MCP Apps)
 
 Started as a spike on 2026-10-16; built to ship 2026-11-29/30.
 
 **What it is.** In a chat app that renders [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) (extension `io.modelcontextprotocol/ui`), the agent calls `show_screen` and the person sees the screen inline in the conversation. It stays live as the design changes, and a click on any element leaves a comment there. Before this, the agent saw the design through screenshots and the person had to open the canvas in a browser. The tool surface is in `docs/mcp.md` ("Inline screen view"); the code is `packages/server/src/mcp/apps.ts` and `apps-view.ts`.
+
+**The sketchbook, too (2026-12-14).** `show_sketchbook` puts the sketchbook inline the same way: the brief, the directions, their pictures, and the person's choices as buttons. Until then every sketchbook decision needed the browser canvas, so someone working in Desktop's chat could have a sketchbook written for them but not choose from it. Its code is `apps-sketchbook.ts` and `apps-sketchbook-view.ts`.
 
 **Verified:**
 - **Claude Desktop chat, 2026-11-29**, with `velloo mcp` registered in `claude_desktop_config.json`. Desktop advertises the extension, so the capability gate passes through the stdio proxy unchanged.
@@ -23,12 +25,18 @@ Started as a spike on 2026-10-16; built to ship 2026-11-29/30.
 - **The canvas link is one-shot.** `show_screen`'s text returns `?board=…&screen=…&frame=…`. The canvas centers the frame once on arrival and drops `frame` from the URL; `screen` alone stays put across reloads, which restore the person's own view.
 - **"Designs never contact the running app"** is untouched. The view talks only to Velloo's MCP server, which renders from the design folder.
 
+- **The sketchbook view has one Keep, the canvas one per step.** The canvas narrows directions at each step (`picked`, `toMocks`, `toScreens`, `toDesign`); in a chat that is four rounds of the same question. Keep sets all four and Set aside clears `picked`, so the two surfaces still read each other's choices.
+- **The price on the button is the consent.** A draw from the view carries the credits the person saw, and the server reads the price again: if it moved, nothing is drawn and the view says the new price. Draws from the view are the person's own, so they never count against the cap of an agent that decides.
+- **A draw answers when it starts, not when it ends.** Images take minutes and a host gives up on a tool call long before that; the view follows a draw through `pending` and `failures`, as the canvas does.
+- **No forms in a view.** A host may sandbox the frame without `allow-forms`, and then a submit never fires. Text boxes send from a button's click and the Enter key.
+
 ## Hosts (survey as of 2026-10-16, except where dated)
 
 | Host | Renders for Velloo's local stdio server? |
 |---|---|
 | Claude Desktop chat | **Yes, verified 2026-11-29**, when registered in `claude_desktop_config.json` (`velloo connect --agent claude-desktop`) |
-| Claude Desktop Code tab | No for plugin and `.mcp.json` servers: its engine doesn't advertise the extension (claude-ai-mcp#274) |
+| Claude Desktop chat, installed as a plugin | No (2026-12-14): Desktop doesn't mark plugin servers as having views, so it never draws one (claude-ai-mcp#274, open). Velloo's side works: after `open_design` the proxy offers the views |
+| Claude Desktop Code tab | Not that we have seen. The engine in 2.1.345 carries the extension's name and a `CLAUDE_CODE_MCP_APPS_HOST` switch, which was unset in the session checked on 2026-12-14; before that it didn't advertise it at all (claude-ai-mcp#274) |
 | Claude Code CLI | No (claude-code#95149) |
 | claude.ai web | No: needs a remote HTTPS connector |
 | VS Code Copilot | Yes, by its docs (`chat.mcp.apps.enabled`, experimental, inline only); untested |
