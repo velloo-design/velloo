@@ -100,8 +100,8 @@ export function PublishDialog() {
   const [password, setPassword] = useState("");
   /** Null until the teams load, and stays null when there's nothing to choose. */
   const [teamId, setTeamId] = useState<string | null>(null);
-  const [destinationSlug, setDestinationSlug] = useState("new");
-  const [destinationTouched, setDestinationTouched] = useState(false);
+  /** Null until it is chosen here: the link these boards already have, else a new one. */
+  const [chosenSlug, setChosenSlug] = useState<string | null>(null);
   const [publicComments, setPublicComments] = useState(false);
   /** An existing link keeps its own setting unless this was flipped here. */
   const [publicCommentsTouched, setPublicCommentsTouched] = useState(false);
@@ -152,8 +152,10 @@ export function PublishDialog() {
     setPublicComments(false);
     setPublicCommentsTouched(false);
     setTeamId(null);
-    setDestinationSlug("new");
-    setDestinationTouched(false);
+    setChosenSlug(null);
+    // Publishing waits for this opening's own answer: the links may have
+    // changed since the last one, and without them every publish looks new.
+    setTargets(null);
     setBusy(false);
     setFailures(null);
 
@@ -234,7 +236,10 @@ export function PublishDialog() {
     const latest = canvasLatestMatchingSlot(targets?.slots ?? [], currentSource);
     return latest ? [latest] : [];
   }, [targets?.slots, currentSource]);
-  const selectedSlot = matchingSlots.find((slot) => slot.slug === destinationSlug) ?? null;
+  const selectedSlot =
+    chosenSlug === "new"
+      ? null
+      : (matchingSlots.find((slot) => slot.slug === chosenSlug) ?? matchingSlots[0] ?? null);
   const elsewhere = useMemo(
     () => commentsElsewhere(cloudThreads, selectedSlot?.slug ?? null),
     [cloudThreads, selectedSlot],
@@ -257,18 +262,6 @@ export function PublishDialog() {
       live = false;
     };
   }, [open, boardIds]);
-  const recommendedSlug = matchingSlots[0]?.slug ?? "new";
-
-  useEffect(() => {
-    if (!destinationTouched) setDestinationSlug(recommendedSlug);
-  }, [destinationTouched, recommendedSlug]);
-
-  useEffect(() => {
-    if (destinationSlug !== "new" && !matchingSlots.some((slot) => slot.slug === destinationSlug)) {
-      setDestinationTouched(false);
-      setDestinationSlug(recommendedSlug);
-    }
-  }, [destinationSlug, matchingSlots, recommendedSlug]);
 
   // Team-only is worth offering only where there are teams to tell apart, on
   // a plan that has it — the same test `velloo publish` puts to its prompt.
@@ -449,11 +442,8 @@ export function PublishDialog() {
                       on ? [...new Set([...ids, id])] : ids.filter((x) => x !== id),
                     )
                   }
-                  destinationSlug={destinationSlug}
-                  onDestinationChange={(slug) => {
-                    setDestinationTouched(true);
-                    setDestinationSlug(slug);
-                  }}
+                  destinationSlug={selectedSlot?.slug ?? "new"}
+                  onDestinationChange={setChosenSlug}
                   matchingSlots={matchingSlots}
                   selectedSlot={selectedSlot}
                   destinationError={targets?.destinationError}
@@ -499,7 +489,7 @@ export function PublishDialog() {
             {run.state === "idle" && !signedOut && !unavailable && !blocked ? (
               <Button
                 onClick={() => void start()}
-                disabled={busy || nothingSelected || Boolean(targets?.destinationError)}
+                disabled={busy || nothingSelected || !targets || Boolean(targets.destinationError)}
               >
                 <Share2 />
                 {busy ? "Starting…" : "Publish"}

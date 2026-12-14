@@ -23,6 +23,18 @@ const asked = (over: Partial<AgentPublishRequest> = {}): AgentPublishRequest => 
   ...over,
 });
 
+const PRIVATE_LINK = {
+  slug: "abc",
+  url: "https://share.velloo.dev/s/abc/",
+  title: "Review",
+  teamId: null,
+  visibility: "private" as const,
+  passwordProtected: true,
+  latestVersionId: "v1",
+  lastPublishedAt: "2030-01-01T00:00:00.000Z",
+  context: { boardIds: ["checkout"], contextKnown: true, repo: null, branch: null },
+};
+
 const views: Mounted[] = [];
 afterEach(async () => {
   for (const view of views.splice(0)) await view.unmount();
@@ -193,19 +205,7 @@ domSuite("a publish an agent asked for", () => {
   });
 
   test("updating a private link starts from private", async () => {
-    server.publishSlots = [
-      {
-        slug: "abc",
-        url: "https://share.velloo.dev/s/abc/",
-        title: "Review",
-        teamId: null,
-        visibility: "private",
-        passwordProtected: true,
-        latestVersionId: "v1",
-        lastPublishedAt: "2030-01-01T00:00:00.000Z",
-        context: { boardIds: ["checkout"], contextKnown: true, repo: null, branch: null },
-      },
-    ];
+    server.publishSlots = [PRIVATE_LINK];
     await arrive(asked());
     expect(text(document.body)).toContain("This link has a password now.");
     await interact(() => button("Publish")?.click());
@@ -214,5 +214,44 @@ domSuite("a publish an agent asked for", () => {
       visibility: "private",
       destination: { mode: "update", slug: "abc" },
     });
+  });
+
+  test("so does every later publish from the same page", async () => {
+    server.publishSlots = [PRIVATE_LINK];
+    await arrive(asked());
+    await interact(() => useCanvas.getState().setPublishOpen(false));
+    await settle(20);
+    server.publishRequest = asked({ id: "r2" });
+    await interact(() => useCanvas.getState().loadPublishRequest());
+    await settle(20);
+    await interact(() => button("Publish")?.click());
+    await settle(20);
+    expect(server.publishRequests[0]).toMatchObject({
+      requestId: "r2",
+      visibility: "private",
+      destination: { mode: "update", slug: "abc" },
+    });
+  });
+
+  test("nothing can be published before the existing links are known", async () => {
+    server.publishSlots = [PRIVATE_LINK];
+    const { fetch: real } = globalThis;
+    let answer = () => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("/publish/targets")) await held;
+      return real(input, init);
+    }) as typeof fetch;
+    try {
+      await arrive(asked());
+      expect(button("Publish")?.disabled).toBe(true);
+      answer();
+      await settle(20);
+      expect(button("Publish")?.disabled).toBe(false);
+    } finally {
+      globalThis.fetch = real;
+    }
   });
 });
