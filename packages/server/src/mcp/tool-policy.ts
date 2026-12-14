@@ -71,6 +71,11 @@ export const TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   render_snippet: read,
   // The inline screen view (MCP Apps), for a host that renders it.
   show_screen: read,
+  show_sketchbook: read,
+  sketchbook_view_state: readRemote,
+  sketchbook_view_image: read,
+  // The person's own press, a paid draw among them.
+  sketchbook_view_act: remote,
   screen_view_render: read,
   compare_to_url: readRemote,
 

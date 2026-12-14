@@ -1,0 +1,235 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { withActor } from "../../activity.ts";
+import type { CloudAuth } from "../../cloud.ts";
+import type { LocalCommentsService } from "../../local-comments.ts";
+import {
+  createSketchbook,
+  readSketchbook,
+  sketchbookState,
+  updateSketchbook,
+} from "../../sketchbook/sketchbook.ts";
+import { type TestContext, testContext } from "../../testing/design-folder.ts";
+import { SKETCHBOOK_VIEW_URI } from "../apps-sketchbook.ts";
+import { buildMcpServer } from "../server.ts";
+
+/** `show_sketchbook` and the app-only tools its view works through. */
+
+const PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+
+let t: TestContext;
+let server: ReturnType<typeof Bun.serve> | undefined;
+/** What the stub cloud charges for a mood board, in credits. */
+let price = 30;
+let drawn = 0;
+let gate: Promise<void> | null = null;
+
+afterEach(async () => {
+  gate = null;
+  await server?.stop(true);
+  server = undefined;
+  await t.cleanup();
+});
+
+function cloud(): CloudAuth {
+  price = 30;
+  drawn = 0;
+  server = Bun.serve({
+    port: 0,
+    async fetch(req) {
+      const { pathname } = new URL(req.url);
+      if (pathname === "/v1/assets/models") {
+        const model = {
+          id: "sketch",
+          label: "Sketch",
+          summary: "",
+          tier: "starter",
+          intents: ["moodboard"],
+          priceMicros: price * 1000,
+          locked: false,
+        };
+        return Response.json({
+          models: [model],
+          defaults: { moodboard: "sketch" },
+          unlocked: false,
+        });
+      }
+      if (req.method === "GET") return Response.json({ intents: [] });
+      drawn++;
+      if (gate) await gate;
+      return Response.json({
+        id: `g${drawn}`,
+        intent: "moodboard",
+        model: "sketch",
+        chargedMicros: price * 1000,
+        balanceMicros: 900_000,
+        assets: [{ kind: "image", dataUrl: `data:image/png;base64,${PNG}` }],
+      });
+    },
+  });
+  return { url: `http://localhost:${server.port}`, token: "vlk_test" };
+}
+
+const DIRECTION = {
+  id: "poster",
+  title: "Park poster",
+  description: "Screen-printed posters",
+  proposal: { tokens: { "colors.primary.DEFAULT": "#1B5E52" }, fonts: [] },
+};
+
+async function open(auth?: CloudAuth, rendersApps = true) {
+  t = await testContext({ label: "apps-sketchbook" });
+  const made = await createSketchbook(t.ctx);
+  if (!made.ok) throw new Error("no sketchbook");
+  const { id } = made.value;
+  await updateSketchbook(t.ctx, id, {
+    brief: {
+      origin: "new",
+      product: "Trailhead",
+      page: "Home",
+      content: "Hike more.",
+      notes: "",
+    },
+  });
+  const stub = <T>(value: object = {}): T => value as T;
+  const mcp = buildMcpServer(t.ctx, {
+    jit: stub(),
+    bundler: stub(),
+    canvasBundler: stub(),
+    comments: stub<LocalCommentsService>({ countOpenSync: () => 0 }),
+    assetOrigin: "http://127.0.0.1:7395/",
+    cloud: auth,
+    surface: { mode: "guided" },
+    rendersApps,
+    findBrowser: async () => "/stand-in/chrome-headless-shell",
+  });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "apps-host", version: "0.0.0" });
+  await Promise.all([client.connect(clientTransport), mcp.connect(serverTransport)]);
+  const call = async (name: string, args: Record<string, unknown>) => {
+    const r = await withActor({ source: "mcp" }, () => client.callTool({ name, arguments: args }));
+    return {
+      isError: r.isError === true,
+      text: (r.content as { text: string }[])[0]?.text ?? "",
+      data: (r.structuredContent ?? {}) as Record<string, unknown>,
+    };
+  };
+  return {
+    id,
+    client,
+    call,
+    act: (action: Record<string, unknown>) => call("sketchbook_view_act", { id, action }),
+    file: async () => (await readSketchbook(t.root, id))?.sketchbook,
+  };
+}
+
+describe("the inline sketchbook view", () => {
+  test("is linked to show_sketchbook, its own tools kept from the model", async () => {
+    const { client, call, id } = await open();
+    const tools = new Map((await client.listTools()).tools.map((tool) => [tool.name, tool]));
+    expect(tools.get("show_sketchbook")?._meta).toMatchObject({
+      ui: { resourceUri: SKETCHBOOK_VIEW_URI },
+    });
+    for (const name of ["sketchbook_view_state", "sketchbook_view_image", "sketchbook_view_act"]) {
+      expect(tools.get(name)?._meta).toEqual({ ui: { visibility: ["app"] } });
+    }
+    const shown = await call("show_sketchbook", {});
+    expect(shown.data).toEqual({ id, name: "Home" });
+    expect(shown.text).toContain(`http://127.0.0.1:7395/?view=sketchbook&sb=${id}`);
+    const [content] = (await client.readResource({ uri: SKETCHBOOK_VIEW_URI })).contents;
+    expect(content?.mimeType).toBe("text/html;profile=mcp-app");
+  });
+
+  test("next sends the person to it only where it can be drawn", async () => {
+    const next = async (session: Awaited<ReturnType<typeof open>>) =>
+      (await session.call("read_velloo", { operation: "get_sketchbook", arguments: {} })).text;
+    const here = await open();
+    expect(await next(here)).toContain("show_sketchbook { id:");
+    await t.cleanup();
+    const elsewhere = await open(undefined, false);
+    expect(await next(elsewhere)).not.toContain("show_sketchbook");
+  });
+
+  test("the state is sent once, then only when it changes", async () => {
+    const { id, call } = await open();
+    const first = await call("sketchbook_view_state", { id });
+    expect(first.data).toMatchObject({ id, stage: "brief", directions: [], draws: [] });
+    expect(String(first.data.cannotDraw)).toContain("velloo login");
+    const since = first.data.version;
+    expect((await call("sketchbook_view_state", { id, since })).data).toEqual({
+      version: since,
+      unchanged: true,
+    });
+    await updateSketchbook(t.ctx, id, { directions: [DIRECTION] });
+    const changed = await call("sketchbook_view_state", { id, since });
+    expect(changed.data.directions).toMatchObject([{ id: "poster", kept: true, ready: true }]);
+  });
+
+  test("each choice lands in the sketchbook as the canvas writes it", async () => {
+    const { id, act, file } = await open();
+    await act({ do: "propose", count: 3, scope: "all" });
+    expect(await file()).toMatchObject({ directionCount: 3, stage: "directions" });
+    await updateSketchbook(t.ctx, id, {
+      directions: [DIRECTION, { ...DIRECTION, id: "ledger", title: "Ledger" }],
+    });
+    await act({ do: "keep", direction: "ledger", keep: false });
+    const built = await act({ do: "build", count: 2, generateImages: false });
+    expect(built.data).toMatchObject({ stage: "screens", designing: 2 });
+    const after = await file();
+    expect(Object.keys(after?.buildBoards ?? {})).toEqual(["poster"]);
+    expect(after?.generateImages).toBe(false);
+    // Kept again, at whatever step it was set aside.
+    await act({ do: "keep", direction: "ledger", keep: true });
+    expect((await file())?.directions[1]).toMatchObject({ picked: true, toDesign: true });
+    await act({ do: "decide", maxCredits: 40 });
+    expect((await file())?.agentDecides).toEqual({ maxCredits: 40, spentMicros: 0 });
+    await act({ do: "take-over" });
+    expect((await file())?.agentDecides).toBeNull();
+  });
+
+  test("a draw answers once it is under way, and lands in the state when it is done", async () => {
+    let finish = () => {};
+    const auth = cloud();
+    gate = new Promise((resolve) => {
+      finish = resolve;
+    });
+    const { id, act, call } = await open(auth);
+    await updateSketchbook(t.ctx, id, { directions: [DIRECTION] });
+    const before = await call("sketchbook_view_state", { id });
+    expect(before.data.draws).toEqual([
+      { kind: "moodboard", label: "Mood board", images: 1, credits: 30, directions: ["poster"] },
+    ]);
+    const going = await act({ do: "draw", kind: "moodboard", credits: 30 });
+    expect(going.data.pending).toMatchObject([{ direction: "poster", count: 1 }]);
+    finish();
+    while ((await sketchbookState(t.root, id))?.pending.length) await Bun.sleep(5);
+    const done = await call("sketchbook_view_state", { id });
+    expect(done.data.directions).toMatchObject([{ images: [{ kind: "moodboard", redraw: 30 }] }]);
+  });
+
+  test("a price that moved since the person saw it draws nothing", async () => {
+    const { id, act } = await open(cloud());
+    await updateSketchbook(t.ctx, id, { directions: [DIRECTION] });
+    price = 45;
+    const stale = await act({ do: "draw", kind: "moodboard", credits: 30 });
+    expect(stale.isError).toBe(true);
+    expect(stale.text).toContain("now costs 45 credits");
+    expect(drawn).toBe(0);
+  });
+
+  test("pictures come only from the sketchbook, and a drawn one as it is when it is small", async () => {
+    const { id, act, call } = await open(cloud());
+    await updateSketchbook(t.ctx, id, { directions: [DIRECTION] });
+    await act({ do: "draw", kind: "moodboard", credits: 30 });
+    while ((await sketchbookState(t.root, id))?.pending.length) await Bun.sleep(5);
+    const path = `assets/sketchbook/${id}/poster/board-1.png`;
+    expect((await call("sketchbook_view_image", { id, path })).data).toEqual({
+      data: PNG,
+      mimeType: "image/png",
+    });
+    const outside = await call("sketchbook_view_image", { id, path: "../.design/config.json" });
+    expect(outside.isError).toBe(true);
+  });
+});

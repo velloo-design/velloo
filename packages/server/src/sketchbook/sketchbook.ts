@@ -405,6 +405,7 @@ export async function retrySketchbookFailure(
   cloud: CloudAuth | undefined,
   id: string,
   failure: string,
+  onStart?: () => void,
 ): Promise<Result<SketchbookGenerateResult, MutationError>> {
   if (!exists(ctx.folder.root, id)) return err(sketchbookNotFound(id));
   const found = failuresOf(ctx.folder.root, id).find((f) => f.id === failure);
@@ -417,7 +418,10 @@ export async function retrySketchbookFailure(
   }
   retrying.add(key);
   try {
-    return await generateSketchbook(ctx, cloud, id, found.retry, { retry: failure });
+    return await generateSketchbook(ctx, cloud, id, found.retry, {
+      retry: failure,
+      ...(onStart ? { onStart } : {}),
+    });
   } finally {
     retrying.delete(key);
   }
@@ -1337,8 +1341,11 @@ export async function generateSketchbook(
    *
    * `byAgent`: an agent asked for it, so it counts against the cap of a
    * sketchbook the agent decides on. A person's own draw never does.
+   *
+   * `onStart`: the draw passed its checks and is on its way, for a caller that
+   * can't wait the minutes it takes.
    */
-  opts: { retry?: string; byAgent?: boolean } = {},
+  opts: { retry?: string; byAgent?: boolean; onStart?: () => void } = {},
 ): Promise<Result<SketchbookGenerateResult, MutationError>> {
   if (!cloud?.url) {
     return err(badRequest(`Image generation needs velloo-cloud. ${howToSignIn()}`));
@@ -1504,6 +1511,7 @@ export async function generateSketchbook(
       track(ctx, id, { direction: d.id, kind, count: left.get(d.id) ?? 0 }),
     ]),
   );
+  opts.onStart?.();
   const made: SketchbookGenerateResult["made"] = [];
   const failed: SketchbookGenerateResult["failed"] = [];
   let charged = 0;

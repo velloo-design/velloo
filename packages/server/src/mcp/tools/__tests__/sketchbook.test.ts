@@ -96,7 +96,7 @@ function signIn(answer?: (n: number) => Response | Promise<Response>) {
 
 async function call(name: string, args: Record<string, unknown> = {}) {
   const mcp = new McpServer({ name: "test", version: "0.0.0" });
-  registerSketchbookTools(mcp, t.ctx, cloud, "http://127.0.0.1:7399");
+  registerSketchbookTools(mcp, t.ctx, cloud, { canvasUrl: "http://127.0.0.1:7399" });
   registerGenerateTools(mcp, t.ctx, cloud ?? { url: "" });
   const tools = (mcp as unknown as { _registeredTools: Record<string, { handler: ToolHandler }> })
     ._registeredTools;

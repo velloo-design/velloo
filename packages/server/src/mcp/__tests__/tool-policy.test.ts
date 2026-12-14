@@ -9,6 +9,7 @@ import { createProvider as createShadcnProvider } from "@velloo/shadcn-snapshot"
 import { loadDesignFolder } from "../../design-folder.ts";
 import type { MutationContext } from "../../mutations/index.ts";
 import { registerScreenViewApp } from "../apps.ts";
+import { registerSketchbookViewApp } from "../apps-sketchbook.ts";
 import { registerGuideTool } from "../resources.ts";
 import { applyToolPolicy, TOOL_ANNOTATIONS } from "../tool-policy.ts";
 import { registerAssetTools } from "../tools/assets.ts";
@@ -143,6 +144,16 @@ beforeAll(async () => {
   registerHostFileTools(mcp, ctx);
   // Registered only for a host that renders MCP Apps.
   registerScreenViewApp(mcp, ctx, stub(), stub(), stub(), stub());
+  registerSketchbookViewApp(
+    mcp,
+    ctx,
+    undefined,
+    stub(),
+    stub(),
+    stub(),
+    undefined,
+    async () => null,
+  );
   // Registered only in a multi-design session; the table still has to name them.
   registerDesignTools(mcp, ctx, {
     current: "test",

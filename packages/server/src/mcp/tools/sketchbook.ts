@@ -27,7 +27,7 @@ import type { MutationContext } from "../../mutations/index.ts";
 import { buildSketchbook } from "../../sketchbook/build.ts";
 import { capLeft } from "../../sketchbook/cap.ts";
 import { outputStatus } from "../../sketchbook/links.ts";
-import { nextStep } from "../../sketchbook/next.ts";
+import { type NextWhere, nextStep } from "../../sketchbook/next.ts";
 import { fetchSketchbookOffer, imagePrice, type SketchbookOffer } from "../../sketchbook/offer.ts";
 import {
   createSketchbook,
@@ -252,7 +252,8 @@ export function registerSketchbookTools(
   mcp: McpServer,
   ctx: MutationContext,
   cloud: CloudAuth | undefined,
-  canvasUrl?: string,
+  /** `inline`: the client draws MCP App views, so `show_sketchbook` is there to send the person to. */
+  where: NextWhere = {},
 ): void {
   mcp.registerTool(
     "get_sketchbook",
@@ -324,7 +325,7 @@ export function registerSketchbookTools(
             }
           : {}),
         ...(others.length ? { others } : {}),
-        next: nextStep(state, canvasUrl, failingAA(ctx, state.sketchbook)),
+        next: nextStep(state, where, failingAA(ctx, state.sketchbook)),
       };
       return { content: [{ type: "text", text: JSON.stringify(body) }, ...images] };
     },
@@ -387,7 +388,7 @@ export function registerSketchbookTools(
           ...(d.proposal && proposed.has(d.id) ? { underAA: underAA(ctx, d.proposal, kept) } : {}),
         })),
         ...(warnings.length > 0 ? { warnings } : {}),
-        ...(state ? { next: nextStep(state, canvasUrl, failingAA(ctx, state.sketchbook)) } : {}),
+        ...(state ? { next: nextStep(state, where, failingAA(ctx, state.sketchbook)) } : {}),
       });
     },
   );
@@ -410,7 +411,7 @@ export function registerSketchbookTools(
         id,
         boards: r.value.boards,
         looks: r.value.looks,
-        ...(state ? { next: nextStep(state, canvasUrl, failingAA(ctx, state.sketchbook)) } : {}),
+        ...(state ? { next: nextStep(state, where, failingAA(ctx, state.sketchbook)) } : {}),
       });
     },
   );
@@ -433,7 +434,7 @@ export function registerSketchbookTools(
       const state = await sketchbookState(root, id);
       return jsonResult({
         ...r.value,
-        ...(state ? { next: nextStep(state, canvasUrl, failingAA(ctx, state.sketchbook)) } : {}),
+        ...(state ? { next: nextStep(state, where, failingAA(ctx, state.sketchbook)) } : {}),
       });
     },
   );

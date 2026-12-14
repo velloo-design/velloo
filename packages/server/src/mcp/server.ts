@@ -11,6 +11,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { type FrameworkAdapter, styleChannelOf } from "@velloo/provider";
+import { chromiumExecutable } from "@velloo/renderer";
 import { withActor } from "../activity.ts";
 import type { CloudAuth } from "../cloud.ts";
 import { designSystemDoc } from "../design-system.ts";
@@ -25,6 +26,7 @@ import type { TailwindJit } from "../styles/tailwind-jit.ts";
 import { type JavaScriptTheme, javaScriptTheme } from "../theme/theme-source.ts";
 import { MCP_SERVER_INFO } from "../version.ts";
 import { clientRendersApps, registerScreenViewApp } from "./apps.ts";
+import { registerSketchbookViewApp } from "./apps-sketchbook.ts";
 import {
   designsInstruction,
   parseMcpSessionUrl,
@@ -430,7 +432,10 @@ export function buildMcpServer(ctx: MutationContext, opts: SessionServerOptions)
   registerCommentTools(mcp, comments);
   // Hosted generation: quota/feature failures return actionable messages.
   registerGenerateTools(mcp, ctx, cloud ?? { url: "" });
-  registerSketchbookTools(mcp, ctx, cloud, assetOrigin && trimTrailingSlashes(assetOrigin));
+  registerSketchbookTools(mcp, ctx, cloud, {
+    canvasUrl: assetOrigin && trimTrailingSlashes(assetOrigin),
+    inline: opts.rendersApps === true,
+  });
   registerLookTools(mcp, ctx);
   registerPublishTools(
     mcp,
@@ -441,9 +446,19 @@ export function buildMcpServer(ctx: MutationContext, opts: SessionServerOptions)
   registerGuideTool(mcp, opts.publishing?.auth);
   if (designs) registerDesignTools(mcp, ctx, designs);
   toolSurface.finish();
-  // Only for a host that draws the view: anywhere else `show_screen` returns a
+  // Only for a host that draws the views: anywhere else showing one returns a
   // sentence and the app-only tools would be listed to the model.
   if (opts.rendersApps) {
+    registerSketchbookViewApp(
+      mcp,
+      ctx,
+      cloud,
+      jit,
+      bundler,
+      canvasBundler,
+      assetOrigin && trimTrailingSlashes(assetOrigin),
+      opts.findBrowser ?? chromiumExecutable,
+    );
     registerScreenViewApp(
       mcp,
       ctx,

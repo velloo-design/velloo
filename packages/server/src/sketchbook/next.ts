@@ -254,14 +254,37 @@ function decideStep(state: SketchbookState, at: string, underAA: readonly string
   return `Every screen is designed. Screenshot each one, fix what is off, then hand the choices back (update_sketchbook { agentDecides: null }) and report: which direction you chose and why, which you set aside, what you assumed, what is sample data, and the credits spent. Say they can change any of it, here or on the canvas${at}.`;
 }
 
+/** Where the person can be sent to choose. */
+export interface NextWhere {
+  canvasUrl?: string | undefined;
+  /** The chat draws MCP App views, so the sketchbook can be put in front of them there. */
+  inline?: boolean | undefined;
+}
+
 /**
  * What the agent should do next, from where the sketchbook stands. `underAA`
  * names the directions whose proposal has colour pairs under AA.
  */
 export function nextStep(
   state: SketchbookState,
-  canvasUrl?: string,
+  where: NextWhere = {},
   underAA: readonly string[] = [],
+): string {
+  const step = stepOf(state, where.canvasUrl, underAA);
+  const { sketchbook } = state;
+  if (!where.inline || !sketchbook.brief) return step;
+  if (sketchbook.stage === "screens" && unbuiltDirections(sketchbook).length === 0) {
+    return `${step} Show the person each finished screen here with show_screen.`;
+  }
+  // While the agent decides it stops for nothing, so there is nothing to show yet.
+  if (sketchbook.agentDecides) return step;
+  return `${step} Wherever this sends them to the canvas, show_sketchbook { id: "${state.id}" } does it here instead: the same choices as buttons, live in this chat. What they press arrives as their message.`;
+}
+
+function stepOf(
+  state: SketchbookState,
+  canvasUrl: string | undefined,
+  underAA: readonly string[],
 ): string {
   const { sketchbook } = state;
   const at = canvasUrl ? ` (${canvasUrl}/?view=sketchbook&sb=${state.id})` : "";
@@ -323,7 +346,7 @@ export function nextStep(
  * whose screens were recorded anyway (an older flow, or a board of the agent's
  * own) counts as built.
  */
-export function unbuiltDirections(sketchbook: SketchbookFile): SketchbookDirection[] {
+function unbuiltDirections(sketchbook: SketchbookFile): SketchbookDirection[] {
   return designDirections(sketchbook).filter(
     (d) =>
       sketchbook.buildBoards[d.id] === undefined &&

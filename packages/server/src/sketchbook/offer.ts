@@ -48,7 +48,7 @@ export async function fetchSketchbookOffer(cloud: CloudAuth | undefined): Promis
 }
 
 /** The model an image of `kind` is drawn on: the one asked for, the person's pick, the cloud's default. */
-export function modelFor(
+function modelFor(
   offer: SketchbookOffer,
   sketchbook: Pick<SketchbookFile, "models">,
   kind: string,

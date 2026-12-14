@@ -264,6 +264,11 @@ export type CreateSketchbookBody = z.infer<typeof CreateSketchbookBodySchema>;
 
 const kindArg = z.string().min(1).max(40);
 
+export const ReviseSchema = z.object({
+  image: z.string().min(1),
+  instruction: limited("instruction", "A revision's ask").min(1),
+});
+
 export const GenerateSketchbookBodySchema = z.object({
   /**
    * What to draw, one of the kinds the cloud lists (`get_sketchbook`'s
@@ -288,12 +293,7 @@ export const GenerateSketchbookBodySchema = z.object({
    * the one to revise, and `count` new versions land beside it. `image` names
    * it (of any kind), `kind` is its kind, and the direction is its own.
    */
-  revise: z
-    .object({
-      image: z.string().min(1),
-      instruction: limited("instruction", "A revision's ask").min(1),
-    })
-    .optional(),
+  revise: ReviseSchema.optional(),
 });
 export type GenerateSketchbookBody = z.infer<typeof GenerateSketchbookBodySchema>;
 

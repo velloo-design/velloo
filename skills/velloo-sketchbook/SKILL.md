@@ -36,6 +36,8 @@ it.
   canvas: record what they said with `update_sketchbook`, tell them the price
   before drawing what they ask for, and go on to screens with
   `build_sketchbook { directions }`. Record their words, not your guess.
+  Where `show_sketchbook` is offered, it puts the sketchbook in the chat with
+  those choices as buttons: show it when you stop for them.
 - **Or they say "you decide".** Then set `agentDecides: { maxCredits }` with
   the most they allow, go on without stopping, and report your choices and why
   at the end. Only on their say.
