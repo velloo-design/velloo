@@ -14,7 +14,6 @@ import {
   type SketchbookSummary,
   type UpdateSketchbookBody,
 } from "@velloo/protocol";
-import { vellooCommand } from "@velloo/renderer/velloo-command";
 import { err, ok, type Result } from "@velloo/result";
 import {
   activeDirections,
@@ -45,6 +44,7 @@ import {
   generateSketchbookImage,
 } from "../cloud-generate.ts";
 import { readLooks, themeByName } from "../design-folder.ts";
+import { askToSignIn } from "../free-account.ts";
 import { writeJsonAtomic } from "../fs.ts";
 import { hostHasApp } from "../host-app.ts";
 import { addBoard, removeBoard } from "../mutations/api/boards.ts";
@@ -1241,11 +1241,7 @@ export async function generateSketchbook(
   opts: { retry?: string } = {},
 ): Promise<Result<SketchbookGenerateResult, MutationError>> {
   if (!cloud?.url) {
-    return err(
-      badRequest(
-        `Image generation needs velloo-cloud: ask the user to run \`${vellooCommand("login")}\`, then try again.`,
-      ),
-    );
+    return err(badRequest(`Image generation needs velloo-cloud. ${askToSignIn()}`));
   }
   const read = await readSketchbook(ctx.folder.root, id);
   if (!read) return err(sketchbookNotFound(id));

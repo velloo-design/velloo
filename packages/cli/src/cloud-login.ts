@@ -9,6 +9,7 @@ import {
   DeviceTokenResponseSchema,
   readFailure,
 } from "@velloo/protocol";
+import { vellooCommand } from "@velloo/renderer/velloo-command";
 import { assertSecureCloudUrl, isSecureCloudUrl } from "./cloud.ts";
 import { openUrl } from "./open-url.ts";
 
@@ -212,7 +213,8 @@ export async function performDeviceLogin(
     }
     throw new Error(body.error_description ?? body.error ?? "device authorization failed");
   }
-  if (!accessToken) throw new Error("the sign-in code expired — run velloo login again");
+  if (!accessToken)
+    throw new Error(`the sign-in code expired — run \`${vellooCommand("login")}\` again`);
 
   // The label names this session in the dashboard's connected-devices list.
   const label = hostname().trim().slice(0, 80);

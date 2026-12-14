@@ -27,6 +27,7 @@ import { err, ok, type Result } from "@velloo/result";
 import { svgLooksActive } from "@velloo/schema";
 import { recordGeneratedAssets } from "./assets-store.ts";
 import { type CloudAuth, currentToken, isLoopbackCloudUrl, isSecureCloudUrl } from "./cloud.ts";
+import { askToSignIn } from "./free-account.ts";
 import { pngSize, storeAsset, storeAssetAt } from "./fs.ts";
 
 /**
@@ -193,6 +194,9 @@ export function describeGenerateFailure(error: GenerateAssetError): string {
     return neverArrived(error.detail)
       ? `${describeCloudError(error)}. Nothing was generated or charged.`
       : `${describeCloudError(error)}. The request reached velloo-cloud before the connection broke, so it may have been charged without an image coming back: tell the user before retrying.`;
+  }
+  if (error.kind === "LoggedOut") {
+    return `${error.detail ?? "Not signed in to velloo-cloud"}. ${askToSignIn()} Nothing was generated or charged.`;
   }
   if (error.kind !== "HttpFailure") return describeCloudError(error);
   // velloo-cloud's own failures carry a message. A bare 5xx on the POST came

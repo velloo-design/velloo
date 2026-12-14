@@ -137,8 +137,14 @@ export class PublishRunner {
     }
   }
 
-  /** Begin a publish, or return null when one is already running. */
-  start(request: CanvasPublishRequest): PublishRunState | null {
+  /**
+   * Begin a publish, or return null when one is already running. `onSettled`
+   * hears how this run ended, which `state()` only says until the next one.
+   */
+  start(
+    request: CanvasPublishRequest,
+    onSettled?: (state: PublishRunState) => void,
+  ): PublishRunState | null {
     const { migrateThreadIds = [], ...publishRequest } = request;
     if (this.current.state === "running") return null;
     const startedAt = new Date().toISOString();
@@ -193,7 +199,8 @@ export class PublishRunner {
           warnings: this.warnings,
           finishedAt: new Date().toISOString(),
         };
-      });
+      })
+      .then(() => onSettled?.(this.current));
 
     return this.current;
   }

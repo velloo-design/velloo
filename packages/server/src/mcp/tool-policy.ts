@@ -149,6 +149,10 @@ export const TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   // A Look: its theme's imagery, rules and origin (a direction makes its theme too).
   update_look: set,
 
+  // Publishing. The request only opens a dialog: a person publishes from it.
+  request_publish: remote,
+  publish_status: readRemote,
+
   // Anything else that talks to the outside world.
   batch: { openWorldHint: false },
   start_capture_session: remote,

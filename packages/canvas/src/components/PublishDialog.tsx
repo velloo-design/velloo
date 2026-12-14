@@ -1,4 +1,10 @@
-import { guestsAllowed, protectedSharesAllowed, teamOnlyAllowed } from "@velloo/protocol";
+import {
+  type FreePlan,
+  guestsAllowed,
+  protectedSharesAllowed,
+  storageSize,
+  teamOnlyAllowed,
+} from "@velloo/protocol";
 import type { CommentThreadView } from "@velloo/schema";
 import { Share2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -48,15 +54,26 @@ import {
 /** Progress polling: fast enough that per-screenshot counters actually animate. */
 const POLL_MS = 700;
 
+/** What a free account has room for, in the amounts this cloud states. */
+function freeAmounts(plan: FreePlan | undefined): string {
+  const { shareLinks, storageBytes } = plan ?? {};
+  const links = shareLinks
+    ? `${shareLinks} live share ${shareLinks === 1 ? "link" : "links"}`
+    : "live share links";
+  return storageBytes ? `${links} and ${storageSize(storageBytes)} of storage` : links;
+}
+
 export function PublishDialog() {
   const open = useCanvas((s) => s.publishOpen);
   const setOpen = useCanvas((s) => s.setPublishOpen);
-  const openSignIn = useCanvas((s) => s.openSignIn);
+  const signInToPublish = useCanvas((s) => s.signInToPublish);
   const openPublishedBoards = useCanvas((s) => s.setPublishedBoardsOpen);
   const openGuests = useCanvas((s) => s.openGuests);
   const settlePublish = useCanvas((s) => s.settlePublish);
   const design = useCanvas((s) => s.design);
   const scope = useCanvas((s) => s.publishScope);
+  const request = useCanvas((s) => s.publishRequest);
+  const freePlan = useCanvas((s) => s.authStatus?.freePlan);
   /**
    * A free plan publishes public links only. The form says so — visibility
    * read-only, the protected modes offered as an upgrade — rather than letting
@@ -109,12 +126,19 @@ export function PublishDialog() {
 
   // Fresh form on open, and adopt whatever the daemon is already doing — a
   // publish started before the dialog was closed is still running.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a newer request starts the form over
   useEffect(() => {
     if (!open) return;
-    setTitle(scope ? scope.name : design?.designName ? `${design.designName} designs` : "");
+    // An agent's request is read once, as it opens: its later states (the run it
+    // led to) must not wipe what the person has changed here since.
+    const asked = useCanvas.getState().publishRequest;
+    const only = scope ?? (asked?.boards.length === 1 ? asked.boards[0] : null);
+    setTitle(
+      asked?.title ?? only?.name ?? (design?.designName ? `${design.designName} designs` : ""),
+    );
     // A board menu and the toolbar name the open board; opened with no board
     // in view, nothing is ticked, so what leaves the canvas is always chosen.
-    setBoardIds(scope ? [scope.id] : []);
+    setBoardIds(asked ? asked.boards.map((board) => board.id) : scope ? [scope.id] : []);
     setBring([]);
     setVisibility("public");
     setPassword("");
@@ -154,7 +178,7 @@ export function PublishDialog() {
     return () => {
       cancelled = true;
     };
-  }, [open, design?.designName, scope]);
+  }, [open, design?.designName, scope, request?.id]);
 
   // A publish that something is waiting on (a cloud comment needs its board to
   // have a link) hands back the moment the run lands, rather than when the
@@ -175,6 +199,16 @@ export function PublishDialog() {
     }, POLL_MS);
     return () => clearInterval(timer);
   }, [open, run.state]);
+
+  // Published from another tab: follow that run instead of offering a second one.
+  const underWay = open && request?.outcome.state === "publishing" && run.state === "idle" && !busy;
+  useEffect(() => {
+    if (!underWay) return;
+    void publish
+      .status()
+      .then(setRun)
+      .catch(() => undefined);
+  }, [underWay]);
 
   const effectiveTeamId = teamId ?? targets?.effectiveTeamId ?? null;
   const currentSource = useMemo(
@@ -271,6 +305,7 @@ export function PublishDialog() {
       ...(sendPublicComments ? { publicComments } : {}),
       destination,
       ...(migrateThreadIds.length > 0 ? { migrateThreadIds } : {}),
+      ...(request ? { requestId: request.id } : {}),
     };
   };
 
@@ -303,8 +338,7 @@ export function PublishDialog() {
   const nothingSelected = boards.length > 0 && boardIds.length === 0;
 
   const signInAgain = (opts: { expired: boolean }) => {
-    setOpen(false);
-    openSignIn({ action: "publish these boards", ...(opts.expired ? { expired: true } : {}) });
+    signInToPublish({ action: "publish these boards", ...(opts.expired ? { expired: true } : {}) });
   };
 
   return (
@@ -323,9 +357,15 @@ export function PublishDialog() {
           <DialogHeader>
             <DialogTitle>Publish to velloo-cloud</DialogTitle>
             <DialogDescription>
-              {scope
-                ? `Share a rendered, commentable copy of “${scope.name}” by link.`
-                : "Share a rendered, commentable copy of these boards by link."}
+              {request && run.state === "idle"
+                ? `Your agent asked to publish ${
+                    request.boards.length === 1
+                      ? `“${request.boards[0]?.name}”`
+                      : `${request.boards.length} boards`
+                  }. Nothing is shared until you publish it here.`
+                : scope
+                  ? `Share a rendered, commentable copy of “${scope.name}” by link.`
+                  : "Share a rendered, commentable copy of these boards by link."}
             </DialogDescription>
           </DialogHeader>
 
@@ -339,10 +379,10 @@ export function PublishDialog() {
               <p className="text-sm text-muted-foreground">
                 {expired
                   ? "Your velloo-cloud session has ended. Sign in again to publish these boards."
-                  : "Publishing needs a velloo-cloud account."}
+                  : `Publishing needs a velloo-cloud account. A free one includes ${freeAmounts(freePlan)}.`}
               </p>
               <Button onClick={() => signInAgain({ expired })} className="self-start">
-                {expired ? "Sign in again…" : "Sign in…"}
+                {expired ? "Sign in again…" : "Sign in or create an account…"}
               </Button>
             </div>
           ) : blocked ? (

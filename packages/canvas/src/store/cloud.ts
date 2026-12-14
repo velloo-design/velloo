@@ -1,6 +1,6 @@
 import type { StateCreator } from "zustand";
 import { type AuthStatus, auth, credentialJustRejected } from "../api/auth.ts";
-import { type PublishSlot, publish } from "../api/publish.ts";
+import { type AgentPublishRequest, type PublishSlot, publish } from "../api/publish.ts";
 import type { SignInPrompt } from "../api/sign-in-gate.ts";
 import { pushToast } from "../toast.ts";
 import type { CanvasState } from "./index.ts";
@@ -26,6 +26,11 @@ export interface CloudSlice {
    * which ticks that board. Null for the top bar's Publish, which ticks none.
    */
   publishScope: { id: string; name: string } | null;
+  /**
+   * The agent's request the dialog is answering, which fills it in. Kept while
+   * a sign-in stands between the two, so the publish can be picked up after it.
+   */
+  publishRequest: AgentPublishRequest | null;
   /** Whether the published-board manager is open. */
   publishedBoardsOpen: boolean;
   /** Whether the "report a bug or send feedback" dialog is open. */
@@ -67,6 +72,16 @@ export interface CloudSlice {
    * because something was waiting on it.
    */
   publishAndWait(board: { id: string; name: string }): Promise<boolean>;
+  /**
+   * Read the agent's publish request and show it: on a page load, and whenever
+   * the daemon says it changed. A dialog already open for something else is
+   * left alone, with a toast offering the request instead.
+   */
+  loadPublishRequest(): Promise<void>;
+  /** Sign in on the way to a publish, without reading as having closed it. */
+  signInToPublish(prompt: SignInPrompt): void;
+  /** The sign-in is over: return to the request that needed it, or decline it. */
+  resumePublishRequest(signedIn: boolean): void;
   /** Hand that verdict over. Called once per wait; later calls do nothing. */
   settlePublish(published: boolean): void;
 }
@@ -103,6 +118,14 @@ const publishedAt = (value: string | null): number => {
 };
 
 /**
+ * Tell the agent the person closed its request. The daemon ignores this once a
+ * publish has started, so closing a dialog over a running one declines nothing.
+ */
+function declineRequest(request: AgentPublishRequest | null): void {
+  if (request) void publish.dismissRequest(request.id).catch(() => undefined);
+}
+
+/**
  * How long a destinations read stands. Each one is a live cloud call, and the
  * board menu asks on every open — long enough that browsing menus costs one
  * request, short enough that a link removed on the cloud's own page stops
@@ -119,6 +142,7 @@ export const createCloudSlice: StateCreator<CanvasState, [], [], CloudSlice> = (
   signInPrompt: null,
   publishOpen: false,
   publishScope: null,
+  publishRequest: null,
   publishedBoardsOpen: false,
   feedbackOpen: false,
   guestsBoard: null,
@@ -159,7 +183,57 @@ export const createCloudSlice: StateCreator<CanvasState, [], [], CloudSlice> = (
   // reopened for something else is no longer the publish that was waited on.
   setPublishOpen(publishOpen) {
     get().settlePublish(false);
-    set({ publishOpen, publishScope: null });
+    if (!publishOpen) declineRequest(get().publishRequest);
+    set({ publishOpen, publishScope: null, publishRequest: null });
+  },
+
+  async loadPublishRequest() {
+    const next = await publish.request().catch(() => null);
+    const showing = get().publishRequest;
+    if (showing && next?.id === showing.id) {
+      // Declined or timed out elsewhere: nothing is left here to answer.
+      const over = next.outcome.state === "dismissed" || next.outcome.state === "expired";
+      set(over ? { publishRequest: null, publishOpen: false } : { publishRequest: next });
+      return;
+    }
+    if (next?.outcome.state !== "waiting") return;
+    // A newer request takes the older one's place; anything else is the
+    // person's own, and a modal must not land on top of it.
+    if (!showing && (get().publishOpen || get().signInPrompt)) {
+      pushToast({
+        id: "publish-request",
+        title: "Your agent asked to publish",
+        message: next.boards.map((board) => board.name).join(", "),
+        ttl: 30_000,
+        // Read again on the click: by then it may have been answered elsewhere.
+        action: {
+          label: "Review",
+          onClick: () => {
+            get().settlePublish(false);
+            set({ publishOpen: false, publishScope: null, signInPrompt: null });
+            void get().loadPublishRequest();
+          },
+        },
+      });
+      return;
+    }
+    set({ publishRequest: next, publishScope: null, publishOpen: true, signInPrompt: null });
+  },
+
+  signInToPublish(signInPrompt) {
+    get().settlePublish(false);
+    set({ publishOpen: false, publishScope: null, signInPrompt });
+  },
+
+  resumePublishRequest(signedIn) {
+    const request = get().publishRequest;
+    if (!request) return;
+    if (signedIn) {
+      set({ publishOpen: true });
+      return;
+    }
+    declineRequest(request);
+    set({ publishRequest: null });
   },
 
   setPublishedBoardsOpen(publishedBoardsOpen) {
@@ -197,11 +271,19 @@ export const createCloudSlice: StateCreator<CanvasState, [], [], CloudSlice> = (
 
   publishBoard(board) {
     get().settlePublish(false);
-    set({ publishScope: { id: board.id, name: board.name }, publishOpen: true });
+    set({
+      publishScope: { id: board.id, name: board.name },
+      publishRequest: null,
+      publishOpen: true,
+    });
   },
 
   publishAndWait(board) {
-    set({ publishScope: { id: board.id, name: board.name }, publishOpen: true });
+    set({
+      publishScope: { id: board.id, name: board.name },
+      publishRequest: null,
+      publishOpen: true,
+    });
     return new Promise((resolve) => {
       publishWaiters.push(resolve);
     });

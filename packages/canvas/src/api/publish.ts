@@ -150,6 +150,22 @@ export interface PublishRequest {
   publicComments?: boolean | undefined;
   /** Open cloud threads to move onto the link once it is published. */
   migrateThreadIds?: string[];
+  /** The agent's request this publish answers, so the agent hears how it ended. */
+  requestId?: string;
+}
+
+/**
+ * A publish an agent asked for. Filing one uploads nothing: it fills in the
+ * dialog, and the person's click there is what publishes.
+ */
+export interface AgentPublishRequest {
+  id: string;
+  boards: { id: string; name: string }[];
+  title?: string;
+  requestedAt: string;
+  outcome: {
+    state: "waiting" | "publishing" | "published" | "failed" | "dismissed" | "expired";
+  };
 }
 
 const guestsPath = (slug: string, rest = "") =>
@@ -170,6 +186,18 @@ export const publish = {
   /** Drop a settled run so the dialog reopens clean. */
   async reset(): Promise<void> {
     await postJson<{ ok: boolean }>("/api/publish/reset", {});
+  },
+  /** The agent's latest publish request, whatever became of it. */
+  async request(): Promise<AgentPublishRequest | null> {
+    const body = await getJson<{ request: AgentPublishRequest | null }>(
+      "/api/publish/request",
+      "publishRequest",
+    );
+    return body.request;
+  },
+  /** Decline it. A no-op once the person has published from it. */
+  async dismissRequest(id: string): Promise<void> {
+    await postJson<{ ok: boolean }>(`/api/publish/request/${encodeURIComponent(id)}/dismiss`, {});
   },
   /** Every link this account has published, newest first. */
   async published(): Promise<PublishedBoard[]> {

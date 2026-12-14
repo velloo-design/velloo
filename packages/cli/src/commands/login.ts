@@ -56,6 +56,7 @@ export default defineCommand({
         console.log(
           `\nvelloo login will open your browser to approve this device (code ${userCode}).`,
         );
+        console.log("No account yet? Choose Create account there — it's free.");
         await waitForEnter("Press Enter to open the browser… ");
         console.log(`Opening ${verificationUrl}`);
         console.log(`If the browser doesn't open, visit that URL and enter: ${userCode}`);

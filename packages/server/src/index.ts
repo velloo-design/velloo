@@ -42,9 +42,11 @@ import {
   type McpServerHandle,
   type StdioMcpServerHandle,
 } from "./mcp/server.ts";
+import type { SessionPublishing } from "./mcp/tools/publish.ts";
 import { measureContentHeight } from "./mcp/tools/screenshot-helpers.ts";
 import type { MutationContext } from "./mutations/index.ts";
 import { resolveProviders } from "./providers.ts";
+import { PublishRequests } from "./publish-request.ts";
 import { PublishRunner } from "./publish-run.ts";
 import {
   CANVAS_ORIGINS_HEADER,
@@ -435,6 +437,12 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
     : undefined;
   const comments = new LocalCommentsService(() => ctx, undefined, opts.cloud, publishRunner);
   publishRunner?.setMigrator((threadIds, toSlug) => comments.migrate(threadIds, toSlug));
+  const publishRequests = publishRunner && new PublishRequests(publishRunner, broadcast);
+  const publishing: SessionPublishing = {
+    requests: publishRequests,
+    auth: opts.auth,
+    canvasOpen: () => broadcaster.size() > 0,
+  };
   // The MCP endpoint is bound after the app; sessions start later still.
   let httpMcp: McpServerHandle | undefined;
   const adapters = opts.agentAdapters ?? defaultAgentAdapters();
@@ -463,6 +471,7 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
     opts.updates,
     agents,
     opts.appRoutes,
+    publishRequests,
   );
 
   // Refresh the machine-local projection of cloud-owned conversations. This
@@ -683,6 +692,7 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
         comments,
         assetOrigin,
         cloud: opts.cloud,
+        publishing,
       });
     } else if (opts.mcp?.transport === "stdio") {
       stdioMcp = await createStdioMcpServer(ctx, {
@@ -692,6 +702,7 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
         comments,
         assetOrigin,
         cloud: opts.cloud,
+        publishing,
       });
     }
   } catch (err) {

@@ -56,6 +56,7 @@ import { registerInspectTool } from "./tools/inspect.ts";
 import { registerLookTools } from "./tools/looks.ts";
 import { registerMutationTools } from "./tools/mutations.ts";
 import { registerNoteTools } from "./tools/notes.ts";
+import { registerPublishTools, type SessionPublishing } from "./tools/publish.ts";
 import { registerRepoTools } from "./tools/repo.ts";
 import { registerScreenshotTool } from "./tools/screenshot.ts";
 import { registerSketchbookTools } from "./tools/sketchbook.ts";
@@ -76,6 +77,7 @@ export interface McpServerOptions {
    * the opt-in `send_feedback` tool. Absent ⇒ no cloud calls.
    */
   cloud?: CloudAuth | undefined;
+  publishing?: SessionPublishing | undefined;
 }
 
 export interface McpServerHandle {
@@ -333,6 +335,7 @@ export interface SessionServerOptions {
   comments: LocalCommentsService;
   assetOrigin?: string | undefined;
   cloud?: CloudAuth | undefined;
+  publishing?: SessionPublishing | undefined;
   surface?: McpSurfaceSelection | undefined;
   designs?: SessionDesigns | null | undefined;
   /** Whether the app has components of its own to build with; null where unknown. */
@@ -429,6 +432,12 @@ export function buildMcpServer(ctx: MutationContext, opts: SessionServerOptions)
   registerGenerateTools(mcp, ctx, cloud ?? { url: "" });
   registerSketchbookTools(mcp, ctx, cloud, assetOrigin && trimTrailingSlashes(assetOrigin));
   registerLookTools(mcp, ctx);
+  registerPublishTools(
+    mcp,
+    ctx,
+    opts.publishing ?? { canvasOpen: () => false },
+    assetOrigin && trimTrailingSlashes(assetOrigin),
+  );
   if (designs) registerDesignTools(mcp, ctx, designs);
   toolSurface.finish();
   // Only for a host that draws the view: anywhere else `show_screen` returns a
@@ -448,7 +457,7 @@ export function buildMcpServer(ctx: MutationContext, opts: SessionServerOptions)
   leanToolListing(mcp);
   // Long-form guides live here rather than in tool descriptions: fetched on
   // demand, so a session pays one listing line instead of the whole manual.
-  registerGuideResources(mcp);
+  registerGuideResources(mcp, opts.publishing?.auth);
   return mcp;
 }
 
@@ -623,6 +632,7 @@ export interface StdioMcpServerOptions {
   /** Canvas-server origin, used as <base href> in screenshot renders so /assets/* resolve. */
   assetOrigin?: string | undefined;
   cloud?: CloudAuth | undefined;
+  publishing?: SessionPublishing | undefined;
   surface?: McpSurfaceSelection | undefined;
 }
 
