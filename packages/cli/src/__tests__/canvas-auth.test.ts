@@ -105,6 +105,13 @@ describe("createCanvasAuth status appUrl", () => {
     expect(status.appUrl).toBe(CLOUD);
   });
 
+  test("passes on the free plan and the offer the cloud sends", async () => {
+    const freePlan = { shareLinks: 3, storageBytes: 262_144_000, linkDays: 90 };
+    const initOffer = { title: "300 free credits every month", body: "For images." };
+    stubFetch({ "/v1/auth/config": { freePlan, initOffer } });
+    expect(await createCanvasAuth(CLOUD).status()).toMatchObject({ freePlan, initOffer });
+  });
+
   test("keeps the advertised home once a credential is stored", async () => {
     await writeFile(
       credentialsPath,

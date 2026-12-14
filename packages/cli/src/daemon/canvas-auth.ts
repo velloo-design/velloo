@@ -1,6 +1,6 @@
 import type { CanvasAccount, CanvasAuth, CanvasAuthStatus, CanvasLogin } from "@velloo/server";
 import { topUpTokens } from "@velloo/server";
-import { fetchCloudAppUrl } from "../cloud.ts";
+import { cloudAppUrl, fetchCloudConfig } from "../cloud.ts";
 import { deleteCredential, loadCredential, saveCredential } from "../cloud-credentials.ts";
 import { fetchAccount, performDeviceLogin, revokeCredential } from "../cloud-login.ts";
 
@@ -29,6 +29,9 @@ interface CachedAccount {
   verified: boolean | null;
 }
 
+/** What the cloud's public config says, signed in or not. */
+type CloudHome = Pick<CanvasAuthStatus, "appUrl" | "freePlan" | "initOffer">;
+
 interface CanvasAuthDependencies {
   /** Test seam for driving the asynchronous device-flow transitions. */
   performDeviceLogin?: typeof performDeviceLogin;
@@ -42,7 +45,7 @@ export function createCanvasAuth(
   let login: CanvasLogin = { state: "idle" };
   let pending: AbortController | null = null;
   let cached: CachedAccount | null = null;
-  let cachedApp: { at: number; url: string } | null = null;
+  let cachedHome: { at: number; home: CloudHome } | null = null;
 
   /**
    * Who this token belongs to, plus whether the cloud still accepts it. A
@@ -68,27 +71,32 @@ export function createCanvasAuth(
     return resolved;
   };
 
-  const resolveAppUrl = async (): Promise<string> => {
-    if (cachedApp && Date.now() - cachedApp.at < ACCOUNT_TTL_MS) return cachedApp.url;
-    const url = await fetchCloudAppUrl(cloudUrl, ACCOUNT_TIMEOUT_MS);
-    cachedApp = { at: Date.now(), url };
-    return url;
+  const resolveHome = async (): Promise<CloudHome> => {
+    if (cachedHome && Date.now() - cachedHome.at < ACCOUNT_TTL_MS) return cachedHome.home;
+    const config = await fetchCloudConfig(cloudUrl, ACCOUNT_TIMEOUT_MS);
+    const home: CloudHome = {
+      appUrl: cloudAppUrl(cloudUrl, config),
+      ...(config?.freePlan ? { freePlan: config.freePlan } : {}),
+      ...(config?.initOffer ? { initOffer: config.initOffer } : {}),
+    };
+    cachedHome = { at: Date.now(), home };
+    return home;
   };
 
   const status = async (): Promise<CanvasAuthStatus> => {
     const cred = await loadCredential(cloudUrl);
-    const appUrlP = resolveAppUrl();
+    const homeP = resolveHome();
     if (!cred?.token) {
-      return { loggedIn: false, cloudUrl, appUrl: await appUrlP, verified: null, login };
+      return { loggedIn: false, cloudUrl, ...(await homeP), verified: null, login };
     }
-    const [{ account, verified }, appUrl] = await Promise.all([
+    const [{ account, verified }, home] = await Promise.all([
       describe(cred.token, cred.email),
-      appUrlP,
+      homeP,
     ]);
     return {
       loggedIn: true,
       cloudUrl,
-      appUrl,
+      ...home,
       verified,
       login,
       ...(account ? { account } : {}),

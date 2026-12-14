@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, expect, test } from "bun:test";
+import type { FreePlan, InitOffer } from "@velloo/protocol";
 import type { InitCreateBody, InitState } from "@velloo/protocol/init";
 import { $, $$, domSuite, interact, mount, settle, text } from "./dom.ts";
 
@@ -17,6 +18,8 @@ let auth: {
   verified: boolean | null;
   login: Login;
   account?: { email: string };
+  freePlan?: FreePlan;
+  initOffer?: InitOffer;
 };
 let feedbackAnswered: boolean;
 const created: InitCreateBody[] = [];
@@ -105,13 +108,53 @@ domSuite("init's Velloo Cloud step", () => {
   test("says what's free, and can be skipped", async () => {
     const view = await toCloudStep();
     expect(text($("h1"))).toBe("Share your designs with Velloo Cloud");
-    expect(text(document.body)).toContain("3 live share links");
     expect(account()).toContain("Sign up free");
 
     await click("Skip and create design");
     await settle(10);
     expect(created).toHaveLength(1);
     expect(created[0]?.feedback).toBeUndefined();
+    await view.unmount();
+  });
+
+  test("states the plan and the offer the cloud sends", async () => {
+    auth = {
+      ...auth,
+      freePlan: { shareLinks: 5, storageBytes: 2 * 1024 ** 3, linkDays: 30 },
+      initOffer: { title: "300 free credits every month", body: "Generate <b>images</b>." },
+    };
+    const view = await toCloudStep();
+    const page = text(document.body);
+    expect(page).toContain("5 live share links");
+    expect(page).toContain("2 GB of storage");
+    expect(page).toContain("Free links expire 30 days after their last publish.");
+    const offer = $("[data-testid='init-cloud-offer']");
+    expect(text(offer)).toContain("300 free credits every month");
+    // The cloud's words are text, never markup.
+    expect(text(offer)).toContain("Generate <b>images</b>.");
+    await view.unmount();
+  });
+
+  test("names no amount the cloud didn't send", async () => {
+    const view = await toCloudStep();
+    const page = text(document.body);
+    expect(page).toContain("Live share links");
+    expect(page).toContain("Storage included");
+    expect(page).not.toContain("expire");
+    expect($("[data-testid='init-cloud-offer']")).toBeNull();
+    await view.unmount();
+  });
+
+  test("makes no offer to someone whose sign-in expired", async () => {
+    auth = {
+      loggedIn: true,
+      verified: false,
+      login: { state: "idle" },
+      initOffer: { title: "300 free credits every month", body: "For images." },
+    };
+    const view = await toCloudStep();
+    expect(account()).toContain("Your sign-in has expired");
+    expect($("[data-testid='init-cloud-offer']")).toBeNull();
     await view.unmount();
   });
 
