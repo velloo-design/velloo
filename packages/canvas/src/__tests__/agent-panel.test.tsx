@@ -716,6 +716,9 @@ domSuite("questions asked without stopping", () => {
     const card = $("[data-agent-approval=question]");
     expect(text(card)).toContain("Codex is asking");
     expect(text(card)).toContain("Who is it for?");
+    // The conversation says what was asked, not the agent's copy of the options.
+    expect(text($("[data-agent-asked]"))).toBe("Asked you a questionWho is it for?");
+    expect(text($("[data-agent-turn]"))).not.toContain("Designers");
     const inputs = $$("[data-agent-approval] input") as HTMLInputElement[];
     await interact(() => inputs[1]?.click());
     await interact(() => ($("[data-agent-approval] form") as HTMLFormElement).requestSubmit());
