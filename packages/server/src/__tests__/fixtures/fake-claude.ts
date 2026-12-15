@@ -274,6 +274,8 @@ async function turn(prompt: string) {
       arrived = resolve;
     });
     text("One, two, three", []);
+    // `drafting-drop` loses what came in meanwhile, as an interrupted Claude may.
+    if (prompt.includes("drop")) inbox.length = 0;
     return result();
   }
   if (prompt.includes("long")) {

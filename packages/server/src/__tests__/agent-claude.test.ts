@@ -345,6 +345,19 @@ describe("Claude Code sessions", () => {
     await agents.closeAll();
   });
 
+  test("stopping a turn opened for a steered message Claude never read ends it", async () => {
+    const agents = manager();
+    const { id } = await agents.start({ provider: "claude-code" });
+    await agents.prompt(id, { text: "drafting-drop" });
+    await agents.prompt(id, { text: "say it in French" });
+    await until(() => agents.snapshot(id).turns.length === 2);
+    expect(agents.snapshot(id).turns[1]?.status).toBe("running");
+    await agents.interrupt(id);
+    await until(() => agents.snapshot(id).turns[1]?.status === "interrupted");
+    expect(agents.list()[0]?.state).toBe("idle");
+    await agents.closeAll();
+  });
+
   test("a malformed line is skipped with a warning", async () => {
     const agents = manager();
     const { id } = await agents.start({ provider: "claude-code" });

@@ -325,6 +325,8 @@ class ClaudeSession implements AgentConnection {
   private mode: string | undefined;
   /** Messages steered in that Claude hasn't read yet: the uuid sent with each, to the item it is. */
   private readonly unread = new Map<string, string>();
+  /** A turn opened for steered messages Claude will read next, until it reads one. */
+  private awaiting: string | null = null;
   /** Offered only by a Claude Code that echoes what it reads (`--replay-user-messages`). */
   readonly steer?: (turnId: string, text: string, itemId: string) => Promise<void>;
 
@@ -461,6 +463,16 @@ class ClaudeSession implements AgentConnection {
 
   async interrupt(): Promise<void> {
     if (!this.turnId) return;
+    // Claude hasn't started on it, so no result will end it.
+    if (this.turnId === this.awaiting) {
+      const turnId = this.turnId;
+      this.turnId = null;
+      this.awaiting = null;
+      this.unread.clear();
+      this.sink.turnCompleted(turnId, "interrupted");
+      await this.control({ subtype: "interrupt" }, 15_000).catch(() => undefined);
+      return;
+    }
     this.interrupting = true;
     await this.control({ subtype: "interrupt" }, 15_000);
   }
@@ -763,6 +775,7 @@ class ClaudeSession implements AgentConnection {
       const itemId = typeof m.uuid === "string" ? this.unread.get(m.uuid) : undefined;
       if (itemId && typeof m.uuid === "string") {
         this.unread.delete(m.uuid);
+        this.awaiting = null;
         this.sink.steerRead(itemId, this.currentTurn());
       }
       return;
@@ -803,6 +816,7 @@ class ClaudeSession implements AgentConnection {
     }
     if (m.subtype === "success" && m.is_error !== true) {
       this.sink.turnCompleted(turnId, "completed");
+      this.continueWithUnread();
       return;
     }
     const errors = Array.isArray(m.errors) ? m.errors.filter((e) => typeof e === "string") : [];
@@ -819,5 +833,16 @@ class ClaudeSession implements AgentConnection {
         ? `${message} Sign in again by running \`claude\` in a terminal, then retry.`
         : message,
     );
+    this.continueWithUnread();
+  }
+
+  /**
+   * A message steered in after the last step is what Claude reads next: the
+   * session stays running for it, so one sent meanwhile is steered too rather
+   * than started as a turn of its own that Claude would answer second.
+   */
+  private continueWithUnread(): void {
+    if (this.unread.size === 0 || this.turnId) return;
+    this.awaiting = this.beginTurn();
   }
 }

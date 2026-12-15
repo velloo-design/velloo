@@ -119,6 +119,25 @@ describe("applying agent frames", () => {
     ]);
   });
 
+  test("a moved message goes ahead of messages sent after it that are still unread", () => {
+    const user = (turnId: string, id: string): AgentEvent => ({
+      event: "item",
+      sessionId: "s",
+      turnId,
+      item: { kind: "user", id, text: id },
+    });
+    const state = run([
+      user("t1", "u"),
+      user("t1", "late"),
+      user("t2", "next"),
+      user("t2", "late"),
+    ]);
+    expect(state.agentTranscripts.s?.turns.map((t) => t.items.map((i) => i.id))).toEqual([
+      ["u"],
+      ["late", "next"],
+    ]);
+  });
+
   test("command output keeps a bounded tail", () => {
     const state = run([
       {

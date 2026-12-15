@@ -198,21 +198,17 @@ function patchItem(item: AgentItem, field: "text" | "output", delta: string): Ag
   return item;
 }
 
-/** A person's message the agent read in a later turn than it was sent into leaves the earlier one. */
-function movedOut(
-  t: AgentTranscript,
-  event: Extract<AgentEvent, { event: "item" }>,
-): AgentTranscript {
-  if (event.item.kind !== "user") return t;
-  const { id } = event.item;
-  const from = t.turns.find(
-    (turn) => turn.id !== event.turnId && turn.items.some((i) => i.id === id),
-  );
-  if (!from) return t;
-  return withTurn(t, from.id, (turn) => ({
-    ...turn,
-    items: turn.items.filter((i) => i.id !== id),
-  }));
+/** The turn a person's message was in before the agent read it in another, as the daemon moves it. */
+function movedFrom(t: AgentTranscript, turnId: string, item: AgentItem): AgentTurn | undefined {
+  if (item.kind !== "user") return undefined;
+  return t.turns.find((turn) => turn.id !== turnId && turn.items.some((i) => i.id === item.id));
+}
+
+/** Ahead of the messages at the turn's end, which were sent after it and are still unread. */
+function withMovedMessage(items: AgentItem[], item: AgentItem): AgentItem[] {
+  let at = items.length;
+  while (at > 0 && items[at - 1]?.kind === "user") at--;
+  return [...items.slice(0, at), item, ...items.slice(at)];
 }
 
 function withTurn(
@@ -269,22 +265,33 @@ export function applyAgentEvent(
           ...event.turn,
         })),
       );
-    case "item":
+    case "item": {
+      const t = transcript(event.sessionId);
+      const from = movedFrom(t, event.turnId, event.item);
+      const rest = from
+        ? withTurn(t, from.id, (turn) => ({
+            ...turn,
+            items: turn.items.filter((i) => i.id !== event.item.id),
+          }))
+        : t;
       return put(
         event.sessionId,
-        withTurn(movedOut(transcript(event.sessionId), event), event.turnId, (turn) => {
+        withTurn(rest, event.turnId, (turn) => {
           const index = turn.items.findIndex((i) => i.id === event.item.id);
           const items =
             index >= 0
               ? turn.items.map((i, n) => (n === index ? event.item : i))
-              : event.item.kind === "user" && !turn.items.some((i) => i.kind === "user")
-                ? // The prompt leads its turn even when the provider's first item beat it
-                  // here; a message steered into the turn later lands where it was said.
-                  [event.item, ...turn.items]
-                : [...turn.items, event.item];
+              : from
+                ? withMovedMessage(turn.items, event.item)
+                : event.item.kind === "user" && !turn.items.some((i) => i.kind === "user")
+                  ? // The prompt leads its turn even when the provider's first item beat it
+                    // here; a message steered into the turn later lands where it was said.
+                    [event.item, ...turn.items]
+                  : [...turn.items, event.item];
           return { ...turn, items };
         }),
       );
+    }
     case "delta":
       return put(
         event.sessionId,

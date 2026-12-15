@@ -931,7 +931,7 @@ export const TurnView = memo(function TurnView({
         const last = n === parts.length - 1;
         const segments = segmentsOf(part.items);
         return (
-          <Fragment key={part.users[0]?.id ?? "start"}>
+          <Fragment key={n === 0 ? "start" : part.users[0]?.id}>
             {part.users.map((item) => (
               <UserMessage
                 key={item.id}
