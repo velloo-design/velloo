@@ -451,6 +451,15 @@ describe("Codex sessions", () => {
     expect(agents.list()).toEqual([]);
   });
 
+  test("deleting a thread that never ran a turn, so Codex kept nothing of it, succeeds", async () => {
+    const agents = manager();
+    const session = await agents.start({ provider: "codex" });
+    process.env.FAKE_CODEX_MODE = "no-rollout";
+    await agents.remove(session.id, { fromAgent: true });
+    expect((await requests()).some((r) => r.method === "thread/delete")).toBe(true);
+    expect(agents.list()).toEqual([]);
+  });
+
   test("lists the threads Codex kept for this directory", async () => {
     const history = await adapter().history(dir);
     expect(history).toEqual([

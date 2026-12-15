@@ -418,6 +418,12 @@ function handle(m: {
     case "thread/list":
       return reply({ data: keptThreads(), nextCursor: null });
     case "thread/delete":
+      // Codex writes a thread's rollout with its first turn.
+      if (mode === "no-rollout")
+        return send({
+          id: m.id,
+          error: { code: -32600, message: `no rollout found for thread id ${m.params?.threadId}` },
+        });
       return reply({});
     case "thread/read":
       return reply({ thread: keptThreads().find((t) => t.id === m.params?.threadId) ?? null });
