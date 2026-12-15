@@ -1,3 +1,4 @@
+import { vellooCommand } from "@velloo/renderer/velloo-command";
 import { defineCommand } from "citty";
 import pc from "picocolors";
 import { defaultCloudUrl } from "../cloud.ts";
@@ -28,7 +29,9 @@ export default defineCommand({
     const cloudUrl = defaultCloudUrl();
     const cred = await loadCredential(cloudUrl);
     if (!cred) {
-      console.log(pc.dim(`cloud: not signed in (${cloudUrl}) — run \`velloo login\` to share.`));
+      console.log(
+        pc.dim(`cloud: not signed in (${cloudUrl}) — run \`${vellooCommand("login")}\` to share.`),
+      );
       return;
     }
     const email = await verifyCredential(cloudUrl, cred.token, 3000);
@@ -36,7 +39,7 @@ export default defineCommand({
       email
         ? `cloud: signed in as ${email} (${cloudUrl})`
         : pc.dim(
-            `cloud: stored credential for ${cred.email} (${cloudUrl}) — expired or cloud unreachable; \`velloo login\` to refresh.`,
+            `cloud: stored credential for ${cred.email} (${cloudUrl}) — expired or cloud unreachable; \`${vellooCommand("login")}\` to refresh.`,
           ),
     );
   },

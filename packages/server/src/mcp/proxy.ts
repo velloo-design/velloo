@@ -314,7 +314,12 @@ export async function runStdioMcpProxy(
   const openDesign = (request: JSONRPCRequest, path: unknown) => {
     const run = async () => {
       const failed = (text: string) =>
-        reply(request.id, { isError: true, content: [{ type: "text", text }] });
+        reply(request.id, {
+          isError: true,
+          content: [
+            { type: "text", text: JSON.stringify({ kind: "OpenDesignFailed", message: text }) },
+          ],
+        });
       if (typeof path !== "string" || path.trim() === "") {
         await failed(`\`${OPEN_DESIGN_TOOL}\` needs \`path\`: the absolute path of your project.`);
         return;
@@ -397,7 +402,10 @@ export async function runStdioMcpProxy(
           content: [
             {
               type: "text",
-              text: `No design is open yet — call \`${OPEN_DESIGN_TOOL}\` with your project's path first.`,
+              text: JSON.stringify({
+                kind: "NoDesignOpen",
+                message: `No design is open yet — call \`${OPEN_DESIGN_TOOL}\` with your project's path first.`,
+              }),
             },
           ],
         });

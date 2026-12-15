@@ -1,4 +1,4 @@
-import type { BoardLimit, CloudAccount, CloudTeam } from "@velloo/protocol";
+import type { BoardLimit, CloudAccount, CloudTeam, FreePlan, InitOffer } from "@velloo/protocol";
 import type { ComponentProvider } from "@velloo/provider";
 import type { DesignFolder } from "./design-folder.ts";
 
@@ -70,6 +70,10 @@ export interface CanvasAuthStatus {
    * back to the API origin when the cloud doesn't name one.
    */
   appUrl?: string;
+  /** What a free account includes, from the same config; absent from an older cloud. */
+  freePlan?: FreePlan;
+  /** What the cloud is promoting to people without an account, when it is. */
+  initOffer?: InitOffer;
   account?: CanvasAccount;
   /**
    * The cloud's verdict on the stored token: true = accepted, false = rejected
@@ -128,6 +132,9 @@ export interface CanvasPublishSlot {
   url: string;
   title: string;
   teamId: string | null;
+  /** What the link asks of a visitor now, which an update starts from. */
+  visibility?: "public" | "private";
+  passwordProtected?: boolean;
   latestVersionId: string | null;
   lastPublishedAt: string | null;
   context: {
@@ -263,6 +270,8 @@ export interface CanvasPublishResult {
   /** What the link asks of a visitor, so the dialog can say it back. */
   visibility: "public" | "private";
   passwordProtected: boolean;
+  /** Whether people outside the account's organization may comment; absent when the cloud didn't say. */
+  publicComments?: boolean | undefined;
   /** Set for a team-only link: the team it is private to. */
   onlyTeam?: string | undefined;
   files: number;

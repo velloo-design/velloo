@@ -6,6 +6,7 @@ import {
   describeCloudError,
   PROTECTED_SHARES_UNAVAILABLE,
 } from "@velloo/protocol";
+import { vellooCommand } from "@velloo/renderer/velloo-command";
 
 /**
  * How `velloo publish` can fail.
@@ -141,11 +142,11 @@ export function describePublishError(error: PublishError): string {
       // how instead of quoting a status code back at them.
       const limit = boardLimitFrom(error);
       if (limit) {
-        return `${describeBoardLimit(limit)}. Run \`velloo publish list\` to see them, or upgrade your plan from your cloud's billing page`;
+        return `${describeBoardLimit(limit)}. Run \`${vellooCommand("publish list")}\` to see them, or upgrade your plan from your cloud's billing page`;
       }
-      return describeCloudError(error);
+      return describeCloudError(error, vellooCommand("login"));
     }
     default:
-      return describeCloudError(error);
+      return describeCloudError(error, vellooCommand("login"));
   }
 }

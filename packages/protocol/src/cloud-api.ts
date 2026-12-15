@@ -17,12 +17,51 @@ import { z } from "zod";
 
 const Visibility = z.enum(["public", "private"]);
 
-/** `GET /v1/auth/config` — every field optional; different callers want different ones. */
+/**
+ * What a free account includes, as the cloud enforces it. A fact the cloud
+ * doesn't send is left unsaid: the init page carries no number of its own, so
+ * a changed plan never waits for a release.
+ */
+export const FreePlanSchema = z.object({
+  /** Live share links. */
+  shareLinks: z.number().int().positive().optional().catch(undefined),
+  storageBytes: z.number().positive().optional().catch(undefined),
+  /** Days a link lives after its last publish. */
+  linkDays: z.number().int().positive().optional().catch(undefined),
+});
+export type FreePlan = z.infer<typeof FreePlanSchema>;
+
+const MB = 1024 * 1024;
+
+/** A storage amount as every surface writes it: "250 MB", "1.5 GB". */
+export function storageSize(bytes: number): string {
+  const mb = Math.max(1, Math.round(bytes / MB));
+  return mb >= 1024 ? `${Math.round((mb / 1024) * 10) / 10} GB` : `${mb} MB`;
+}
+
+/**
+ * What the cloud is promoting to people without an account, as plain text. The
+ * lengths are what the init page has room for.
+ */
+export const InitOfferSchema = z.object({
+  title: z.string().trim().min(1).max(60),
+  body: z.string().trim().min(1).max(160),
+});
+export type InitOffer = z.infer<typeof InitOfferSchema>;
+
+/**
+ * `GET /v1/auth/config` — every field optional; different callers want different
+ * ones. Sign-in reads this too, so a plan or an offer velloo can't read is
+ * dropped rather than failing the response.
+ */
 export const AuthConfigResponseSchema = z.object({
   appUrl: z.string().optional(),
   issuer: z.string().optional(),
   clientId: z.string().optional(),
+  freePlan: FreePlanSchema.optional().catch(undefined),
+  initOffer: InitOfferSchema.optional().catch(undefined),
 });
+export type AuthConfig = z.infer<typeof AuthConfigResponseSchema>;
 
 /** `GET /health` — a cloud without the endpoint 404s, which never reaches here. */
 export const HealthResponseSchema = z.object({

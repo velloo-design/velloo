@@ -1,5 +1,8 @@
 import { type McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
+import type { CanvasAuth } from "../cloud.ts";
+import { freeAccountFacts } from "../free-account.ts";
 
 /**
  * Long-form guides, served as MCP resources rather than tool descriptions.
@@ -23,6 +26,18 @@ interface Guide {
   /** One line — this is what a session pays for at boot, so keep it short. */
   blurb: string;
   body: string;
+  /** A section written when the guide is read, for what only the cloud can say. */
+  live?: (auth: CanvasAuth | undefined) => Promise<string>;
+}
+
+/** What a free account includes now, as the cloud states it. */
+async function freeAccountSection(auth: CanvasAuth | undefined): Promise<string> {
+  const status = await auth?.status().catch(() => null);
+  return `\n\n## What a free account includes\n\n${freeAccountFacts(status ?? {})
+    .map((fact) => `- ${fact}`)
+    .join(
+      "\n",
+    )}\n\nThese come from Velloo Cloud as you read this. Quote them, not amounts you remember.`;
 }
 
 const GUIDES: Record<string, Guide> = {
@@ -507,7 +522,7 @@ Returns server-rendered HTML plus resolved props for a specific node, when you n
 
 ## generate_asset costs the user real money
 
-Photography, textured illustration and true vector logos are the one place Velloo spends the user's money. \`generate_asset\` is PAY-AS-YOU-GO against their credit balance and needs \`velloo login\`.
+Photography, textured illustration and true vector logos are the one place Velloo spends the user's money. \`generate_asset\` is PAY-AS-YOU-GO against their credit balance and needs a Velloo Cloud account; velloo://guide/sharing says what a free one includes.
 
 Name an *intent* and the server picks the model:
 
@@ -534,12 +549,47 @@ Default shadcn + Inter + one indigo reads as template. The levers, in rough orde
 Big type, real art, confident color — then verify with screenshots.`,
   },
 
+  sharing: {
+    title: "Sharing and accounts",
+    blurb: "Publishing a share link; signing up.",
+    body: `# Sharing and accounts
+
+Velloo works without an account. Velloo Cloud is for what leaves this machine: a share link that teammates and clients open in a browser and comment on, and generated images.
+
+## Publish a share link
+
+Only when the user asks to share. You ask; they publish.
+
+1. \`request_publish { boardIds, title? }\` opens the Publish dialog on their canvas, filled in. Nothing has left the machine yet.
+2. Tell them what you asked to share, and that they choose who can see it and click Publish. Reviewers outside their organization, such as a client, can comment only with **Let people outside your organization comment** switched on there; it is off by default, so mention it when they want feedback. Then stop and wait.
+3. When they say it's done, \`publish_status\` has the share URL. Give it to them.
+
+The same boards from the same repository and branch update the link they already have, so reviewers keep one URL. They can untick boards: \`publishedBoardIds\` is what went out. If they close the dialog, the answer was no.
+
+Don't publish another way, such as running \`velloo publish\` in a shell, unless they ask for that command. It needs \`--public\` or another access flag, and that choice is theirs to state.
+
+## When they have no account
+
+Publishing still starts with \`request_publish\`: its dialog offers the sign-in and comes back to the publish afterwards. Your part is to say what the account is for and what it includes, below. The sign-in page opens on "Sign in"; someone new chooses **Create account** there.
+
+Creating the account, agreeing to the terms, the emailed code and approving the sign-in are theirs. Never ask for a password or a code, and never fill in that page.
+
+## After it is shared
+
+Reviewers' comments arrive in \`list_comment_threads\` (\`scope: "shared"\`). Publishing again updates what they see; edits on the canvas don't reach a link by themselves.
+
+When the plan's links are all in use, the user takes one down from **Published boards** in the canvas menu, or upgrades. Which one goes is their choice.`,
+    live: freeAccountSection,
+  },
+
   sketchbook: {
     title: "The sketchbook",
     blurb: "Directions and tokens, inspiration, mocks, then the screens.",
     body: `# The sketchbook
 
-The sketchbook explores how a design could look before anything is built. It goes brief → directions → inspiration → mocks → screens (with no inspiration when it keeps the look), whether it explores a page or a Look on its own (section 7). You write the brief and the directions and design the screens; the person narrows everything else on the canvas (\`?view=sketchbook\`), and image models draw the pictures. \`get_sketchbook\` always ends with \`next\`: what to do now. A design keeps several sketchbooks: pass the \`id\` the person's message names to every call (without one, the tools use the one changed last).
+The sketchbook explores how a design could look before anything is built. It goes brief → directions → inspiration → mocks → screens (with no inspiration when it keeps the look), whether it explores a page or a Look on its own (section 7). You write the brief and the directions and design the screens; the person narrows everything else, and image models draw the pictures. They choose on the canvas (\`?view=sketchbook\`) or here in the chat: both are theirs, so when they say a choice, record it as said with \`update_sketchbook\` (\`directionCount\`, \`scope\`, \`changes\`, \`picked\`, \`inspiration\`, \`models\`, the counts, \`generateImages\`) and go on. Never make one for them. Where \`show_sketchbook\` is offered, the chat can draw the sketchbook inline with those choices as buttons: show that when you stop for them. \`get_sketchbook\` always ends with \`next\`: what to do now. A design keeps several sketchbooks: pass the \`id\` the person's message names to every call (without one, the tools use the one changed last).
+
+**When they say "you decide"**, and only then, hand yourself the choices: \`update_sketchbook { agentDecides: { maxCredits } }\` with the most they allow for images (ask for a number if they gave none; 0 draws nothing paid). \`next\` then goes on where it would have stopped. Every image you draw, \`generate_asset\` included, comes out of that cap, and one that doesn't fit is refused before it is sent; only the person raises it. Say in a line why at each choice, and when the screens are done set \`agentDecides: null\` and report what you chose, set aside, assumed and spent.
 
 ## 1. The brief (\`update_sketchbook { brief }\`)
 
@@ -547,7 +597,7 @@ The sketchbook explores how a design could look before anything is built. It goe
 - **Something new** (\`origin: "new"\`): ask what it is, who it's for and what the first page must say, a few questions at a time, and write the copy with the person.
 - \`product\` is one paragraph naming the product; \`page\` is "the landing page", "the pricing page", "the dashboard home"; \`notes\` holds must-keeps and no-gos.
 
-Then **stop**: the person reads the brief on the canvas, corrects it (it is theirs to edit) and picks how many directions to see. Propose none until they ask.
+Then **stop**: the person reads the brief, on the canvas or in the few lines you sum it up in, corrects it (it is theirs to edit) and picks how many directions to see. Propose none until they ask.
 
 ## 2. Directions (\`update_sketchbook { directions }\`)
 
@@ -557,7 +607,7 @@ Propose as many as the person picked (\`directionCount\`, two unless they change
 - \`layout\` is the page in that look: what the hero is, how each section shows its content.
 - \`proposal\` is the look as tokens, \`{ tokens, fonts }\`: every semantic colour role (\`colors.*\` light, \`colorsDark.*\` dark, foregrounds included), \`radius.md\`, and a Google Fonts pairing for the roles the default typeset reads (\`sans\`, \`display\` usually), \`google: true\`. Tokens are set_theme's dotted paths; the write is checked as set_theme checks it and answered with \`underAA\`, the pairs \`score_theme_contrast\` would fail: fix them and write it again.
 
-Then **stop**: the person picks directions on the canvas, where each shows its words beside its tokens' specimen in light and dark, and picks the inspiration to draw for them. Don't draw images or move the stage on yourself.
+Then **stop**: the person picks directions on the canvas, where each shows its words beside its tokens' specimen in light and dark, and picks the inspiration to draw for them, or tells you. Don't draw images or move the stage on until they do.
 
 **References.** People often start from "I want it to feel like this site". \`references\` are screenshots they like: uploaded on the canvas, or a page screenshotted from a URL (\`update_sketchbook { references: [{ url, note }] }\`; a stored capture of it is used when there is one; \`path\` takes an image already in assets/). Before proposing, open each one's \`file\` and read its \`note\`, what to take from it (colour, type, density), and draw at least one direction from them: list the reference ids it comes from in the direction's \`references\`. Every image of that direction is then drawn with them attached after its mood board, the prompt saying to take what the note says and not their content. They cost nothing.
 
@@ -572,15 +622,15 @@ The person drops, edits and restores directions on the canvas, and sends you ask
 
 ## 3. Inspiration, 4. mocks (\`generate_sketchbook\`)
 
-Both are optional, and the person draws them from the canvas for the directions they picked: the inspiration kinds they chose (\`inspiration.kinds\`: a mood board, a UI kit, a palette, …, and \`custom\`, an image in their words drawn in the direction's look, its text in the image's \`ask\`), then, for the directions they keep past inspiration (\`toMocks\`), \`mockCount\` mocks per direction, each drawn from its direction's latest mood board and inspiration when it has them, else from its words. Run \`generate_sketchbook { kind: "moodboard" | "mock" }\` yourself only when they ask you to. To change any image, mood boards included ("more spacious", or the canvas's Bolder and Quieter), \`revise: { image, instruction }\` redraws it with the change, the rest kept, beside the original (\`revisedFrom\`). **Every image is paid from the user's credits: relay the cost and balance it returns.** Leave \`model\` out unless they named one; the canvas holds their pick.
+Both are optional, and the person draws them from the canvas for the directions they picked: the inspiration kinds they chose (\`inspiration.kinds\`: a mood board, a UI kit, a palette, …, and \`custom\`, an image in their words drawn in the direction's look, its text in the image's \`ask\`), then, for the directions they keep past inspiration (\`toMocks\`), \`mockCount\` mocks per direction, each drawn from its direction's latest mood board and inspiration when it has them, else from its words. Run \`generate_sketchbook { kind: "moodboard" | "mock" }\` yourself only when they ask you to, having said what it costs (\`kinds[].credits\` × the images). To change any image, mood boards included ("more spacious", or the canvas's Bolder and Quieter), \`revise: { image, instruction }\` redraws it with the change, the rest kept, beside the original (\`revisedFrom\`). **Every image is paid from the user's credits: relay the cost and balance it returns.** Leave \`model\` out unless they named one; the canvas holds their pick.
 
 Every image in a direction's \`images\` has its \`kind\`. Beside mood boards and mocks, the cloud may draw more (\`get_sketchbook\`'s \`kinds\`; one from before them lists only those two), one per direction and drawn from its mood board when it has one: \`palette\` (the page in four colour schemes, with hex values), \`typeposter\` (the type pairing set large), \`uikit\` (buttons, inputs, a card, navigation), \`imagery\` (its photographs or illustrations, no UI), \`icons\` (an icon set and motifs), \`mobile\` (the page as a phone screenshot) and \`detail\` (a close-up; \`focus\` says of what, default the hero). Pass \`directions\` to draw one for a single direction, and \`aspect\` only for one of the kind's own. Mobile mocks and close-ups are pages, revised like mocks; the others are inspiration for the system (tokens, faces, components, imagery). All of them go with the screens.
 
-To look at an image, open its \`file\` from \`get_sketchbook\` (or pass its path in \`inline\`).
+To look at an image, open its \`file\` from \`get_sketchbook\`, or, with no file access, pass its path in \`inline\`.
 
 ## 5. Screens from the kept directions
 
-The person keeps directions step by step (\`toMocks\` on inspiration, \`toScreens\` on mocks, \`toDesign\` on screens), leaves single images out of the set (\`excluded\`: kept, but not drawn from, sent or kept in a Look), and keeps the directions to design screens from (\`toDesign\`) and asks for \`screenCount\` screens from each: different takes on it (another composition, hero and rhythm each), all in its look and from the brief. Each screen is designed from the whole direction: its words, its tokens, the brief, the images in its set: its inspiration (the mood board, palette, type poster…: look at them for the system) and its mocks (the page in the look). Each direction is kept as a Look holding its proposal, and \`buildBoards\` names its board, pinned to that Look: put its screens there (the person watches them). A sketchbook that keeps the look makes no Look and builds every direction on one board (above). \`buildNotes\` is what they added. The images are **inspiration, not a spec**: an image model drew them without the app's components, real data or legibility in mind. Open each one and look closely, then:
+The person keeps directions step by step (\`toMocks\` on inspiration, \`toScreens\` on mocks, \`toDesign\` on screens), leaves single images out of the set (\`excluded\`: kept, but not drawn from, sent or kept in a Look), and keeps the directions to design screens from (\`toDesign\`) and asks for \`screenCount\` screens from each: different takes on it (another composition, hero and rhythm each), all in its look and from the brief. Each screen is designed from the whole direction: its words, its tokens, the brief, the images in its set: its inspiration (the mood board, palette, type poster…: look at them for the system) and its mocks (the page in the look). **\`build_sketchbook { directions, count, generateImages }\`** is the canvas's Build: call it once they have said which directions, and before composing anything. Each direction is kept as a Look holding its proposal, and \`buildBoards\` names its board, pinned to that Look: put its screens there (the person watches them). A sketchbook that keeps the look makes no Look and builds every direction on one board (above). \`buildNotes\` is what they added. The images are **inspiration, not a spec**: an image model drew them without the app's components, real data or legibility in mind. Open each one and look closely, then:
 
 1. **Set the system first.** If the image's palette and type differ from the board's Look, set them on that Look (\`set_theme { theme }\`, \`update_look\` for its rules) before composing, never on the default theme.
 2. **Compose the screen** from the app's own components (\`list_components\`, Repo shelves first) and the design's rules, in the image's art direction: its palette, type, composition, density and mood. Where the image and the components disagree, the components win. A mood board has no layout: arrange the brief's page in its look.
@@ -662,11 +712,51 @@ type GuideSlug = keyof typeof GUIDES;
 /** `velloo://guide/<slug>` for a guide the tool descriptions can point at. */
 const guideUri = (slug: GuideSlug): string => `velloo://guide/${slug}`;
 
+/** A guide as it reads now: its text, and what it fetches when it is read. */
+async function guideText(guide: Guide | undefined, auth: CanvasAuth | undefined): Promise<string> {
+  return guide ? guide.body + ((await guide.live?.(auth)) ?? "") : "";
+}
+
+/** Every guide's uri, with what it covers. */
+const guideIndex = (): string =>
+  Object.entries(GUIDES)
+    .map(([slug, guide]) => `${guideUri(slug)} — ${guide.blurb}`)
+    .join("\n");
+
+/**
+ * The guides as a read, for a client that shows its model no resources: some
+ * only let the person attach one, and there a guide named by its uri could
+ * never be opened. Takes the uri as well as the slug, since the uri is what
+ * every description names.
+ */
+export function registerGuideTool(mcp: McpServer, auth?: CanvasAuth): void {
+  const slugs = Object.keys(GUIDES) as [string, ...string[]];
+  mcp.registerTool(
+    "get_guide",
+    {
+      description: "Read one velloo://guide/* guide; with no `guide`, what each covers.",
+      inputSchema: {
+        guide: z
+          .preprocess(
+            (v) => (typeof v === "string" ? v.replace(/^velloo:\/\/guide\/?/, "") || undefined : v),
+            z.enum(slugs).optional(),
+          )
+          .optional(),
+      },
+    },
+    async ({ guide }) => ({
+      content: [
+        { type: "text", text: guide ? await guideText(GUIDES[guide], auth) : guideIndex() },
+      ],
+    }),
+  );
+}
+
 /**
  * Register every guide as a readable resource. The listing is what a session
  * pays for at boot — one uri + title + blurb each — so blurbs stay to a line.
  */
-export function registerGuideResources(mcp: McpServer): void {
+export function registerGuideResources(mcp: McpServer, auth?: CanvasAuth): void {
   for (const [slug, guide] of Object.entries(GUIDES)) {
     mcp.registerResource(
       `guide-${slug}`,
@@ -677,7 +767,13 @@ export function registerGuideResources(mcp: McpServer): void {
         mimeType: "text/markdown",
       },
       async (uri) => ({
-        contents: [{ uri: uri.href, mimeType: "text/markdown", text: guide.body }],
+        contents: [
+          {
+            uri: uri.href,
+            mimeType: "text/markdown",
+            text: await guideText(guide, auth),
+          },
+        ],
       }),
     );
   }
@@ -687,9 +783,7 @@ export function registerGuideResources(mcp: McpServer): void {
   // looks. An exact uri is matched before a template, so these only ever answer
   // the misses — and a template is not in the listing, so neither costs
   // anything at boot.
-  const index = Object.entries(GUIDES)
-    .map(([slug, guide]) => `${guideUri(slug)} — ${guide.blurb}`)
-    .join("\n");
+  const index = guideIndex();
   mcp.registerResource(
     "guide-index",
     new ResourceTemplate("velloo://guide", { list: undefined }),

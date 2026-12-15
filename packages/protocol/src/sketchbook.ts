@@ -215,6 +215,14 @@ export const UpdateSketchbookBodySchema = z.object({
   /** Whether the build may draw the mock's images with paid generation. */
   generateImages: z.boolean().nullable().optional(),
   /**
+   * Hand the sketchbook's choices to the agent, within a cap on the credits
+   * it may spend (0: draw nothing paid); null takes them back.
+   */
+  agentDecides: z
+    .object({ maxCredits: z.number().int().min(0).max(100_000) })
+    .nullable()
+    .optional(),
+  /**
    * Screens built from it, recorded (or rebuilt) by screen: the direction
    * each was designed from, or the image it mostly follows.
    */
@@ -256,6 +264,11 @@ export type CreateSketchbookBody = z.infer<typeof CreateSketchbookBodySchema>;
 
 const kindArg = z.string().min(1).max(40);
 
+export const ReviseSchema = z.object({
+  image: z.string().min(1),
+  instruction: limited("instruction", "A revision's ask").min(1),
+});
+
 export const GenerateSketchbookBodySchema = z.object({
   /**
    * What to draw, one of the kinds the cloud lists (`get_sketchbook`'s
@@ -280,12 +293,7 @@ export const GenerateSketchbookBodySchema = z.object({
    * the one to revise, and `count` new versions land beside it. `image` names
    * it (of any kind), `kind` is its kind, and the direction is its own.
    */
-  revise: z
-    .object({
-      image: z.string().min(1),
-      instruction: limited("instruction", "A revision's ask").min(1),
-    })
-    .optional(),
+  revise: ReviseSchema.optional(),
 });
 export type GenerateSketchbookBody = z.infer<typeof GenerateSketchbookBodySchema>;
 
@@ -333,11 +341,17 @@ export type SketchbookFailure = z.infer<typeof SketchbookFailureSchema>;
  * if they aren't there.
  */
 export const BuildSketchbookBodySchema = z.object({
-  generateImages: z.boolean(),
+  /**
+   * The directions to design from, by id: each is kept and the others are
+   * set aside. Left out, the ones already kept (`toDesign`).
+   */
+  directions: z.array(z.string()).min(1).max(12).optional(),
+  /** Whether the screens may draw paid images; left out, as it was. */
+  generateImages: z.boolean().optional(),
   /** Screens per direction; default the sketchbook's `screenCount`. */
   count: z.number().int().min(1).max(4).optional(),
-  /** Extra guidance from the person, sent to the agent with the build. */
-  instructions: z.string().max(2000).default(""),
+  /** Extra guidance from the person, sent to the agent with the build; left out, as it was. */
+  instructions: z.string().max(2000).optional(),
 });
 export type BuildSketchbookBody = z.infer<typeof BuildSketchbookBodySchema>;
 
@@ -401,6 +415,8 @@ export const SketchbookStateSchema = z.object({
    * draw rather than refused during one.
    */
   promptChars: z.record(z.string(), z.number().int()),
+  /** Why the sketchbook's file couldn't be read; `sketchbook` is then empty. */
+  problem: z.string().optional(),
 });
 export type SketchbookState = z.infer<typeof SketchbookStateSchema>;
 

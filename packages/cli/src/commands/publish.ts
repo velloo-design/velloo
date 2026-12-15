@@ -2,6 +2,7 @@ import { join, resolve } from "node:path";
 import { isCancel, password, select } from "@clack/prompts";
 import { type CloudTeam, protectedSharesAllowed, teamOnlyAllowed } from "@velloo/protocol";
 import { closePooledBrowser } from "@velloo/renderer";
+import { vellooCommand } from "@velloo/renderer/velloo-command";
 import type { Viewport } from "@velloo/schema";
 import {
   createCaptureMount,
@@ -170,7 +171,10 @@ const publish = defineCommand({
       ? "local"
       : (args.token ?? process.env.VELLOO_CLOUD_TOKEN ?? (await loadCredential(baseUrl))?.token);
     if (!token) {
-      fail("publish", "not logged in. Run `velloo login` (or pass --token / VELLOO_CLOUD_TOKEN).");
+      fail(
+        "publish",
+        `not logged in. Run \`${vellooCommand("login")}\` — the page it opens can create a free account — or pass --token / VELLOO_CLOUD_TOKEN.`,
+      );
     }
     const interactive = Boolean(process.stdin.isTTY);
     const viewport: Viewport = {

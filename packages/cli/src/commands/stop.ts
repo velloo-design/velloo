@@ -1,9 +1,19 @@
-import { resolve } from "node:path";
 import { isCancel, select } from "@clack/prompts";
 import { defineCommand } from "citty";
 import pc from "picocolors";
-import { type DaemonRecord, daemonRoot, listDaemons, stopDaemon } from "../daemon/runtime.ts";
-import { DESIGN_ARG_DESCRIPTION, resolveDesign } from "../design.ts";
+import {
+  type DaemonRecord,
+  daemonRoot,
+  isLive,
+  listDaemons,
+  stopDaemon,
+} from "../daemon/runtime.ts";
+import {
+  checkoutDesigns,
+  DESIGN_ARG_DESCRIPTION,
+  hasDesignConfig,
+  resolveDesign,
+} from "../design.ts";
 import { designWithFolder } from "../design-label.ts";
 import { fail } from "../fail.ts";
 
@@ -15,7 +25,15 @@ const canvasLine = (d: DaemonRecord): string =>
 
 async function stopEach(daemons: DaemonRecord[]): Promise<void> {
   for (const d of daemons) {
-    await stopDaemon(d.root);
+    // `stopDaemon` finds the process through the folder's runtime.json, which a
+    // cleared `.design/cache` takes away from under a running canvas.
+    if (!(await stopDaemon(d.root)) && (await isLive(d))) {
+      console.error(
+        `velloo: could not stop ${canvasLine(d)} — its .design/cache/runtime.json is missing. Its process is ${d.pid}.`,
+      );
+      process.exitCode = 1;
+      continue;
+    }
     console.log(`velloo: stopped ${canvasLine(d)}`);
   }
 }
@@ -33,17 +51,62 @@ async function designHere(): Promise<string | undefined> {
   }
 }
 
-/** The running canvas for `folder`, when there is one. */
-function runningFor(daemons: DaemonRecord[], folder: string | undefined): string | undefined {
-  if (!folder) return undefined;
-  const root = resolve(daemonRoot(folder));
-  return daemons.find((d) => resolve(d.root) === root)?.root;
+interface RunningByPlace {
+  /** How many designs this directory has, running or not. */
+  designs: number;
+  here: DaemonRecord[];
+  elsewhere: DaemonRecord[];
+}
+
+/** The running canvases split into this directory's designs and everyone else's. */
+async function runningByPlace(): Promise<RunningByPlace> {
+  const daemons = await listDaemons();
+  const roots = new Set((await checkoutDesigns(".")).map(daemonRoot));
+  // A design folder can hold a velloo.json that lists only other designs.
+  if (await hasDesignConfig(".")) roots.add(daemonRoot("."));
+  return {
+    designs: roots.size,
+    here: daemons.filter((d) => roots.has(d.root)),
+    elsewhere: daemons.filter((d) => !roots.has(d.root)),
+  };
+}
+
+/** Ask which canvas to stop: this directory's first, then the others. */
+async function pickAndStop(here: DaemonRecord[], elsewhere: DaemonRecord[]): Promise<void> {
+  const daemons = [...here, ...elsewhere];
+  const chosen = await select<string>({
+    message: "Stop which canvas?",
+    options: [
+      ...daemons.map((d) => ({
+        value: d.root,
+        label: designWithFolder(d.root, undefined, { absolute: true }),
+        hint: here.includes(d) ? `${d.canvasUrl} · this directory` : d.canvasUrl,
+      })),
+      ...(daemons.length > 1 ? [{ value: ALL, label: `All ${daemons.length} canvases` }] : []),
+    ],
+  });
+  if (isCancel(chosen)) fail("stop", "cancelled.");
+  await stopEach(chosen === ALL ? daemons : daemons.filter((d) => d.root === chosen));
+}
+
+/** Name the canvases left running, so a folder-scoped stop never hides them. */
+function printElsewhere(others: DaemonRecord[]): void {
+  if (others.length === 0) return;
+  const one = process.stdin.isTTY
+    ? "run `velloo stop --select` to pick"
+    : "run `velloo stop <design folder>` for one";
+  console.log(
+    pc.dim(
+      `  ${others.length} canvas${others.length === 1 ? "" : "es"} running elsewhere — ${one}, or \`velloo stop --all\`:`,
+    ),
+  );
+  for (const d of others) console.log(pc.dim(`    ${canvasLine(d)}`));
 }
 
 export default defineCommand({
   meta: {
     name: "stop",
-    description: "Stop a running canvas (picks from the running ones when none is named)",
+    description: "Stop this directory's running canvas, or pick from the running ones",
   },
   args: {
     design: {
@@ -56,8 +119,22 @@ export default defineCommand({
       default: false,
       description: "Stop every running velloo canvas on this machine",
     },
+    select: {
+      type: "boolean",
+      default: false,
+      description: "Always show the menu of running canvases to pick from",
+    },
   },
   async run({ args }) {
+    if (args.select) {
+      if (args.all || args.design) {
+        fail("stop", `pass --select or ${args.all ? "--all" : "a design"}, not both.`);
+      }
+      if (!process.stdin.isTTY) {
+        fail("stop", "--select needs an interactive terminal. Name a design, or pass --all.");
+      }
+    }
+
     if (args.all) {
       const daemons = await listDaemons();
       if (daemons.length === 0) console.log("velloo: no canvas daemons running.");
@@ -65,52 +142,45 @@ export default defineCommand({
       return;
     }
 
-    // A person at a terminal with nothing named picks from what is running,
-    // wherever it was started; scripts keep the directory's own design.
-    if (!args.design && process.stdin.isTTY) {
-      const daemons = await listDaemons();
-      if (daemons.length === 0) {
-        console.log("velloo: no canvas daemons running.");
-        return;
-      }
-      if (daemons.length === 1) {
-        await stopEach(daemons);
-        return;
-      }
-      const here = runningFor(daemons, await designHere());
-      const ordered = [...daemons].sort((a, b) => (a.root === here ? -1 : b.root === here ? 1 : 0));
-      const chosen = await select<string>({
-        message: "Stop which canvas?",
-        options: [
-          ...ordered.map((d) => ({
-            value: d.root,
-            label: designWithFolder(d.root, undefined, { absolute: true }),
-            hint: d.root === here ? `${d.canvasUrl} · this directory` : d.canvasUrl,
-          })),
-          { value: ALL, label: `All ${daemons.length} canvases` },
-        ],
-        ...(here ? { initialValue: here } : {}),
-      });
-      if (isCancel(chosen)) fail("stop", "cancelled.");
-      await stopEach(chosen === ALL ? daemons : daemons.filter((d) => d.root === chosen));
-      return;
-    }
+    if (!args.design) {
+      const { designs, here, elsewhere } = await runningByPlace();
+      const daemons = [...here, ...elsewhere];
 
-    // Nothing named and no design here: rather than an error about velloo.json,
-    // say what is running and how to stop it.
-    if (!args.design && !(await designHere())) {
-      const daemons = await listDaemons();
-      if (daemons.length === 0) {
-        console.log("velloo: no canvas daemons running.");
+      if (here.length === 1 && !args.select) {
+        await stopEach(here);
+        printElsewhere(elsewhere);
         return;
       }
-      fail(
-        "stop",
-        [
-          `there is no design in this directory. ${daemons.length} canvas${daemons.length === 1 ? " is" : "es are"} running — stop one by its design folder, or all of them with \`velloo stop --all\`:`,
-          ...daemons.map((d) => `  ${canvasLine(d)}`),
-        ].join("\n"),
-      );
+
+      // A person at a terminal picks; scripts keep the directory's own design.
+      if (process.stdin.isTTY) {
+        if (daemons.length === 0) console.log("velloo: no canvas daemons running.");
+        else await pickAndStop(here, elsewhere);
+        return;
+      }
+
+      // No single design here: rather than an error about velloo.json, say what
+      // is running and how to stop it.
+      if (!(await designHere())) {
+        if (daemons.length === 0) {
+          console.log("velloo: no canvas daemons running.");
+          return;
+        }
+        const running = `${daemons.length} canvas${daemons.length === 1 ? " is" : "es are"} running`;
+        const why =
+          here.length > 1
+            ? `this directory has ${here.length} canvases running.`
+            : designs > 0
+              ? `none of this directory's designs has a canvas running. ${running} elsewhere.`
+              : `there is no design in this directory. ${running}.`;
+        fail(
+          "stop",
+          [
+            `${why} Stop one by its design folder, or all of them with \`velloo stop --all\`:`,
+            ...daemons.map((d) => `  ${canvasLine(d)}`),
+          ].join("\n"),
+        );
+      }
     }
 
     const folder = await resolveDesign(args.design, "stop");
@@ -125,13 +195,6 @@ export default defineCommand({
     // daemon `status` was happily listing. Name the others rather than
     // leaving two notions of ownership to reconcile by hand.
     console.log(`velloo: no canvas running for ${designWithFolder(folder)}`);
-    const others = await listDaemons();
-    if (others.length === 0) return;
-    console.log(
-      pc.dim(
-        `  ${others.length} canvas${others.length === 1 ? "" : "es"} running elsewhere — run \`velloo stop\` to pick, or \`velloo stop --all\`:`,
-      ),
-    );
-    for (const d of others) console.log(pc.dim(`    ${canvasLine(d)}`));
+    printElsewhere(await listDaemons());
   },
 });

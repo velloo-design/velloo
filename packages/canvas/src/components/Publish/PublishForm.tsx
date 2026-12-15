@@ -36,6 +36,8 @@ interface Props {
   protectedShares: boolean;
   visibility: PublishVisibility;
   onVisibilityChange(visibility: PublishVisibility): void;
+  /** The link being updated has a password, which publishing sets anew. */
+  hasPassword: boolean;
   /** The chosen team's name when a team-only link is on offer; null when it isn't. */
   teamOnlyName: string | null;
   password: string;
@@ -184,6 +186,7 @@ function AccessFields({
   onVisibilityChange,
   teamOnlyName,
   password,
+  hasPassword,
   onPasswordChange,
 }: Props) {
   const [showPassword, setShowPassword] = useState(false);
@@ -234,7 +237,9 @@ function AccessFields({
           </Button>
         </div>
         <p className="text-[11px] text-muted-foreground">
-          Anyone with the password can view, signed in or not. Send it separately from the link.
+          {hasPassword
+            ? "This link has a password now. Type one to keep it protected; left empty, the password is removed."
+            : "Anyone with the password can view, signed in or not. Send it separately from the link."}
         </p>
       </div>
     </>

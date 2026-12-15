@@ -18,6 +18,7 @@ import type { StateCreator } from "zustand";
 import { sketchbookCard } from "../agent-context.ts";
 import { agent } from "../api/agent.ts";
 import { sketchbook } from "../api/sketchbook.ts";
+import { decideForMe } from "../components/Sketchbook/prompts.ts";
 import type { StartKind, StartRequest } from "../components/start-kinds.ts";
 import { pushToast, toastError } from "../toast.ts";
 import { type AgentLaunch, liveAgentSession } from "./agent.ts";
@@ -506,7 +507,15 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
 
     cancelSketchbookAsk() {
       buildBoardAfterPick = null;
+      const asked = get().sketchbookAsk;
+      const decides = get().sketchbook?.sketchbook.agentDecides;
       set({ sketchbookAsk: null, sketchbookAskCards: null });
+      // "Decide for me" with no agent picked: nobody is deciding, so the choices stay the person's.
+      if (decides && asked === decideForMe(decides.maxCredits)) {
+        void get()
+          .updateSketchbook({ agentDecides: null })
+          .catch((err) => toastError(err, "Could not take the choices back"));
+      }
     },
 
     async buildSketchbook(body, text) {

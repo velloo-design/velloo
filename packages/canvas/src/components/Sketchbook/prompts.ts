@@ -37,6 +37,10 @@ export function startPrompt(
 export const proposeDirections = (count: number) =>
   `I've read the brief. Propose ${count === 1 ? "a direction" : `${count} directions`}.`;
 
+/** The person hands the rest over, with the most it may cost. */
+export const decideForMe = (credits: number) =>
+  `You decide from here, through to the screens. ${credits === 0 ? "Draw no paid images" : `Spend at most ${credits} credits on images`}, and tell me what you chose and why.`;
+
 export const proposeMore = (count: number, note: string) =>
   `Propose ${count} more direction${count === 1 ? "" : "s"}${note.trim() ? `: ${note.trim()}` : "."}`;
 

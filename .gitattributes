@@ -1,0 +1,3 @@
+# Git for Windows checks text out as CRLF by default, which Biome rejects in every
+# file and bash can't run in .githooks/.
+* text=auto eol=lf

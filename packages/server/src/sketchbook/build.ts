@@ -1,4 +1,4 @@
-import type { BuildSketchbookBody } from "@velloo/protocol";
+import type { BuildSketchbookBody, DirectionPatch } from "@velloo/protocol";
 import { err, ok, type Result } from "@velloo/result";
 import {
   designDirections,
@@ -93,10 +93,34 @@ export function buildSketchbook(
   return next;
 }
 
+/** Naming the directions to build keeps those, through every step, and sets the rest aside. */
+function keepOnly(sketchbook: SketchbookFile, ids: readonly string[]): DirectionPatch[] {
+  const kept = { dropped: false, picked: true, toMocks: true, toScreens: true, toDesign: true };
+  return [
+    ...ids.map((id) => ({ id, ...kept })),
+    ...designDirections(sketchbook)
+      .filter((d) => !ids.includes(d.id))
+      .map((d) => ({ id: d.id, toDesign: false })),
+  ];
+}
+
 async function build(ctx: MutationContext, id: string, body: BuildSketchbookBody): Promise<Built> {
+  const before = await readSketchbook(ctx.folder.root, id);
+  if (!before) return err(sketchbookNotFound(id));
+  const named = body.directions;
+  const unknown = named?.find((n) => !before.sketchbook.directions.some((d) => d.id === n));
+  if (!before.problem && unknown !== undefined) {
+    const known = before.sketchbook.directions.map((d) => `"${d.id}"`).join(", ");
+    return err(
+      badRequest(
+        `There's no direction "${unknown}"; the sketchbook's are ${known || "none yet (write them with update_sketchbook { directions })"}.`,
+      ),
+    );
+  }
   const updated = await updateSketchbook(ctx, id, {
-    generateImages: body.generateImages,
+    ...(body.generateImages === undefined ? {} : { generateImages: body.generateImages }),
     ...(body.count ? { screenCount: body.count } : {}),
+    ...(named ? { directions: keepOnly(before.sketchbook, named) } : {}),
   });
   if (!updated.ok) return updated;
   const read = await readSketchbook(ctx.folder.root, id);

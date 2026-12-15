@@ -9,6 +9,7 @@ import {
   type Theme,
 } from "@velloo/schema";
 import type {
+  AgentPublishRequest,
   BoardCommentCounts,
   ComponentDiagnostic,
   DesignRulesState,
@@ -102,6 +103,10 @@ export interface FakeServer {
   publishSlots: PublishSlot[];
   /** Why `/api/publish/targets` says this account can't publish, if it can't. */
   publishBlocked: string | null;
+  /** What `/api/publish/request` holds; a dismissal marks it. */
+  publishRequest: AgentPublishRequest | null;
+  /** Why `/api/publish/targets` is closed, when the account can't be used. */
+  publishAccess: "ready" | "signed-out" | "expired";
   /** What `/api/publish/published` lists; a DELETE removes from it. */
   publishedBoards: PublishedBoard[];
   /**
@@ -249,6 +254,8 @@ export function serveFolder(spec: FolderSpec = {}): FakeServer {
     history: { undo: 0, redo: 0 },
     publishSlots: [],
     publishBlocked: null,
+    publishRequest: null,
+    publishAccess: "ready",
     publishedBoards: [],
     userPrefs: { hintsSeen: ["agent", "board", "design", "comments", "library"] },
     publishTeams: [],
@@ -491,12 +498,19 @@ export function serveFolder(spec: FolderSpec = {}): FakeServer {
     }
     if (path === "/api/publish/targets") {
       return json({
-        ready: true,
-        access: "ready",
+        ready: server.publishAccess === "ready",
+        access: server.publishAccess,
         teams: server.publishTeams,
         ...(server.publishBlocked ? { blocked: server.publishBlocked } : {}),
         slots: server.publishSlots,
       });
+    }
+    if (path === "/api/publish/request") return json({ request: server.publishRequest });
+    if (path.endsWith("/dismiss") && path.startsWith("/api/publish/request/")) {
+      if (server.publishRequest) {
+        server.publishRequest = { ...server.publishRequest, outcome: { state: "dismissed" } };
+      }
+      return json({ ok: true });
     }
     if (path === "/api/publish/status") return json({ state: "idle" });
     if (path === "/api/publish" && method === "POST") {

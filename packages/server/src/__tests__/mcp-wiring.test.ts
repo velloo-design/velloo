@@ -80,6 +80,35 @@ afterAll(async () => {
   await folder.cleanup();
 });
 
+describe("requests outside a session", () => {
+  const post = (body: string, session?: string) =>
+    fetch(handle.url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        ...(session ? { "mcp-session-id": session } : {}),
+      },
+      body,
+    });
+  const ping = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" });
+
+  test("a session that ended is 404, which is what makes a client initialize again", async () => {
+    const lost = await post(ping, "from-the-daemon-before");
+    expect(lost.status).toBe(404);
+    expect(await lost.json()).toMatchObject({ jsonrpc: "2.0", error: { code: -32001 } });
+    const stream = await fetch(handle.url, { headers: { "mcp-session-id": "gone" } });
+    expect(stream.status).toBe(404);
+  });
+
+  test("no session named, or a body that isn't JSON, is 400", async () => {
+    expect((await post(ping)).status).toBe(400);
+    const garbled = await post("{not json");
+    expect(garbled.status).toBe(400);
+    expect(await garbled.json()).toMatchObject({ error: { code: -32700 } });
+  });
+});
+
 describe("the shipped MCP catalogue", () => {
   test("registers the full native surface, every tool described and uniquely named", async () => {
     const client = await connect("full");
@@ -568,7 +597,7 @@ describe("the HTTP transport", () => {
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
     });
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toContain("initialize");
+    expect((await res.json()).error.message).toContain("initialize");
   });
 
   test("rejects an unknown surface rather than silently serving the default", async () => {

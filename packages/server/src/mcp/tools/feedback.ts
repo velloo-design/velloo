@@ -1,9 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { vellooCommand } from "@velloo/renderer/velloo-command";
 import { z } from "zod";
 import type { CloudAuth } from "../../cloud.ts";
 import { sendFeedback } from "../../feedback.ts";
 import { type FeedbackError, feedbackError } from "../../feedback-tokens.ts";
+import { askToSignIn } from "../../free-account.ts";
 import type { MutationContext } from "../../mutations/index.ts";
 import { errorResult, jsonResult } from "./result.ts";
 
@@ -22,7 +22,7 @@ function forAgent(error: FeedbackError): FeedbackError {
   if (error.reason === "signed-out") {
     return {
       ...error,
-      message: `Not signed in to velloo-cloud, so feedback can't be sent. Tell the user they can run \`${vellooCommand("login")}\` if they want to send it, then carry on — don't retry without that.`,
+      message: `Not signed in to velloo-cloud, so feedback can't be sent. ${askToSignIn()} Carry on meanwhile — don't retry without that.`,
     };
   }
   if (error.reason === "unreachable") {

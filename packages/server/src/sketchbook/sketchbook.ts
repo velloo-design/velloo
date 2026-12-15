@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { readdir, readFile, rm, rmdir } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -5,6 +6,7 @@ import {
   formatCredits,
   type GenerateSketchbookBody,
   kindLabel,
+  MICROS_PER_CREDIT,
   MOCK_KINDS,
   type SketchbookFailure,
   type SketchbookGenerateResult,
@@ -13,7 +15,6 @@ import {
   type SketchbookSummary,
   type UpdateSketchbookBody,
 } from "@velloo/protocol";
-import { vellooCommand } from "@velloo/renderer/velloo-command";
 import { err, ok, type Result } from "@velloo/result";
 import {
   activeDirections,
@@ -42,8 +43,10 @@ import {
   describeGenerateFailure,
   fetchSketchbookKinds,
   generateSketchbookImage,
+  mayHaveBeenCharged,
 } from "../cloud-generate.ts";
 import { readLooks, themeByName } from "../design-folder.ts";
+import { howToSignIn } from "../free-account.ts";
 import { writeJsonAtomic } from "../fs.ts";
 import { hostHasApp } from "../host-app.ts";
 import { addBoard, removeBoard } from "../mutations/api/boards.ts";
@@ -52,6 +55,8 @@ import { removeScreen } from "../mutations/api/screens.ts";
 import { badRequest, type MutationError, sketchbookNotFound } from "../mutations/errors.ts";
 import type { MutationContext } from "../mutations/index.ts";
 import { applyProposal, describeProposalError } from "../theme/proposal.ts";
+import { capLeft } from "./cap.ts";
+import { fetchSketchbookOffer, imagePrice } from "./offer.ts";
 import {
   kindPrompt,
   MAX_IMAGE_PROMPT,
@@ -81,11 +86,16 @@ const ID = /^[a-z0-9][a-z0-9-]{0,60}$/;
 
 const fileOf = (root: string, id: string) => join(root, DIR, `${id}.json`);
 
+/** Whether the sketchbook's file is there, readable or not. */
+const exists = (root: string, id: string) => ID.test(id) && existsSync(fileOf(root, id));
+
 /** Sortable by when it was made, and safe as a file and folder name. */
 const newSketchbookId = (): string =>
   `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
 
 type Read = { sketchbook: SketchbookFile; problem?: string };
+
+const brokenFile = (problem: string) => `${problem}; fix or delete the file.`;
 
 const chains = new Map<string, Promise<unknown>>();
 function serialize<T>(root: string, op: () => Promise<T>): Promise<T> {
@@ -186,7 +196,7 @@ async function readFileOf(root: string, id: string): Promise<Read | null> {
   }
   try {
     const parsed = SketchbookFileSchema.safeParse(JSON.parse(raw));
-    if (parsed.success) return { sketchbook: parsed.data };
+    if (parsed.success) return { sketchbook: withoutDeletedScreens(root, parsed.data) };
     return {
       sketchbook: EMPTY_SKETCHBOOK,
       problem: `${DIR}/${id}.json doesn't match the schema: ${parsed.error.issues[0]?.message ?? "invalid"}`,
@@ -194,6 +204,20 @@ async function readFileOf(root: string, id: string): Promise<Read | null> {
   } catch {
     return { sketchbook: EMPTY_SKETCHBOOK, problem: `${DIR}/${id}.json isn't valid JSON` };
   }
+}
+
+/**
+ * An output outlives its screen: the agent tidies away a scratch screen it
+ * composed on a build board, or the person deletes one they didn't like. Left
+ * in, it filled the place of the screen still to design, and `next` sent the
+ * agent to a screen that isn't there. Judged on read, so undoing the delete
+ * brings the record back with it.
+ */
+function withoutDeletedScreens(root: string, sketchbook: SketchbookFile): SketchbookFile {
+  const outputs = sketchbook.outputs.filter((o) =>
+    existsSync(join(root, "screens", `${o.screen}.json`)),
+  );
+  return outputs.length === sketchbook.outputs.length ? sketchbook : { ...sketchbook, outputs };
 }
 
 export async function readSketchbook(root: string, id: string): Promise<Read | null> {
@@ -265,7 +289,7 @@ async function change<T>(
     if (!ID.test(id)) return err(sketchbookNotFound(id));
     const read = await readFileOf(root, id);
     if (!read) return err(sketchbookNotFound(id));
-    if (read.problem) return err(badRequest(`${read.problem}; fix or delete the file.`));
+    if (read.problem) return err(badRequest(brokenFile(read.problem)));
     const r = fn(read.sketchbook);
     if (!r.ok) return r;
     await writeJsonAtomic(
@@ -360,6 +384,7 @@ export function stopSketchbookDraws(
   ctx: MutationContext,
   id: string,
 ): Result<{ stopped: number }, MutationError> {
+  if (!exists(ctx.folder.root, id)) return err(sketchbookNotFound(id));
   const runs = runsByKey.get(keyOf(ctx.folder.root, id));
   let stopped = 0;
   for (const run of runs ?? []) {
@@ -375,6 +400,7 @@ export function dismissSketchbookFailure(
   id: string,
   failure: string,
 ): Result<{ dismissed: true }, MutationError> {
+  if (!exists(ctx.folder.root, id)) return err(sketchbookNotFound(id));
   const all = failuresOf(ctx.folder.root, id);
   if (!all.some((f) => f.id === failure)) {
     return err(badRequest(`There is no failed image "${failure}" on this sketchbook.`));
@@ -393,7 +419,9 @@ export async function retrySketchbookFailure(
   cloud: CloudAuth | undefined,
   id: string,
   failure: string,
+  onStart?: () => void,
 ): Promise<Result<SketchbookGenerateResult, MutationError>> {
+  if (!exists(ctx.folder.root, id)) return err(sketchbookNotFound(id));
   const found = failuresOf(ctx.folder.root, id).find((f) => f.id === failure);
   if (!found) return err(badRequest(`There is no failed image "${failure}" on this sketchbook.`));
   // The failure stays until the draw is under way, so a second Retry in that
@@ -404,7 +432,10 @@ export async function retrySketchbookFailure(
   }
   retrying.add(key);
   try {
-    return await generateSketchbook(ctx, cloud, id, found.retry, { retry: failure });
+    return await generateSketchbook(ctx, cloud, id, found.retry, {
+      retry: failure,
+      ...(onStart ? { onStart } : {}),
+    });
   } finally {
     retrying.delete(key);
   }
@@ -419,6 +450,7 @@ export async function sketchbookState(root: string, id: string): Promise<Sketchb
     pending: pendingFor(root, id),
     failures: failuresOf(root, id),
     promptChars: promptChars(read.sketchbook),
+    ...(read.problem ? { problem: brokenFile(read.problem) } : {}),
   };
 }
 
@@ -854,6 +886,14 @@ function editSketchbook(
       retired,
       generateImages:
         body.generateImages === undefined ? current.generateImages : body.generateImages,
+      // A new cap keeps what was already spent under the old one.
+      agentDecides:
+        body.agentDecides === undefined
+          ? current.agentDecides
+          : body.agentDecides && {
+              maxCredits: body.agentDecides.maxCredits,
+              spentMicros: current.agentDecides?.spentMicros ?? 0,
+            },
     };
     emitActivity(ctx, "update_sketchbook", {});
     return ok({ next, value: next });
@@ -882,14 +922,14 @@ export async function proposalTheme(
 export function recordBuild(
   ctx: MutationContext,
   id: string,
-  build: { boards: Record<string, string>; notes: string },
+  build: { boards: Record<string, string>; notes: string | undefined },
 ): Promise<Result<SketchbookFile, MutationError>> {
   return change(ctx, id, (current) => {
     const next: SketchbookFile = {
       ...current,
       stage: "screens",
       buildBoards: { ...current.buildBoards, ...build.boards },
-      buildNotes: build.notes.trim(),
+      buildNotes: build.notes?.trim() ?? current.buildNotes,
     };
     return ok({ next, value: next });
   });
@@ -1137,6 +1177,91 @@ export async function deleteSketchbook(
   return ok({ deleted: true });
 }
 
+// --- the agent's cap ----------------------------------------------------------
+
+/**
+ * Take `micros` from the cap of a sketchbook the agent decides on, before the
+ * draw is sent: two draws at once would otherwise each see the same credits
+ * left. Returns what was held, to settle once the real charge is known; a
+ * daemon that stops in between leaves it counted, which errs on the cap's side.
+ */
+export function holdCredits(
+  ctx: MutationContext,
+  id: string,
+  micros: number | undefined,
+): Promise<Result<number, MutationError>> {
+  return change(ctx, id, (current) => {
+    const decides = current.agentDecides;
+    // Taken back while the draw was being checked: the person said to stop deciding.
+    if (!decides) {
+      return err(
+        badRequest(
+          "The person took the choices back, so nothing was drawn: read get_sketchbook for what to do now.",
+        ),
+      );
+    }
+    if (micros === undefined) {
+      return err(
+        badRequest(
+          "velloo-cloud didn't say what this image costs, so it can't be held to the person's cap: nothing was drawn. Go on without it, or ask them.",
+        ),
+      );
+    }
+    const left = capLeft(decides);
+    if (micros > left) {
+      return err(
+        badRequest(
+          `This would cost ${formatCredits(micros)} and ${formatCredits(left)} of the ${formatCredits(decides.maxCredits * MICROS_PER_CREDIT)} the person allowed are left: nothing was drawn. Draw fewer images, use a cheaper kind, or go on without (a screen can be designed from a direction's words). Only the person raises the cap.`,
+        ),
+      );
+    }
+    const agentDecides = { ...decides, spentMicros: decides.spentMicros + micros };
+    return ok({ next: { ...current, agentDecides }, value: micros });
+  });
+}
+
+/** Replace what {@link holdCredits} held with what the draw came to. */
+export async function settleCredits(
+  ctx: MutationContext,
+  id: string,
+  held: number,
+  charged: number,
+): Promise<void> {
+  if (held === charged) return;
+  // Deleted meanwhile, or the choices taken back: there is no cap left to settle.
+  await change(ctx, id, (current) => {
+    const decides = current.agentDecides;
+    if (!decides) return ok({ next: current, value: undefined });
+    const spentMicros = Math.max(0, decides.spentMicros - held + charged);
+    return ok({
+      next: { ...current, agentDecides: { ...decides, spentMicros } },
+      value: undefined,
+    });
+  });
+}
+
+/**
+ * The sketchbook whose cap art drawn outside it counts against: the one that
+ * owns `boardId`, or with no board named, the one the agent is deciding on.
+ * Null when the art is for something else.
+ */
+export async function decidingSketchbook(
+  ctx: MutationContext,
+  boardId: string | undefined,
+): Promise<string | null> {
+  const deciding = (await readSketchbooks(ctx.folder.root))
+    .filter(({ sketchbook }) => sketchbook.agentDecides !== null)
+    .sort((a, b) => (b.sketchbook.updatedAt ?? "").localeCompare(a.sketchbook.updatedAt ?? ""));
+  if (boardId === undefined) return deciding[0]?.id ?? null;
+  return (
+    deciding.find(
+      ({ sketchbook }) =>
+        sketchbook.sketchBoard === boardId ||
+        Object.values(sketchbook.buildBoards).includes(boardId),
+    )?.id ?? null
+  );
+}
+
 // --- generation --------------------------------------------------------------
 
 /** Generations a person or agent runs at once. */
@@ -1227,19 +1352,21 @@ export async function generateSketchbook(
    * `retry`: the failure being drawn again. The direction's other failures
    * stay, and this one goes only once the draw is under way, so a request
    * refused up front (signed out, a kind the cloud dropped) keeps its Retry.
+   *
+   * `byAgent`: an agent asked for it, so it counts against the cap of a
+   * sketchbook the agent decides on. A person's own draw never does.
+   *
+   * `onStart`: the draw passed its checks and is on its way, for a caller that
+   * can't wait the minutes it takes.
    */
-  opts: { retry?: string } = {},
+  opts: { retry?: string; byAgent?: boolean; onStart?: () => void } = {},
 ): Promise<Result<SketchbookGenerateResult, MutationError>> {
   if (!cloud?.url) {
-    return err(
-      badRequest(
-        `Image generation needs velloo-cloud: ask the user to run \`${vellooCommand("login")}\`, then try again.`,
-      ),
-    );
+    return err(badRequest(`Image generation needs velloo-cloud. ${howToSignIn()}`));
   }
   const read = await readSketchbook(ctx.folder.root, id);
   if (!read) return err(sketchbookNotFound(id));
-  if (read.problem) return err(badRequest(`${read.problem}; fix or delete the file.`));
+  if (read.problem) return err(badRequest(brokenFile(read.problem)));
   const sketchbook = read.sketchbook;
   const brief = sketchbook.brief;
   if (!brief) {
@@ -1374,6 +1501,18 @@ export async function generateSketchbook(
   }
 
   const model = body.model ?? sketchbook.models[kind];
+  let each = 0;
+  let held = 0;
+  if (opts.byAgent && sketchbook.agentDecides) {
+    const offer = await fetchSketchbookOffer(cloud);
+    if (offer.problem)
+      return err(badRequest(`${offer.problem.replace(/\.$/, "")}. Nothing was drawn.`));
+    const price = imagePrice(offer, sketchbook, intent, model);
+    const hold = await holdCredits(ctx, id, price === undefined ? undefined : price * jobs.length);
+    if (!hold.ok) return hold;
+    held = hold.value;
+    each = price ?? 0;
+  }
   // Deleted while this was being checked: nothing has been sent, and from
   // here to the run being registered there is no await for a delete to slip into.
   if (deleted.has(keyOf(ctx.folder.root, id))) return err(sketchbookNotFound(id));
@@ -1386,9 +1525,12 @@ export async function generateSketchbook(
       track(ctx, id, { direction: d.id, kind, count: left.get(d.id) ?? 0 }),
     ]),
   );
+  opts.onStart?.();
   const made: SketchbookGenerateResult["made"] = [];
   const failed: SketchbookGenerateResult["failed"] = [];
   let charged = 0;
+  /** List price of the images that failed but may have been paid for. */
+  let uncertain = 0;
   let balance: number | undefined;
   const root = ctx.folder.root;
   // A new draw of a kind replaces the failures it would have redrawn; a retry keeps the others.
@@ -1490,6 +1632,7 @@ export async function generateSketchbook(
         });
     } else {
       const message = describeGenerateFailure(r.error);
+      if (mayHaveBeenCharged(r.error)) uncertain += each;
       failed.push({ direction: dir, message });
       // Where the image would have been, until it is retried or dismissed.
       setFailures(ctx, id, [
@@ -1535,6 +1678,7 @@ export async function generateSketchbook(
     done.delete(all);
     if (done.size === 0) runDone.delete(runsKey);
     for (const p of progress.values()) p.left(0);
+    if (held > 0) await settleCredits(ctx, id, held, charged + uncertain);
   }
   if (made.length > 0) emitActivity(ctx, "generate_sketchbook", {});
   const cropped = [

@@ -27,7 +27,8 @@ import { err, ok, type Result } from "@velloo/result";
 import { svgLooksActive } from "@velloo/schema";
 import { recordGeneratedAssets } from "./assets-store.ts";
 import { type CloudAuth, currentToken, isLoopbackCloudUrl, isSecureCloudUrl } from "./cloud.ts";
-import { pngSize, storeAsset, storeAssetAt } from "./fs.ts";
+import { howToSignIn } from "./free-account.ts";
+import { jpegSize, pngSize, storeAsset, storeAssetAt } from "./fs.ts";
 
 /**
  * Hosted asset generation: POST /v1/assets/generate on velloo-cloud,
@@ -176,6 +177,20 @@ function neverArrived(detail: string): boolean {
 }
 
 /**
+ * Whether a failed generation may have been paid for all the same: the cloud
+ * charges before the image comes back, so a broken connection or an
+ * unreadable answer says nothing about the charge.
+ */
+export function mayHaveBeenCharged(error: GenerateAssetError): boolean {
+  if (error.kind === "Unreachable") return !neverArrived(error.detail);
+  if (error.kind === "HttpFailure") {
+    return error.operation === "generation" && error.detail === "unknown" && error.status >= 500;
+  }
+  if (error.kind === "InvalidRequest") return error.charged === true;
+  return error.kind === "ProtocolViolation";
+}
+
+/**
  * The agent-facing sentence for a failed generation.
  *
  * Not `describeCloudError`: that renders for a person at a terminal ("run
@@ -193,6 +208,9 @@ export function describeGenerateFailure(error: GenerateAssetError): string {
     return neverArrived(error.detail)
       ? `${describeCloudError(error)}. Nothing was generated or charged.`
       : `${describeCloudError(error)}. The request reached velloo-cloud before the connection broke, so it may have been charged without an image coming back: tell the user before retrying.`;
+  }
+  if (error.kind === "LoggedOut") {
+    return `${error.detail ?? "Not signed in to velloo-cloud"}. ${howToSignIn()} Nothing was generated or charged.`;
   }
   if (error.kind !== "HttpFailure") return describeCloudError(error);
   // velloo-cloud's own failures carry a message. A bare 5xx on the POST came
@@ -222,23 +240,6 @@ export function describeGenerateFailure(error: GenerateAssetError): string {
 const DATA_URL = /^data:image\/(png|svg\+xml);base64,([A-Za-z0-9+/=\s]+)$/;
 /** A sketchbook image: the cloud sends mood boards and mocks as JPEG (older clouds as PNG). */
 const RASTER_DATA_URL = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=\s]+)$/;
-
-/** Pixel size from a JPEG's start-of-frame marker, or null when there is none. */
-function jpegSize(bytes: Buffer): { width: number; height: number } | null {
-  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
-  let i = 2;
-  while (i + 9 < bytes.length) {
-    if (bytes[i] !== 0xff) return null;
-    const marker = bytes[i + 1] as number;
-    const length = bytes.readUInt16BE(i + 2);
-    // SOF0–SOF15, less the DHT/JPG/DAC markers that share the range.
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-      return { height: bytes.readUInt16BE(i + 5), width: bytes.readUInt16BE(i + 7) };
-    }
-    i += 2 + length;
-  }
-  return null;
-}
 
 /**
  * Defense-in-depth on the cloud's sanitized SVG. Generated markup is remote
@@ -574,7 +575,10 @@ export async function generateSketchbookImage(
   try {
     stored = await storeAssetAt(root, `${req.storeAt}.${ext}`, bytes);
   } catch (e) {
-    return err(invalidRequest(`Couldn't store the image: ${(e as Error).message}`));
+    return err({
+      ...invalidRequest(`Couldn't store the image: ${(e as Error).message}`),
+      charged: true,
+    });
   }
   return ok({
     ...stored,
