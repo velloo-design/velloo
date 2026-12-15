@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentEvent, AgentSessionSummary } from "@velloo/protocol/agent";
 import { slashEntries, slashQuery } from "../components/Agent/controls.tsx";
-import { type AgentSlice, applyAgentEvent, contextKey } from "../store/agent.ts";
+import {
+  type AgentSlice,
+  answersText,
+  applyAgentEvent,
+  contextKey,
+  openQuestions,
+} from "../store/agent.ts";
 
 type State = Pick<AgentSlice, "agentSessions" | "agentTranscripts" | "agentProviders">;
 const empty: State = { agentSessions: [], agentTranscripts: {}, agentProviders: null };
@@ -131,6 +137,49 @@ describe("applying agent frames", () => {
     const a = { kind: "node" as const, ref: { screenId: "home", path: "0.1" }, label: "Button" };
     expect(contextKey(a)).toBe(contextKey({ ...a, label: "Renamed" }));
     expect(contextKey(a)).not.toBe(contextKey({ ...a, ref: { screenId: "home", path: "0.2" } }));
+  });
+});
+
+describe("questions asked without stopping", () => {
+  const asked = {
+    kind: "agent-text" as const,
+    id: "call_1",
+    text: "Who is it for?",
+    questions: [
+      {
+        id: "call_1:0",
+        question: "Who is it for?",
+        options: [{ label: "Designers" }],
+        other: true,
+      },
+      { id: "call_1:1", question: "Anything to keep?", options: [], other: true },
+    ],
+  };
+  const transcript = (...items: unknown[]) =>
+    ({
+      turns: [{ id: "t1", status: "running", items, startedAt: "" }],
+      turnsDropped: 0,
+      approvals: [],
+      queued: [],
+    }) as never;
+
+  test("wait for the person while the agent works on, until they write or close them", () => {
+    const working = { kind: "agent-text", id: "m2", text: "Meanwhile I'll draft it." };
+    expect(openQuestions(transcript(asked, working), [])).toEqual({
+      itemId: "call_1",
+      questions: asked.questions,
+    });
+    expect(openQuestions(transcript(asked), ["call_1"])).toBeNull();
+    expect(
+      openQuestions(transcript(asked, { kind: "user", id: "u", text: "Designers" }), []),
+    ).toBeNull();
+    expect(openQuestions(transcript({ kind: "agent-text", id: "x", text: "Hi" }), [])).toBeNull();
+  });
+
+  test("the answers read as the next message would, question by question", () => {
+    expect(
+      answersText(asked.questions, { "call_1:0": ["Designers"], "call_1:1": ["The pricing"] }),
+    ).toBe("Who is it for?\nDesigners\n\nAnything to keep?\nThe pricing");
   });
 });
 

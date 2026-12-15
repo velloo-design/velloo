@@ -675,6 +675,64 @@ domSuite("the Agent tab", () => {
   });
 });
 
+domSuite("questions asked without stopping", () => {
+  test("show beside the work going on, and their answers go as the next message", async () => {
+    const asked = {
+      kind: "agent-text" as const,
+      id: "call_1",
+      text: "Who is it for?\n- Designers\n- Founders",
+      questions: [
+        {
+          id: "call_1:0",
+          question: "Who is it for?",
+          options: [{ label: "Designers" }, { label: "Founders" }],
+          other: true,
+        },
+      ],
+    };
+    useCanvas.setState({
+      agentProviders: [codex, claude],
+      agentSessions: [{ ...session, state: "running" }],
+      agentActiveSessionId: "s1",
+      agentQuestionsClosed: [],
+      agentTranscripts: {
+        s1: {
+          turnsDropped: 0,
+          approvals: [],
+          queued: [],
+          turns: [
+            {
+              id: "turn-1",
+              status: "running",
+              startedAt: now,
+              items: [{ kind: "user", id: "u1", text: "Start a sketchbook" }, asked],
+            },
+          ],
+        },
+      },
+    });
+    const view = await mount(<AgentPanel />);
+    await settle(10);
+    const card = $("[data-agent-approval=question]");
+    expect(text(card)).toContain("Codex is asking");
+    expect(text(card)).toContain("Who is it for?");
+    const inputs = $$("[data-agent-approval] input") as HTMLInputElement[];
+    await interact(() => inputs[1]?.click());
+    await interact(() => ($("[data-agent-approval] form") as HTMLFormElement).requestSubmit());
+    await settle(10);
+    expect(requests.filter((r) => r.method === "POST")).toEqual([
+      {
+        method: "POST",
+        path: "/api/agent/sessions/s1/turns",
+        body: { text: "Who is it for?\nFounders" },
+      },
+    ]);
+    // Answered: the card goes before the reply even shows in the transcript.
+    expect($("[data-agent-approval=question]")).toBeNull();
+    await view.unmount();
+  });
+});
+
 domSuite("the right panel", () => {
   test("opens on the agent, beside Design (Node and Look, which keeps its place) and Comments", async () => {
     const { RightPanel } = await import("../components/RightPanel.tsx");

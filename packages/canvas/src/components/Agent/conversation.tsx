@@ -962,7 +962,8 @@ export function ApprovalCard({
   if (questions?.length && request.decisions.includes("allow-once")) {
     return (
       <QuestionCard
-        request={{ ...request, questions }}
+        id={request.id}
+        questions={questions}
         providerLabel={providerLabel}
         onAnswer={(answers) => onAnswer("allow-once", answers)}
         onSkip={() => onAnswer("deny")}

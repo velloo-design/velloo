@@ -10,6 +10,7 @@ import {
   type AgentMcpAction,
   type AgentMcpServer,
   type AgentProviderInfo,
+  type AgentQuestion,
   type AgentSessionControls,
   type AgentSessionSnapshot,
   type AgentSessionSummary,
@@ -70,6 +71,8 @@ export interface AgentSlice {
    * one. The tab doesn't list them: they are stopped unless picked.
    */
   agentPreparing: string[];
+  /** Questions answered or skipped here, by the message that asked them, before the reply shows. */
+  agentQuestionsClosed: string[];
   /** Send where the person is with the next message. Removed for one message at a time. */
 
   loadAgent(): Promise<void>;
@@ -93,6 +96,9 @@ export interface AgentSlice {
     answers?: AgentAnswers,
   ): Promise<void>;
   dequeueAgentPrompt(queuedId: string): Promise<void>;
+  /** Answer questions an agent asked without stopping: the answers go as the next message. */
+  answerAgentQuestions(itemId: string, text: string): Promise<void>;
+  skipAgentQuestions(itemId: string): void;
   renameAgentSession(id: string, title: string): Promise<void>;
   stopAgentSession(id: string): Promise<void>;
   /** Forget a session in Velloo; with `fromAgent`, delete the agent's own copy too. */
@@ -131,6 +137,31 @@ export function contextKey(card: AgentContextCard): string {
     ref.threadId,
     ref.messageId,
   ].join("|");
+}
+
+/**
+ * The questions an agent asked without stopping that still wait for the
+ * person: the latest message that asked any, unless they have written since or
+ * closed it here. Only the latest, since a later one supersedes it.
+ */
+export function openQuestions(
+  t: AgentTranscript | undefined,
+  closed: readonly string[],
+): { itemId: string; questions: AgentQuestion[] } | null {
+  const items = t?.turns.flatMap((turn) => turn.items) ?? [];
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    if (!item || item.kind === "user") return null;
+    if (item.kind === "agent-text" && item.questions?.length) {
+      return closed.includes(item.id) ? null : { itemId: item.id, questions: item.questions };
+    }
+  }
+  return null;
+}
+
+/** Answers as the next message reads them: each question, then what was picked or said. */
+export function answersText(questions: AgentQuestion[], answers: AgentAnswers): string {
+  return questions.map((q) => `${q.question}\n${(answers[q.id] ?? []).join(", ")}`).join("\n\n");
 }
 
 const emptyTranscript = (): AgentTranscript => ({
@@ -317,6 +348,7 @@ export const createAgentSlice: StateCreator<CanvasState, [], [], AgentSlice> = (
     agentTranscripts: {},
     agentActiveSessionId: null,
     agentPreparing: [],
+    agentQuestionsClosed: [],
     agentDraft: { text: "", context: [] },
     agentProtocolMismatch: false,
     agentLoadError: null,
@@ -457,6 +489,23 @@ export const createAgentSlice: StateCreator<CanvasState, [], [], AgentSlice> = (
       onActive("Could not answer the agent", (id) =>
         agent.answer(id, approvalId, decision, answers),
       ),
+
+    async answerAgentQuestions(itemId, text) {
+      const id = get().agentActiveSessionId;
+      if (!id) return;
+      set((s) => ({ agentQuestionsClosed: [...s.agentQuestionsClosed, itemId] }));
+      try {
+        // While the agent still works this waits its turn, as anything typed would.
+        await agent.prompt(id, { text });
+      } catch (error) {
+        set((s) => ({ agentQuestionsClosed: s.agentQuestionsClosed.filter((q) => q !== itemId) }));
+        toastError(error, "Could not send the answers");
+      }
+    },
+
+    skipAgentQuestions(itemId) {
+      set((s) => ({ agentQuestionsClosed: [...s.agentQuestionsClosed, itemId] }));
+    },
 
     dequeueAgentPrompt: (queuedId) =>
       onActive("Could not remove the queued message", (id) => agent.dequeue(id, queuedId)),
