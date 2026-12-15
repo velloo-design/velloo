@@ -13,7 +13,12 @@ import type {
   UpdateSketchbookBody,
 } from "@velloo/protocol";
 import type { AgentContextCard } from "@velloo/protocol/agent";
-import { designDirections, type SketchbookStage, sketchbookDrawPlan } from "@velloo/schema";
+import {
+  designDirections,
+  type SketchbookFile,
+  type SketchbookStage,
+  sketchbookDrawPlan,
+} from "@velloo/schema";
 import type { StateCreator } from "zustand";
 import { sketchbookCard } from "../agent-context.ts";
 import { agent } from "../api/agent.ts";
@@ -167,6 +172,23 @@ let visit = 0;
 let deleting: string | null = null;
 /** A build waiting on the person to pick an agent: its board is shown once one starts. */
 let buildBoardAfterPick: string | null = null;
+/** An agent that is mid-turn, or about to be: its conversation stays on screen. */
+const WORKING = new Set(["starting", "running", "awaiting-approval"]);
+
+/**
+ * The board of a direction built since `before`, in the order the directions
+ * are designed; undefined when the build made none (a rebuild reuses them).
+ */
+function newBuildBoard(before: SketchbookFile, after: SketchbookFile): string | undefined {
+  const made = designDirections(after)
+    .map((d) => after.buildBoards[d.id])
+    .filter((b): b is string => b !== undefined);
+  const had = new Set(Object.values(before.buildBoards));
+  return made.find((b) => !had.has(b));
+}
+
+/** A Build this canvas started, which shows its own board. */
+let buildingHere = false;
 
 export const createSketchbookSlice: StateCreator<CanvasState, [], [], SketchbookSlice> = (
   set,
@@ -318,10 +340,14 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
     closeSketchbook() {
       visit++;
       const linked = get().sketchbook?.sketchbook.agentSession;
+      const working = WORKING.has(get().agentSessions.find((a) => a.id === linked)?.state ?? "");
       set((s) => ({
         view: "boards",
-        // The Agent tab goes back to its list, as it was before the sketchbook.
-        ...(linked && s.agentActiveSessionId === linked ? { agentActiveSessionId: null } : {}),
+        // The Agent tab goes back to its list, as it was before the sketchbook,
+        // unless the agent is still at work: closing the sketchbook doesn't stop it.
+        ...(linked && !working && s.agentActiveSessionId === linked
+          ? { agentActiveSessionId: null }
+          : {}),
         ...(s.sketchbookPaneWidth !== null
           ? { rightPaneWidth: s.sketchbookPaneWidth, sketchbookPaneWidth: null }
           : {}),
@@ -352,6 +378,7 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
       // direction; this canvas's own marker only bridges until it does, or
       // the first direction done would keep its tile spinning for the rest.
       const acknowledged = new Set(state.pending.map((p) => `${p.kind}:${p.direction}`));
+      const before = get().sketchbook;
       set((s) => ({
         sketchbook: state,
         sketchbookBusy: {
@@ -359,6 +386,20 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
           [id]: (s.sketchbookBusy[id] ?? []).filter((b) => !acknowledged.has(b)),
         },
       }));
+      // The agent built: its screens land on a board, not here. Following it there
+      // keeps the conversation, and the sketchbook stays a click away in the Agent tab.
+      const built =
+        before?.id === id && !buildingHere && get().view === "sketchbook"
+          ? newBuildBoard(before.sketchbook, state.sketchbook)
+          : undefined;
+      if (built) {
+        await showBuild(built);
+        pushToast({
+          id: "sketchbook-built",
+          title: "Your agent is designing the screens",
+          message: "They land on this board. The sketchbook is still in the Agent tab.",
+        });
+      }
     },
 
     async sketchbookChanged(id) {
@@ -520,8 +561,14 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
 
     async buildSketchbook(body, text) {
       const id = openId();
-      const { boardId } = await sketchbook.build(id, body);
-      await get().refreshSketchbook();
+      buildingHere = true;
+      let boardId: string;
+      try {
+        ({ boardId } = await sketchbook.build(id, body));
+        await get().refreshSketchbook();
+      } finally {
+        buildingHere = false;
+      }
       set({ sketchbookStep: "screens" });
       await get().askSketchbookAgent(text);
       if (get().sketchbookAsk === null) await showBuild(boardId);
