@@ -13,6 +13,7 @@ import type {
   AgentApprovalRequest,
   AgentContextCard,
   AgentItem,
+  AgentQuestion,
   AgentTurn,
 } from "@velloo/protocol/agent";
 import {
@@ -28,6 +29,7 @@ import {
   Info,
   Layers,
   ListChecks,
+  MessageCircleQuestionMark,
   Pause,
   PenTool,
   Send,
@@ -619,9 +621,35 @@ export function segmentsOf(items: AgentItem[]): Segment[] {
       if (last?.kind === "work") last.items.push(item);
       else out.push({ kind: "work", items: [item] });
     } else if (item.kind === "notice") out.push({ kind: "notice", item });
-    else if (item.kind === "agent-text" && item.text.trim()) out.push({ kind: "text", item });
+    else if (item.kind === "agent-text" && (item.text.trim() || item.questions?.length))
+      out.push({ kind: "text", item });
   }
   return out;
+}
+
+/**
+ * Questions asked without stopping. The message's own text is the agent's copy
+ * of them as a list; the card below holds the options and the answer repeats
+ * each question, so the conversation only says what was asked.
+ */
+function AskedQuestions({ questions }: { questions: AgentQuestion[] }) {
+  return (
+    <div className="flex items-start gap-1.5 text-xs text-muted-foreground" data-agent-asked>
+      <MessageCircleQuestionMark size={12} className="mt-0.5 shrink-0" aria-hidden />
+      <div className="min-w-0">
+        <p>
+          {questions.length === 1
+            ? "Asked you a question"
+            : `Asked you ${questions.length} questions`}
+        </p>
+        <ul className="mt-0.5 list-disc pl-4">
+          {questions.map((q) => (
+            <li key={q.id}>{q.question}</li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
 }
 
 function Notice({ item }: { item: Extract<AgentItem, { kind: "notice" }> }) {
@@ -894,6 +922,8 @@ export const TurnView = memo(function TurnView({
               />
             ) : segment.kind === "notice" && segment.item.kind === "notice" ? (
               <Notice key={segment.item.id} item={segment.item} />
+            ) : segment.item.kind === "agent-text" && segment.item.questions?.length ? (
+              <AskedQuestions key={segment.item.id} questions={segment.item.questions} />
             ) : segment.item.kind === "agent-text" ? (
               <Bubble key={segment.item.id} variant="ghost">
                 <BubbleContent>
@@ -965,7 +995,11 @@ export function ApprovalCard({
         id={request.id}
         questions={questions}
         providerLabel={providerLabel}
-        onAnswer={(answers) => onAnswer("allow-once", answers)}
+        onAnswer={async (answers) => {
+          // Taken: the approval leaves the transcript once the agent has it.
+          onAnswer("allow-once", answers);
+          return true;
+        }}
         onSkip={() => onAnswer("deny")}
       />
     );

@@ -174,6 +174,9 @@ describe("questions asked without stopping", () => {
       openQuestions(transcript(asked, { kind: "user", id: "u", text: "Designers" }), []),
     ).toBeNull();
     expect(openQuestions(transcript({ kind: "agent-text", id: "x", text: "Hi" }), [])).toBeNull();
+    // An answer queued behind the running turn is written, though not yet in the turn.
+    const queued = { ...(transcript(asked) as object), queued: [{ id: "q", text: "Designers" }] };
+    expect(openQuestions(queued as never, [])).toBeNull();
   });
 
   test("the answers read as the next message would, question by question", () => {

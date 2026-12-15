@@ -37,7 +37,8 @@ export function QuestionCard({
   id: string;
   questions: AgentQuestion[];
   providerLabel: string;
-  onAnswer: (answers: AgentAnswers) => void;
+  /** Resolving to false means the answers weren't taken, so the card stays to try again. */
+  onAnswer: (answers: AgentAnswers) => Promise<boolean>;
   onSkip: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -52,7 +53,11 @@ export function QuestionCard({
     event.preventDefault();
     if (busy || !complete) return;
     setBusy(true);
-    onAnswer(Object.fromEntries(questions.map((q) => [q.id, answerOf(q, reply(q))])));
+    void onAnswer(Object.fromEntries(questions.map((q) => [q.id, answerOf(q, reply(q))]))).then(
+      (taken) => {
+        if (!taken) setBusy(false);
+      },
+    );
   };
   const skip = () => {
     if (busy) return;

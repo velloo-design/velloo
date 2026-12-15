@@ -31,6 +31,19 @@ describe("what a session keeps of large output", () => {
   test("text, tool output and short commands are kept within their limits", () => {
     const text = boundItem({ kind: "agent-text", id: "a", text: "y".repeat(LIMITS.text + 1) });
     expect(text.kind === "agent-text" && text.text.length).toBe(LIMITS.text);
+    const asked = boundItem({
+      kind: "agent-text",
+      id: "q",
+      text: "",
+      questions: Array.from({ length: 50 }, (_, i) => ({
+        id: `q:${i}`,
+        question: "?".repeat(10_000),
+        options: Array.from({ length: 100 }, () => ({ label: "o".repeat(10_000) })),
+      })),
+    });
+    const questions = asked.kind === "agent-text" ? (asked.questions ?? []) : [];
+    expect(questions.length).toBeLessThan(50);
+    expect(JSON.stringify(questions).length).toBeLessThan(1_000_000);
     const tool = boundItem({
       kind: "tool",
       id: "t",

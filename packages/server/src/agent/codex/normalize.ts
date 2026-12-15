@@ -48,7 +48,6 @@ function mcpResultText(result: unknown): string | undefined {
   return text || undefined;
 }
 
-/** One ThreadItem as a transcript item, or null for a kind that isn't shown. */
 /**
  * The questions of an agent message that asks without stopping: each a title
  * and the answers it suggests, any of which the person may replace with their own.
@@ -72,6 +71,7 @@ function asyncQuestions(itemId: string, raw: unknown): AgentQuestion[] {
   });
 }
 
+/** One ThreadItem as a transcript item, or null for a kind that isn't shown. */
 export function normalizeItem(raw: unknown, { includeUser = false } = {}): AgentItem | null {
   const item = asRecord(raw);
   const id = str(item.id);
