@@ -270,6 +270,23 @@ describe("the agent session manager", () => {
     expect(agents.snapshot(id).turns[0]?.items.filter((i) => i.kind === "user")).toHaveLength(2);
   });
 
+  test("a steered message read in the next turn moves there, ahead of any sent after it", async () => {
+    fake.capabilities = { ...fake.capabilities, followUp: "steer" };
+    const agents = manager();
+    const { id } = await agents.start({ provider: "fake" });
+    const first = await promptTurn(agents, id, { text: "one" });
+    await agents.prompt(id, { text: "late" });
+    const late = agents.snapshot(id).turns[0]?.items.find((i) => "text" in i && i.text === "late");
+    sink().turnCompleted(first, "completed");
+    sink().turnStarted("turn-next");
+    await agents.prompt(id, { text: "later still" });
+    sink().steerRead(late?.id ?? "", "turn-next");
+    const texts = agents
+      .snapshot(id)
+      .turns.map((t) => t.items.map((i) => ("text" in i ? i.text : i.kind)));
+    expect(texts).toEqual([["one"], ["late", "later still"]]);
+  });
+
   test("interrupt ends the running turn", async () => {
     const agents = manager();
     const { id } = await agents.start({ provider: "fake" });

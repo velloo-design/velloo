@@ -54,8 +54,8 @@ export type AgentApprovalDecision = z.infer<typeof AgentApprovalDecisionSchema>;
 /**
  * What a provider can do, so the UI hides or explains an operation rather than
  * offering it and failing. Codex and Claude Code differ in real ways here —
- * Codex can rename a thread and send diffs per turn, Claude Code queues
- * follow-up messages instead of steering a running turn.
+ * Codex can rename a thread and send diffs per turn; Claude Code can't, and
+ * reads a steered message only at its next step, between tool calls.
  */
 export const AgentCapabilitiesSchema = z.object({
   /** A session can be reopened after its process ended. */

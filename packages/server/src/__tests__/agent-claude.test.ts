@@ -53,7 +53,7 @@ describe("Claude Code discovery", () => {
   test("a signed-in Claude Code is ready, labelled by plan and never by email", async () => {
     const info = await adapter().discover();
     expect(info).toMatchObject({ status: "ready", version: "2.1.300", account: "Claude Pro" });
-    expect(info.capabilities).toMatchObject({ followUp: "queue", rename: false, interrupt: true });
+    expect(info.capabilities).toMatchObject({ followUp: "steer", rename: false, interrupt: true });
     expect(JSON.stringify(info)).not.toContain("someone@example.com");
   });
 
@@ -296,13 +296,65 @@ describe("Claude Code sessions", () => {
     await agents.closeAll();
   });
 
-  test("a follow-up while a turn runs is queued, then sent", async () => {
+  test("a Claude Code that doesn't echo what it reads queues a follow-up, then sends it", async () => {
+    process.env.FAKE_CLAUDE_MODE = "no-replay";
     const agents = manager();
     const { id } = await agents.start({ provider: "claude-code" });
     await agents.prompt(id, { text: "long" });
     expect((await agents.prompt(id, { text: "hello" })).mode).toBe("queued");
     await agents.interrupt(id);
     await until(() => agents.snapshot(id).turns[1]?.status === "completed");
+    await agents.closeAll();
+  });
+
+  test("a message steered between tool calls is read inside the running turn", async () => {
+    const agents = manager();
+    const { id } = await agents.start({ provider: "claude-code" });
+    await agents.prompt(id, { text: "steps" });
+    await until(
+      () => agents.snapshot(id).turns[0]?.items.some((i) => i.kind === "command") ?? false,
+    );
+    expect((await agents.prompt(id, { text: "make it blue" })).mode).toBe("steered");
+    await until(() => agents.snapshot(id).turns[0]?.status === "completed");
+    const { turns } = agents.snapshot(id);
+    expect(turns).toHaveLength(1);
+    expect(turns[0]?.items.map((i) => ("text" in i ? i.text : i.kind))).toEqual([
+      "steps",
+      "command",
+      "make it blue",
+      "Heard: make it blue",
+    ]);
+    expect((await logged())[0]?.argv).toContain("--replay-user-messages");
+    await agents.closeAll();
+  });
+
+  test("a message steered after the last step leads the turn that answers it", async () => {
+    const agents = manager();
+    const { id } = await agents.start({ provider: "claude-code" });
+    await agents.prompt(id, { text: "drafting" });
+    expect((await agents.prompt(id, { text: "say it in French" })).mode).toBe("steered");
+    await until(() => agents.snapshot(id).turns[1]?.status === "completed");
+    const texts = agents
+      .snapshot(id)
+      .turns.map((t) => t.items.map((i) => ("text" in i ? i.text : i.kind)));
+    expect(texts).toEqual([
+      ["drafting", "One, two, three"],
+      ["say it in French", "Hello there"],
+    ]);
+    expect(agents.list()[0]?.state).toBe("idle");
+    await agents.closeAll();
+  });
+
+  test("stopping a turn opened for a steered message Claude never read ends it", async () => {
+    const agents = manager();
+    const { id } = await agents.start({ provider: "claude-code" });
+    await agents.prompt(id, { text: "drafting-drop" });
+    await agents.prompt(id, { text: "say it in French" });
+    await until(() => agents.snapshot(id).turns.length === 2);
+    expect(agents.snapshot(id).turns[1]?.status).toBe("running");
+    await agents.interrupt(id);
+    await until(() => agents.snapshot(id).turns[1]?.status === "interrupted");
+    expect(agents.list()[0]?.state).toBe("idle");
     await agents.closeAll();
   });
 

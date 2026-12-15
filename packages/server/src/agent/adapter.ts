@@ -64,6 +64,12 @@ export interface AgentSink {
   turnStarted(turnId: string): void;
   /** Insert or replace an item, whole. */
   item(turnId: string, item: AgentItem): void;
+  /**
+   * The provider read a message steered into it (`itemId`, as `steer` was
+   * given it) as part of `turnId` — the turn it was steered into, or the next
+   * one when it arrived too late to join it.
+   */
+  steerRead(itemId: string, turnId: string): void;
   /** Append streamed text to an item already sent. */
   delta(turnId: string, itemId: string, field: "text" | "output", delta: string): void;
   turnDiff(turnId: string, diff: string): void;
@@ -84,8 +90,11 @@ export interface AgentSink {
 export interface AgentConnection {
   /** Start a turn with this prompt, resolving to its id. */
   startTurn(text: string): Promise<string>;
-  /** Add to the running turn, for a provider whose `followUp` is `steer`. */
-  steer?(turnId: string, text: string): Promise<void>;
+  /**
+   * Add to the running turn, for a provider whose `followUp` is `steer`.
+   * `itemId` is the person's message as the session shows it, for `steerRead`.
+   */
+  steer?(turnId: string, text: string, itemId: string): Promise<void>;
   interrupt(turnId: string): Promise<void>;
   /** `answers` comes with `allow-once` on a request that has `questions`, one per question. */
   answer(

@@ -249,6 +249,19 @@ export async function readClaudeTranscript({ path, cwd }: ClaudeSessionFile): Pr
       }
       continue;
     }
+    // A message the person sent while Claude worked, read between its steps.
+    const attachment = asRecord(line.attachment);
+    if (
+      line.type === "attachment" &&
+      turn &&
+      line.isSidechain !== true &&
+      attachment.type === "queued_command" &&
+      attachment.commandMode === "prompt" &&
+      str(attachment.prompt)?.trim()
+    ) {
+      turn.items.push({ kind: "user", id: `u-${n++}`, text: str(attachment.prompt)?.trim() ?? "" });
+      continue;
+    }
     if (line.type !== "assistant" || !turn || line.isSidechain === true) continue;
     turn.completedAt = at;
     const content = asRecord(line.message).content;

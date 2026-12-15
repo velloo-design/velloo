@@ -70,6 +70,74 @@ describe("applying agent frames", () => {
     ]);
   });
 
+  test("a message steered into a running turn lands after the work it interrupted", () => {
+    const item = (i: AgentEvent & { event: "item" }) => i;
+    const state = run([
+      item({
+        event: "item",
+        sessionId: "s",
+        turnId: "t",
+        item: { kind: "user", id: "u", text: "go" },
+      }),
+      item({
+        event: "item",
+        sessionId: "s",
+        turnId: "t",
+        item: { kind: "agent-text", id: "x", text: "Working" },
+      }),
+      item({
+        event: "item",
+        sessionId: "s",
+        turnId: "t",
+        item: { kind: "user", id: "u2", text: "use blue" },
+      }),
+    ]);
+    expect(state.agentTranscripts.s?.turns[0]?.items.map((i) => i.id)).toEqual(["u", "x", "u2"]);
+  });
+
+  test("a steered message the agent read in the next turn moves to lead it", () => {
+    const user = (turnId: string, id: string, text: string): AgentEvent => ({
+      event: "item",
+      sessionId: "s",
+      turnId,
+      item: { kind: "user", id, text },
+    });
+    const state = run([
+      user("t1", "u", "go"),
+      {
+        event: "item",
+        sessionId: "s",
+        turnId: "t1",
+        item: { kind: "agent-text", id: "x", text: "Done" },
+      },
+      user("t1", "u2", "in French"),
+      user("t2", "u2", "in French"),
+    ]);
+    expect(state.agentTranscripts.s?.turns.map((t) => t.items.map((i) => i.id))).toEqual([
+      ["u", "x"],
+      ["u2"],
+    ]);
+  });
+
+  test("a moved message goes ahead of messages sent after it that are still unread", () => {
+    const user = (turnId: string, id: string): AgentEvent => ({
+      event: "item",
+      sessionId: "s",
+      turnId,
+      item: { kind: "user", id, text: id },
+    });
+    const state = run([
+      user("t1", "u"),
+      user("t1", "late"),
+      user("t2", "next"),
+      user("t2", "late"),
+    ]);
+    expect(state.agentTranscripts.s?.turns.map((t) => t.items.map((i) => i.id))).toEqual([
+      ["u"],
+      ["late", "next"],
+    ]);
+  });
+
   test("command output keeps a bounded tail", () => {
     const state = run([
       {
