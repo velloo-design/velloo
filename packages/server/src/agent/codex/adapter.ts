@@ -269,7 +269,13 @@ export class CodexAdapter implements AgentAdapter {
   async deleteSession(cwd: string, threadId: string): Promise<void> {
     const command = this.command();
     if (!command) throw new AgentError("unavailable", `Codex isn't installed. ${INSTALL}`);
-    await withAppServer(command, cwd, (rpc) => rpc.request("thread/delete", { threadId }));
+    try {
+      await withAppServer(command, cwd, (rpc) => rpc.request("thread/delete", { threadId }));
+    } catch (error) {
+      // Codex writes a thread's rollout with its first turn: one never used has nothing to delete.
+      if (error instanceof Error && /no rollout found/i.test(error.message)) return;
+      throw error;
+    }
   }
 
   /** The methods this Codex version speaks, read once per version from its own schema. */
