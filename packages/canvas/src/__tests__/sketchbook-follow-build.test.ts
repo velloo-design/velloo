@@ -28,6 +28,9 @@ const built = (boards: Record<string, string>): SketchbookFile => ({
 });
 
 let file: SketchbookFile;
+/** Answers held back until released, to land state routes out of order. */
+let held: ((release: () => void) => void) | null;
+let boardMissing: boolean;
 
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), {
@@ -40,10 +43,21 @@ const session = (state: AgentSessionSummary["state"]) =>
 
 beforeEach(async () => {
   file = base;
+  held = null;
+  boardMissing = false;
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     if (url.includes("/api/sketchbook/state")) {
-      return json({ id: "sb1", sketchbook: file, pending: [], promptChars: {} });
+      const answer = json({ id: "sb1", sketchbook: file, pending: [], promptChars: {} });
+      if (held) {
+        const hold = held;
+        held = null;
+        await new Promise<void>((release) => hold(release));
+      }
+      return answer;
+    }
+    if (url.includes("/api/board") && boardMissing) {
+      return new Response(JSON.stringify({ error: "no such board" }), { status: 404 });
     }
     if (url.includes("/api/sketchbook/build")) {
       file = built({ a: "board-a" });
@@ -98,6 +112,42 @@ test("the canvas's own Build still shows its board, once", async () => {
   const s = useCanvas.getState();
   expect(s.view).toBe("boards");
   expect(s.currentBoardId).toBe("board-a");
+});
+
+test("an older answer landing last doesn't put the boards back to be followed again", async () => {
+  let release = () => {};
+  // Asked before the agent's build, answered after it.
+  held = (r) => {
+    release = r;
+  };
+  const stale = useCanvas.getState().refreshSketchbook();
+  file = built({ a: "board-a" });
+  await useCanvas.getState().refreshSketchbook();
+  expect(useCanvas.getState().currentBoardId).toBe("board-a");
+  release();
+  await stale;
+  expect(useCanvas.getState().sketchbook?.sketchbook.buildBoards).toEqual({ a: "board-a" });
+  // Back on the sketchbook, the next change finds nothing new.
+  useCanvas.setState({ view: "sketchbook", currentBoardId: null });
+  await useCanvas.getState().refreshSketchbook();
+  expect(useCanvas.getState().view).toBe("sketchbook");
+});
+
+test("the broadcast of the canvas's own Build doesn't follow it a second time", async () => {
+  useCanvas.setState({ agentSessions: [session("idle")] });
+  const building = useCanvas.getState().buildSketchbook({ directions: ["a"] }, "Design A.");
+  // The daemon's change event, while the Build is still answering.
+  void useCanvas.getState().sketchbookChanged("sb1");
+  await building;
+  expect(useCanvas.getState().currentBoardId).toBe("board-a");
+});
+
+test("a board that doesn't load leaves the person on the sketchbook", async () => {
+  useCanvas.setState({ boards: {} });
+  boardMissing = true;
+  file = built({ a: "board-a" });
+  await useCanvas.getState().refreshSketchbook();
+  expect(useCanvas.getState().view).toBe("sketchbook");
 });
 
 test("nobody watching the sketchbook is moved", async () => {

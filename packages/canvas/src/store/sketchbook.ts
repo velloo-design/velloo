@@ -189,6 +189,14 @@ function newBuildBoard(before: SketchbookFile, after: SketchbookFile): string | 
 
 /** A Build this canvas started, which shows its own board. */
 let buildingHere = false;
+/**
+ * Refreshes started, and the newest applied. Two run at once when the canvas
+ * changes the sketchbook and the daemon's broadcast follows; an older answer
+ * landing last would put back boards already built, and the next one would
+ * take them for new.
+ */
+let refreshes = 0;
+let applied = 0;
 
 export const createSketchbookSlice: StateCreator<CanvasState, [], [], SketchbookSlice> = (
   set,
@@ -232,6 +240,25 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
     visit++;
     set({ view: "boards" });
     await get().selectBoard(boardId);
+  }
+
+  /**
+   * Show the board an agent's build made, once it has loaded: a board that
+   * didn't load would leave the person on another one, told it is this.
+   */
+  async function followBuild(boardId: string, session: string | null) {
+    const mine = visit;
+    const board = get().boards[boardId] ?? (await get().loadBoard(boardId));
+    if (!board || mine !== visit || get().view !== "sketchbook") return;
+    await showBuild(boardId);
+    const inAgentTab = session !== null && get().agentSessions.some((a) => a.id === session);
+    pushToast({
+      id: "sketchbook-built",
+      title: "Your agent is designing the screens",
+      message: inAgentTab
+        ? "They land on this board. The sketchbook is still in the Agent tab."
+        : "They land on this board. Sketchbook, at the top, opens it again.",
+    });
   }
 
   async function send(sessionId: string, text: string) {
@@ -363,8 +390,10 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
     async refreshSketchbook() {
       const id = get().sketchbookId;
       if (!id) return;
+      const mine = ++refreshes;
       const state = await sketchbook.fetch(id);
-      if (get().sketchbookId !== id) return;
+      if (get().sketchbookId !== id || mine < applied) return;
+      applied = mine;
       if (!state) {
         // Deleted while open (by an agent, another tab): back to the home.
         set({ sketchbookId: null, sketchbook: null, sketchbookStep: null });
@@ -392,14 +421,7 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
         before?.id === id && !buildingHere && get().view === "sketchbook"
           ? newBuildBoard(before.sketchbook, state.sketchbook)
           : undefined;
-      if (built) {
-        await showBuild(built);
-        pushToast({
-          id: "sketchbook-built",
-          title: "Your agent is designing the screens",
-          message: "They land on this board. The sketchbook is still in the Agent tab.",
-        });
-      }
+      if (built) await followBuild(built, state.sketchbook.agentSession);
     },
 
     async sketchbookChanged(id) {
