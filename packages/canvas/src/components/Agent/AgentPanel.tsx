@@ -18,6 +18,7 @@ import { pushToast } from "../../toast.ts";
 import { SketchbookLink, SketchbookNudge } from "../Sketchbook/SketchbookNudge.tsx";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert.tsx";
 import { Button } from "../ui/button.tsx";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../ui/empty.tsx";
 import { ArrivalNotice } from "./arrival-notice.tsx";
 import { AgentComposer } from "./composer.tsx";
 import { McpPanel, ModelPanel, type VellooCommand } from "./controls.tsx";
@@ -311,8 +312,10 @@ export function AgentPanel() {
     ? transcript?.turns.findLast((t) => t.status === "running")
     : undefined;
   // A session with nothing said yet asks in the middle of the pane; the first
-  // message sends the composer down to where the conversation will run.
-  const fresh = live && !transcript?.turns.length && sentIn !== session.id;
+  // message sends the composer down to where the conversation will run. One
+  // whose history is still loading isn't known to be empty.
+  const fresh =
+    live && transcript !== undefined && transcript.turns.length === 0 && sentIn !== session.id;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-agent-panel>
@@ -384,18 +387,22 @@ export function AgentPanel() {
               />
             ))
           ) : fresh ? (
-            <div
-              className="flex flex-col items-center gap-2 text-center animate-in fade-in-0 motion-reduce:animate-none"
+            <Empty
+              className="flex-none p-0 animate-in fade-in-0 motion-reduce:animate-none"
               data-agent-welcome
             >
-              <ProviderLogo provider={session.provider} size={36} />
-              <h2 className="cn-font-heading mt-2 text-xl font-medium tracking-tight">{label}</h2>
-              <p className="max-w-64 text-xs text-muted-foreground">
-                {session.state === "starting"
-                  ? `Starting ${label}…`
-                  : "Works on this design with you. Attach anything from the canvas to point at it."}
-              </p>
-            </div>
+              <EmptyHeader>
+                <EmptyMedia>
+                  <ProviderLogo provider={session.provider} size={36} />
+                </EmptyMedia>
+                <EmptyTitle className="text-xl">{label}</EmptyTitle>
+                <EmptyDescription className="text-xs">
+                  {session.state === "starting"
+                    ? `Starting ${label}…`
+                    : "Works on this design with you. Attach anything from the canvas to point at it."}
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           ) : null}
         </div>
       </div>
@@ -474,7 +481,11 @@ export function AgentPanel() {
           onSend={() => {
             stuck.current = true;
             setSentIn(session.id);
-            void actions().sendAgentPrompt(view);
+            void actions()
+              .sendAgentPrompt(view)
+              .then((sent) => {
+                if (!sent) setSentIn((was) => (was === session.id ? null : was));
+              });
           }}
           onStop={() => void actions().interruptAgent()}
           onAttach={(card) => actions().addAgentContext([card])}

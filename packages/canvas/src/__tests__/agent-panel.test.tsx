@@ -1511,6 +1511,61 @@ domSuite("starting and switching sessions", () => {
     await view.unmount();
   });
 
+  test("a session whose history is still loading isn't shown as a new one", async () => {
+    routes["GET /api/agent/sessions"] = { sessions: [{ ...session, state: "idle" }] };
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const base = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith("/api/agent/sessions/s1") && (init?.method ?? "GET") === "GET") {
+        await held;
+        return json({ ...snapshot, session: { ...session, state: "idle" } });
+      }
+      return base(input, init);
+    }) as typeof fetch;
+    useCanvas.setState({ agentSessions: [{ ...session, state: "idle" }] });
+    const view = await mount(<AgentPanel />);
+    await interact(() => void useCanvas.getState().selectAgentSession("s1"));
+    expect(useCanvas.getState().agentTranscripts.s1).toBeUndefined();
+    expect($("[data-agent-session-header]")).not.toBeNull();
+    expect($("[data-agent-welcome]")).toBeNull();
+    expect(($("[data-agent-below-composer]") as HTMLElement).classList.contains("grow-0")).toBe(
+      true,
+    );
+    await interact(() => release());
+    await settle(10);
+    expect(useCanvas.getState().agentTranscripts.s1?.turns.length).toBeGreaterThan(0);
+    expect($("[data-agent-welcome]")).toBeNull();
+    await view.unmount();
+  });
+
+  test("a first message that couldn't be sent leaves the session asking in the middle", async () => {
+    routes["GET /api/agent/sessions"] = { sessions: [{ ...session, state: "idle" }] };
+    routes["GET /api/agent/sessions/s1"] = {
+      ...snapshot,
+      approvals: [],
+      turns: [],
+      session: { ...session, state: "idle" },
+    };
+    const base = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "POST" && String(input).endsWith("/turns")
+        ? json({ error: { kind: "Unavailable", message: "The agent stopped." } }, 503)
+        : base(input, init)) as typeof fetch;
+    useCanvas.setState({ agentActiveSessionId: "s1" });
+    const view = await mount(<AgentPanel />);
+    await settle(10);
+    await interact(() => useCanvas.getState().setAgentDraftText("Tighten the header"));
+    const send = $$("[data-agent-composer] button").find((b) => text(b) === "Send") as HTMLElement;
+    await interact(() => send.click());
+    await settle(10);
+    expect(useCanvas.getState().agentDraft.text).toBe("Tighten the header");
+    expect($("[data-agent-welcome]")).not.toBeNull();
+    await view.unmount();
+  });
+
   test("a new session asks in the middle of the pane, and its composer moves down once sent", async () => {
     routes["GET /api/agent/sessions"] = { sessions: [{ ...session, state: "idle" }] };
     routes["GET /api/agent/sessions/s1"] = {
@@ -1519,7 +1574,7 @@ domSuite("starting and switching sessions", () => {
       turns: [],
       session: { ...session, state: "idle" },
     };
-    routes["POST /api/agent/sessions/s1/prompt"] = { mode: "started", turnId: "t9" };
+    routes["POST /api/agent/sessions/s1/turns"] = { mode: "started", turnId: "t9" };
     useCanvas.setState({ agentActiveSessionId: "s1" });
     const view = await mount(<AgentPanel />);
     await settle(10);

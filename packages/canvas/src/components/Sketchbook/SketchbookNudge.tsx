@@ -119,12 +119,16 @@ export function SketchbookNudge({ collapsed = false }: { collapsed?: boolean } =
         <Button
           variant="ghost"
           size="sm"
-          className="group gap-1.5 text-xs font-normal text-muted-foreground"
+          className="group max-w-full gap-1.5 text-xs font-normal text-muted-foreground"
         >
           <SketchbookMark className="size-4 shrink-0" />
-          {resume ? `Continue “${resume.name}” or start a sketchbook` : "Explore directions first"}
+          <span className="truncate">
+            {resume
+              ? `Continue “${resume.name}” or start a sketchbook`
+              : "Explore directions first"}
+          </span>
           <ChevronDown
-            className="size-3.5 transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
+            className="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
             aria-hidden
           />
         </Button>
