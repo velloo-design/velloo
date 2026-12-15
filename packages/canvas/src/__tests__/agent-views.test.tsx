@@ -438,6 +438,37 @@ domSuite("the start screen", () => {
   });
 });
 
+domSuite("a message steered into a running turn", () => {
+  test("reads after the work it interrupted, and the turn's status stays at the end", async () => {
+    const view = await mount(
+      <TurnView
+        turn={turn(
+          [
+            { kind: "agent-text", id: "a", text: "Starting on the header" },
+            { kind: "user", id: "u2", text: "Make it blue" },
+            { kind: "agent-text", id: "b", text: "Switching to blue" },
+          ],
+          { status: "running", completedAt: undefined },
+        )}
+        provider="codex"
+        providerLabel="Codex"
+        waiting={false}
+        callbacks={{}}
+      />,
+    );
+    const order = [...view.host.querySelectorAll("[data-agent-user], [data-agent-turn]")].map(
+      (el) => (el.hasAttribute("data-agent-user") ? `user:${text(el)}` : `agent:${text(el)}`),
+    );
+    expect(order).toHaveLength(4);
+    expect(order[0]).toBe("user:go");
+    expect(order[1]).toContain("Starting on the header");
+    expect(order[1]).not.toContain("Thinking");
+    expect(order[2]).toBe("user:Make it blue");
+    expect(order[3]).toContain("Switching to blue");
+    await view.unmount();
+  });
+});
+
 domSuite("a prompt replayed with Velloo's context", () => {
   test("shows what the person typed, with the context folded under it", async () => {
     const view = await mount(

@@ -70,6 +70,31 @@ describe("applying agent frames", () => {
     ]);
   });
 
+  test("a message steered into a running turn lands after the work it interrupted", () => {
+    const item = (i: AgentEvent & { event: "item" }) => i;
+    const state = run([
+      item({
+        event: "item",
+        sessionId: "s",
+        turnId: "t",
+        item: { kind: "user", id: "u", text: "go" },
+      }),
+      item({
+        event: "item",
+        sessionId: "s",
+        turnId: "t",
+        item: { kind: "agent-text", id: "x", text: "Working" },
+      }),
+      item({
+        event: "item",
+        sessionId: "s",
+        turnId: "t",
+        item: { kind: "user", id: "u2", text: "use blue" },
+      }),
+    ]);
+    expect(state.agentTranscripts.s?.turns[0]?.items.map((i) => i.id)).toEqual(["u", "x", "u2"]);
+  });
+
   test("command output keeps a bounded tail", () => {
     const state = run([
       {

@@ -260,8 +260,9 @@ export function applyAgentEvent(
           const items =
             index >= 0
               ? turn.items.map((i, n) => (n === index ? event.item : i))
-              : event.item.kind === "user"
-                ? // The prompt leads its turn even when the provider's first item beat it here.
+              : event.item.kind === "user" && !turn.items.some((i) => i.kind === "user")
+                ? // The prompt leads its turn even when the provider's first item beat it
+                  // here; a message steered into the turn later lands where it was said.
                   [event.item, ...turn.items]
                 : [...turn.items, event.item];
           return { ...turn, items };
