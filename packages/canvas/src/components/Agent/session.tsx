@@ -5,6 +5,7 @@ import type {
   AgentSessionSummary,
 } from "@velloo/protocol/agent";
 import {
+  ArrowLeft,
   Bot,
   Check,
   ChevronDown,
@@ -155,6 +156,7 @@ export interface SessionHeaderProps {
   provider: AgentProviderInfo | undefined;
   runningSince?: string | undefined;
   onSwitch(id: string): void;
+  /** Back to the agents page, where a new session starts. */
   onNew(): void;
   onRename(title: string): void;
   onCopyResume(): void;
@@ -162,8 +164,6 @@ export interface SessionHeaderProps {
   onReopen(): void;
   /** Forget the session in Velloo; with `fromAgent`, the agent deletes its copy too. */
   onRemove(fromAgent: boolean): void;
-  /** A fresh session with this session's agent. */
-  onNewWithAgent(): void;
   /** The model a live session runs on, and the ones it can switch to from the next message. */
   model?: { label: string; id?: string | undefined; options: AgentModelOption[] } | undefined;
   onModel?: ((model: string) => void) | undefined;
@@ -202,6 +202,16 @@ export function SessionHeader(props: SessionHeaderProps) {
       data-agent-session-header
     >
       <div className="flex items-center gap-1">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          className="shrink-0 text-muted-foreground"
+          aria-label="Back to agents"
+          title="Back to agents"
+          onClick={props.onNew}
+        >
+          <ArrowLeft size={16} aria-hidden />
+        </Button>
         {renaming ? (
           <Input
             autoFocus
@@ -254,9 +264,9 @@ export function SessionHeader(props: SessionHeaderProps) {
           variant="ghost"
           size="icon-sm"
           className="shrink-0 text-muted-foreground"
-          aria-label={`New ${label} session`}
-          title={`New ${label} session`}
-          onClick={props.onNewWithAgent}
+          aria-label="New session"
+          title="New session"
+          onClick={props.onNew}
         >
           <Plus size={16} aria-hidden />
         </Button>

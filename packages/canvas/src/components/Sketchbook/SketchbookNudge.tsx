@@ -1,10 +1,11 @@
 import type { LookSummary, SketchbookSummary } from "@velloo/protocol";
-import { ArrowRight, ChevronRight } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight } from "lucide-react";
 import { useEffect } from "react";
 import { useCanvas } from "../../store.ts";
 import { toastError } from "../../toast.ts";
 import { startKindsFor } from "../start-kinds.ts";
 import { Button } from "../ui/button.tsx";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "../ui/collapsible.tsx";
 import {
   Item,
   ItemActions,
@@ -34,9 +35,10 @@ function lookSketchbook(
  * The way into the sketchbook from the Agent tab: one entry under its mark,
  * with its starts beneath it, each opening its start page. Once a Look
  * came from a sketchbook, carrying on in it comes first. Gone while the
- * sketchbook itself is open.
+ * sketchbook itself is open. `collapsed`, it is one quiet button that opens
+ * to the same entries, for a place where the conversation comes first.
  */
-export function SketchbookNudge() {
+export function SketchbookNudge({ collapsed = false }: { collapsed?: boolean } = {}) {
   const view = useCanvas((s) => s.view);
   const open = useCanvas((s) => s.openSketchbook);
   const start = useCanvas((s) => s.startSketchbook);
@@ -50,7 +52,7 @@ export function SketchbookNudge() {
   }, []);
   if (view === "sketchbook") return null;
   const resume = lookSketchbook(looks, books);
-  return (
+  const entries = (
     <div className="flex flex-col gap-1">
       {resume ? (
         <Item
@@ -109,6 +111,26 @@ export function SketchbookNudge() {
         ))}
       </Item>
     </div>
+  );
+  if (!collapsed) return entries;
+  return (
+    <Collapsible className="flex flex-col items-center gap-2" data-sketchbook-nudge="collapsed">
+      <CollapsibleTrigger asChild>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="group gap-1.5 text-xs font-normal text-muted-foreground"
+        >
+          <SketchbookMark className="size-4 shrink-0" />
+          {resume ? `Continue “${resume.name}” or start a sketchbook` : "Explore directions first"}
+          <ChevronDown
+            className="size-3.5 transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none"
+            aria-hidden
+          />
+        </Button>
+      </CollapsibleTrigger>
+      <CollapsibleContent className="w-full">{entries}</CollapsibleContent>
+    </Collapsible>
   );
 }
 

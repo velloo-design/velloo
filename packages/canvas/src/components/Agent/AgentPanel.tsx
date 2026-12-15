@@ -28,6 +28,7 @@ import {
   TurnView,
   targetOfCard,
 } from "./conversation.tsx";
+import { ProviderLogo } from "./provider-logo.tsx";
 import { QuestionCard } from "./question-card.tsx";
 import { AgentStart, isLive, SessionHeader } from "./session.tsx";
 
@@ -96,6 +97,8 @@ export function AgentPanel() {
   );
   /** The Velloo panel `/model` or `/mcp` opened over the prompt box. */
   const [control, setControl] = useState<VellooCommand | null>(null);
+  /** The session whose first message was just sent here, so its composer moves down at once. */
+  const [sentIn, setSentIn] = useState<string | null>(null);
   const loadMcp = useCallback(() => useCanvas.getState().loadAgentMcpServers(), []);
 
   useEffect(() => {
@@ -307,6 +310,9 @@ export function AgentPanel() {
   const runningTurn = running
     ? transcript?.turns.findLast((t) => t.status === "running")
     : undefined;
+  // A session with nothing said yet asks in the middle of the pane; the first
+  // message sends the composer down to where the conversation will run.
+  const fresh = live && !transcript?.turns.length && sentIn !== session.id;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-agent-panel>
@@ -317,7 +323,6 @@ export function AgentPanel() {
         runningSince={runningTurn?.startedAt}
         onSwitch={(id) => void actions().selectAgentSession(id)}
         onNew={() => void actions().selectAgentSession(null)}
-        onNewWithAgent={() => void actions().startAgentSession(session.provider)}
         model={
           live && modelLabel
             ? { label: modelLabel, id: controls?.model, options: controls?.models ?? [] }
@@ -356,7 +361,7 @@ export function AgentPanel() {
         }}
       >
         <div
-          className="flex flex-col gap-4 px-3 py-4"
+          className={`flex flex-col gap-4 px-3 py-4 ${fresh ? "min-h-full justify-end" : ""}`}
           role="log"
           aria-live="off"
           aria-label={`Conversation with ${label}`}
@@ -378,15 +383,19 @@ export function AgentPanel() {
                 callbacks={callbacks}
               />
             ))
-          ) : live ? (
-            <p className="text-xs text-muted-foreground">
-              {session.state === "starting"
-                ? `Starting ${label}…`
-                : `Ask ${label} to change the design, or attach something from the canvas below.`}
-            </p>
-          ) : null}
-          {live && !transcript?.turns.length && session.state !== "starting" ? (
-            <SketchbookNudge />
+          ) : fresh ? (
+            <div
+              className="flex flex-col items-center gap-2 text-center animate-in fade-in-0 motion-reduce:animate-none"
+              data-agent-welcome
+            >
+              <ProviderLogo provider={session.provider} size={36} />
+              <h2 className="cn-font-heading mt-2 text-xl font-medium tracking-tight">{label}</h2>
+              <p className="max-w-64 text-xs text-muted-foreground">
+                {session.state === "starting"
+                  ? `Starting ${label}…`
+                  : "Works on this design with you. Attach anything from the canvas to point at it."}
+              </p>
+            </div>
           ) : null}
         </div>
       </div>
@@ -460,9 +469,11 @@ export function AgentPanel() {
           followUp={followUp}
           queued={transcript?.queued ?? []}
           disabled={session.state === "starting"}
+          centered={fresh}
           onText={(text) => actions().setAgentDraftText(text)}
           onSend={() => {
             stuck.current = true;
+            setSentIn(session.id);
             void actions().sendAgentPrompt(view);
           }}
           onStop={() => void actions().interruptAgent()}
@@ -496,6 +507,17 @@ export function AgentPanel() {
           </div>
         </div>
       )}
+      {live ? (
+        // Below the composer, as tall as the conversation above while there is
+        // none, which centres it; it shrinks away when the first message goes.
+        <div
+          className={`flex min-h-0 basis-0 flex-col items-center overflow-y-auto px-3 transition-[flex-grow] duration-300 ease-out motion-reduce:transition-none ${fresh ? "grow" : "grow-0"}`}
+          aria-hidden={!fresh}
+          data-agent-below-composer
+        >
+          {fresh && session.state !== "starting" ? <SketchbookNudge collapsed /> : null}
+        </div>
+      ) : null}
     </div>
   );
 }

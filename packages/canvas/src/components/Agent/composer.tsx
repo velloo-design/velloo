@@ -44,6 +44,8 @@ export interface ComposerProps {
   followUp: "steer" | "queue" | "none";
   queued: { id: string; text: string }[];
   disabled?: boolean;
+  /** In the middle of an empty session, where a rule above it would divide nothing. */
+  centered?: boolean | undefined;
   onText(text: string): void;
   onSend(): void;
   onStop(): void;
@@ -142,7 +144,10 @@ export function AgentComposer(props: ComposerProps) {
     }
   };
   return (
-    <div className="flex flex-col gap-2 border-t border-border p-3" data-agent-composer>
+    <div
+      className={`flex flex-col gap-2 border-t p-3 transition-colors motion-reduce:transition-none ${props.centered ? "border-transparent" : "border-border"}`}
+      data-agent-composer
+    >
       {props.queued.length > 0 ? (
         <ul className="flex flex-col gap-1" aria-label="Queued messages">
           {props.queued.map((q) => (
