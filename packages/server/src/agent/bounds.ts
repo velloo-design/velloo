@@ -54,6 +54,17 @@ export function summarize(value: unknown, max: number = LIMITS.toolText): string
 }
 
 /** Clamp an item's large fields to the limits, whole. */
+type Questions = NonNullable<Extract<AgentItem, { kind: "agent-text" }>["questions"]>;
+
+/** Questions a model wrote are kept to what a person could read and answer. */
+function boundQuestions(questions: Questions): Questions {
+  return questions.slice(0, 20).map((q) => ({
+    ...q,
+    question: q.question.slice(0, 2_000),
+    options: q.options.slice(0, 30).map((o) => ({ ...o, label: o.label.slice(0, 500) })),
+  }));
+}
+
 export function boundItem(item: AgentItem): AgentItem {
   switch (item.kind) {
     case "command": {
@@ -84,7 +95,13 @@ export function boundItem(item: AgentItem): AgentItem {
         ? { ...bounded, text: bounded.text.slice(0, LIMITS.text) }
         : bounded;
     }
-    case "agent-text":
+    case "agent-text": {
+      const clipped =
+        item.text.length > LIMITS.text ? { ...item, text: item.text.slice(0, LIMITS.text) } : item;
+      return clipped.questions
+        ? { ...clipped, questions: boundQuestions(clipped.questions) }
+        : clipped;
+    }
     case "reasoning":
       return item.text.length > LIMITS.text
         ? { ...item, text: item.text.slice(0, LIMITS.text) }

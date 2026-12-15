@@ -995,7 +995,11 @@ export function ApprovalCard({
         id={request.id}
         questions={questions}
         providerLabel={providerLabel}
-        onAnswer={(answers) => onAnswer("allow-once", answers)}
+        onAnswer={async (answers) => {
+          // Taken: the approval leaves the transcript once the agent has it.
+          onAnswer("allow-once", answers);
+          return true;
+        }}
         onSkip={() => onAnswer("deny")}
       />
     );

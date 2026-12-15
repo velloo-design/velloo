@@ -676,23 +676,23 @@ domSuite("the Agent tab", () => {
 });
 
 domSuite("questions asked without stopping", () => {
-  test("show beside the work going on, and their answers go as the next message", async () => {
-    const asked = {
-      kind: "agent-text" as const,
-      id: "call_1",
-      text: "Who is it for?\n- Designers\n- Founders",
-      questions: [
-        {
-          id: "call_1:0",
-          question: "Who is it for?",
-          options: [{ label: "Designers" }, { label: "Founders" }],
-          other: true,
-        },
-      ],
-    };
+  const asked = {
+    kind: "agent-text" as const,
+    id: "call_1",
+    text: "Who is it for?\n- Designers\n- Founders",
+    questions: [
+      {
+        id: "call_1:0",
+        question: "Who is it for?",
+        options: [{ label: "Designers" }, { label: "Founders" }],
+        other: true,
+      },
+    ],
+  };
+  const askedIn = (state: AgentSessionSummary["state"]) =>
     useCanvas.setState({
       agentProviders: [codex, claude],
-      agentSessions: [{ ...session, state: "running" }],
+      agentSessions: [{ ...session, state }],
       agentActiveSessionId: "s1",
       agentQuestionsClosed: [],
       agentTranscripts: {
@@ -711,6 +711,9 @@ domSuite("questions asked without stopping", () => {
         },
       },
     });
+
+  test("show beside the work going on, and their answers go as the next message", async () => {
+    askedIn("running");
     const view = await mount(<AgentPanel />);
     await settle(10);
     const card = $("[data-agent-approval=question]");
@@ -732,6 +735,35 @@ domSuite("questions asked without stopping", () => {
     ]);
     // Answered: the card goes before the reply even shows in the transcript.
     expect($("[data-agent-approval=question]")).toBeNull();
+    await view.unmount();
+  });
+
+  test("answers that weren't sent stay on the card, as they were, to send again", async () => {
+    askedIn("running");
+    const served = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "POST"
+        ? json({ error: { kind: "conflict", message: "Try again" } }, 409)
+        : served(input, init)) as typeof fetch;
+    const view = await mount(<AgentPanel />);
+    await settle(10);
+    const pick = () => ($$("[data-agent-approval] input") as HTMLInputElement[])[1];
+    await interact(() => pick()?.click());
+    await interact(() => ($("[data-agent-approval] form") as HTMLFormElement).requestSubmit());
+    await settle(10);
+    expect($("[data-agent-approval=question]")).not.toBeNull();
+    expect(pick()?.checked).toBe(true);
+    const send = $("[data-agent-approval] button[type=submit]");
+    expect((send as HTMLButtonElement | null)?.disabled).toBe(false);
+    await view.unmount();
+  });
+
+  test("aren't offered once the session has stopped, since nothing could answer them", async () => {
+    askedIn("exited");
+    const view = await mount(<AgentPanel />);
+    await settle(10);
+    expect($("[data-agent-approval=question]")).toBeNull();
+    expect(text($("[data-agent-asked]"))).toContain("Who is it for?");
     await view.unmount();
   });
 });

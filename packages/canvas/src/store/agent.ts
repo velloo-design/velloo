@@ -96,8 +96,8 @@ export interface AgentSlice {
     answers?: AgentAnswers,
   ): Promise<void>;
   dequeueAgentPrompt(queuedId: string): Promise<void>;
-  /** Answer questions an agent asked without stopping: the answers go as the next message. */
-  answerAgentQuestions(itemId: string, text: string): Promise<void>;
+  /** Answer questions an agent asked without stopping; false when the answers weren't sent. */
+  answerAgentQuestions(itemId: string, text: string): Promise<boolean>;
   skipAgentQuestions(itemId: string): void;
   renameAgentSession(id: string, title: string): Promise<void>;
   stopAgentSession(id: string): Promise<void>;
@@ -141,14 +141,16 @@ export function contextKey(card: AgentContextCard): string {
 
 /**
  * The questions an agent asked without stopping that still wait for the
- * person: the latest message that asked any, unless they have written since or
- * closed it here. Only the latest, since a later one supersedes it.
+ * person: the latest message that asked any, unless they have written since
+ * (sent or queued) or closed it here. Only the latest, since a later one supersedes it.
  */
 export function openQuestions(
   t: AgentTranscript | undefined,
   closed: readonly string[],
 ): { itemId: string; questions: AgentQuestion[] } | null {
-  const items = t?.turns.flatMap((turn) => turn.items) ?? [];
+  // A message waiting to be sent is the person writing since, as much as one sent.
+  if (!t || t.queued.length) return null;
+  const items = t.turns.flatMap((turn) => turn.items);
   for (let i = items.length - 1; i >= 0; i--) {
     const item = items[i];
     if (!item || item.kind === "user") return null;
@@ -492,15 +494,16 @@ export const createAgentSlice: StateCreator<CanvasState, [], [], AgentSlice> = (
 
     async answerAgentQuestions(itemId, text) {
       const id = get().agentActiveSessionId;
-      if (!id) return;
-      set((s) => ({ agentQuestionsClosed: [...s.agentQuestionsClosed, itemId] }));
+      if (!id) return false;
       try {
-        // While the agent still works this waits its turn, as anything typed would.
+        // Mid-turn this goes as anything typed would: steered in, or queued.
         await agent.prompt(id, { text });
       } catch (error) {
-        set((s) => ({ agentQuestionsClosed: s.agentQuestionsClosed.filter((q) => q !== itemId) }));
         toastError(error, "Could not send the answers");
+        return false;
       }
+      set((s) => ({ agentQuestionsClosed: [...s.agentQuestionsClosed, itemId] }));
+      return true;
     },
 
     skipAgentQuestions(itemId) {

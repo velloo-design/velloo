@@ -106,9 +106,10 @@ export function AgentPanel() {
   const transcript = activeId ? transcripts[activeId] : undefined;
   const questionsClosed = useCanvas((s) => s.agentQuestionsClosed);
   // Asked without stopping: the agent works on, and the answers are the next message.
+  const askedLive = session ? isLive(session) : false;
   const asked = useMemo(
-    () => openQuestions(transcript, questionsClosed),
-    [transcript, questionsClosed],
+    () => (askedLive ? openQuestions(transcript, questionsClosed) : null),
+    [askedLive, transcript, questionsClosed],
   );
   const provider = providers?.find((p) => p.id === session?.provider);
   const label = provider?.label ?? session?.provider ?? "Agent";
@@ -404,10 +405,7 @@ export function AgentPanel() {
               questions={asked.questions}
               providerLabel={label}
               onAnswer={(answers) =>
-                void actions().answerAgentQuestions(
-                  asked.itemId,
-                  answersText(asked.questions, answers),
-                )
+                actions().answerAgentQuestions(asked.itemId, answersText(asked.questions, answers))
               }
               onSkip={() => actions().skipAgentQuestions(asked.itemId)}
             />
