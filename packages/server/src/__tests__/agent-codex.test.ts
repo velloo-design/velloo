@@ -553,6 +553,38 @@ describe("Codex normalization", () => {
     expect(displayCommand("git status")).toBe("git status");
   });
 
+  test("questions asked without stopping come with the message, each answerable in the person's words", () => {
+    // Codex 0.172's request_user_input_async, as the app-server delivers it.
+    expect(
+      normalizeItem({
+        type: "agentMessage",
+        id: "call_1",
+        text: "Who is it for?\n- Designers\n- Founders",
+        questions: [
+          { title: "Who is it for?", options: ["Designers", "Founders"] },
+          { title: "Anything to keep?" },
+          { title: "  " },
+        ],
+      }),
+    ).toEqual({
+      kind: "agent-text",
+      id: "call_1",
+      text: "Who is it for?\n- Designers\n- Founders",
+      questions: [
+        {
+          id: "call_1:0",
+          question: "Who is it for?",
+          options: [{ label: "Designers" }, { label: "Founders" }],
+          other: true,
+        },
+        { id: "call_1:1", question: "Anything to keep?", options: [], other: true },
+      ],
+    });
+    expect(
+      normalizeItem({ type: "agentMessage", id: "m", text: "Done.", questions: null }),
+    ).toEqual({ kind: "agent-text", id: "m", text: "Done." });
+  });
+
   test("an MCP tool call keeps its server and a short rendering of its result", () => {
     expect(
       normalizeItem({

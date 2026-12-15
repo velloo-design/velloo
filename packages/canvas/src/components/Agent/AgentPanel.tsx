@@ -12,6 +12,7 @@ import {
 import { MODEL_PICKERS, usePreparedAgents } from "../../agent-prepare.ts";
 import { agent } from "../../api/agent.ts";
 import { arrivalTitle, handArrivalsToAgent } from "../../comment-arrivals.ts";
+import { answersText, openQuestions } from "../../store/agent.ts";
 import { useCanvas } from "../../store.ts";
 import { pushToast } from "../../toast.ts";
 import { SketchbookLink, SketchbookNudge } from "../Sketchbook/SketchbookNudge.tsx";
@@ -27,6 +28,7 @@ import {
   TurnView,
   targetOfCard,
 } from "./conversation.tsx";
+import { QuestionCard } from "./question-card.tsx";
 import { AgentStart, isLive, SessionHeader } from "./session.tsx";
 
 /** Within this many pixels of the bottom, new output keeps the transcript scrolled to it. */
@@ -102,6 +104,12 @@ export function AgentPanel() {
 
   const session = sessions.find((s) => s.id === activeId);
   const transcript = activeId ? transcripts[activeId] : undefined;
+  const questionsClosed = useCanvas((s) => s.agentQuestionsClosed);
+  // Asked without stopping: the agent works on, and the answers are the next message.
+  const asked = useMemo(
+    () => openQuestions(transcript, questionsClosed),
+    [transcript, questionsClosed],
+  );
   const provider = providers?.find((p) => p.id === session?.provider);
   const label = provider?.label ?? session?.provider ?? "Agent";
   const controls = transcript?.controls;
@@ -381,7 +389,7 @@ export function AgentPanel() {
           ) : null}
         </div>
       </div>
-      {transcript?.approvals.length ? (
+      {transcript?.approvals.length || asked ? (
         <section
           // Shrinks with the pane, so the column never overflows it: an
           // overflowing pane gets scrolled whole when anything takes focus.
@@ -389,7 +397,22 @@ export function AgentPanel() {
           className="flex max-h-[60%] min-h-0 flex-col gap-2 overflow-y-auto px-3 pt-1 pb-3"
           aria-label="Waiting for your approval"
         >
-          {transcript.approvals.map((request) => (
+          {asked ? (
+            <QuestionCard
+              key={asked.itemId}
+              id={asked.itemId}
+              questions={asked.questions}
+              providerLabel={label}
+              onAnswer={(answers) =>
+                void actions().answerAgentQuestions(
+                  asked.itemId,
+                  answersText(asked.questions, answers),
+                )
+              }
+              onSkip={() => actions().skipAgentQuestions(asked.itemId)}
+            />
+          ) : null}
+          {transcript?.approvals.map((request) => (
             <ApprovalCard
               key={request.id}
               request={request}

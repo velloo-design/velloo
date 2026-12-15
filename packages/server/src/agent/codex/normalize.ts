@@ -1,4 +1,4 @@
-import type { AgentItem, AgentItemStatus, AgentTurn } from "@velloo/protocol/agent";
+import type { AgentItem, AgentItemStatus, AgentQuestion, AgentTurn } from "@velloo/protocol/agent";
 import { summarize } from "../bounds.ts";
 import { asRecord } from "../json.ts";
 
@@ -49,6 +49,29 @@ function mcpResultText(result: unknown): string | undefined {
 }
 
 /** One ThreadItem as a transcript item, or null for a kind that isn't shown. */
+/**
+ * The questions of an agent message that asks without stopping: each a title
+ * and the answers it suggests, any of which the person may replace with their own.
+ */
+function asyncQuestions(itemId: string, raw: unknown): AgentQuestion[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((q, i) => {
+    const { title, options } = asRecord(q);
+    if (typeof title !== "string" || !title.trim()) return [];
+    const labels = Array.isArray(options)
+      ? options.filter((o): o is string => typeof o === "string" && o.trim() !== "")
+      : [];
+    return [
+      {
+        id: `${itemId}:${i}`,
+        question: title,
+        options: labels.map((label) => ({ label })),
+        other: true,
+      },
+    ];
+  });
+}
+
 export function normalizeItem(raw: unknown, { includeUser = false } = {}): AgentItem | null {
   const item = asRecord(raw);
   const id = str(item.id);
@@ -70,7 +93,14 @@ export function normalizeItem(raw: unknown, { includeUser = false } = {}): Agent
           : item.phase === "commentary"
             ? "commentary"
             : undefined;
-      return { kind: "agent-text", id, text: str(item.text) ?? "", ...(phase ? { phase } : {}) };
+      const questions = asyncQuestions(id, item.questions);
+      return {
+        kind: "agent-text",
+        id,
+        text: str(item.text) ?? "",
+        ...(phase ? { phase } : {}),
+        ...(questions.length ? { questions } : {}),
+      };
     }
     case "plan":
       return { kind: "agent-text", id, text: str(item.text) ?? "" };
