@@ -440,7 +440,7 @@ domSuite("sketchbook entry points", () => {
     expect($('[data-start-kind="page"]')).toBeNull();
   });
 
-  test("the Agent tab offers one Sketchbook entry with the starts beneath it, titles only", async () => {
+  test("the Agent tab offers the Sketchbook with two starts, and its name and More lead home", async () => {
     useCanvas.setState({ view: "boards" });
     views.push(await mount(<SketchbookNudge />));
     await settle(10);
@@ -449,14 +449,18 @@ domSuite("sketchbook entry points", () => {
     expect([...entry.querySelectorAll("[data-sketchbook-flow]")].map((el) => text(el))).toEqual([
       "Redesign a page",
       "Design something new",
-      "Redesign a component",
-      "Capture a page",
-      "Explore palettes & type",
     ]);
     await interact(() =>
       (entry.querySelector('[data-sketchbook-flow="page"]') as HTMLElement).click(),
     );
     expect(started).toEqual([{ kind: "page" }]);
+    await interact(() =>
+      (entry.querySelector('[data-sketchbook-nudge="home"]') as HTMLElement).click(),
+    );
+    await interact(() =>
+      (entry.querySelector('[data-sketchbook-nudge="more"]') as HTMLElement).click(),
+    );
+    expect(opened).toEqual([null, null]);
   });
 });
 

@@ -1348,8 +1348,8 @@ domSuite("starting and switching sessions", () => {
       ).map(
         (el) => el.getAttribute("data-sketchbook-nudge") ?? el.getAttribute("data-sketchbook-flow"),
       );
-    expect(rows()).toEqual(["sketchbook", "page", "new", "component", "capture", "look"]);
-    // A Look made in a sketchbook brings that sketchbook back as the first way in.
+    expect(rows()).toEqual(["sketchbook", "home", "page", "new", "more"]);
+    // A Look made in a sketchbook doesn't bring that sketchbook back here: it may be long done.
     await interact(() =>
       useCanvas.setState({
         looks: [
@@ -1365,7 +1365,7 @@ domSuite("starting and switching sessions", () => {
             id: "sb1",
             name: "Trailhead",
             subject: "page",
-            stage: "inspiration",
+            stage: "screens",
             agentSession: null,
             buildBoards: {},
             directions: 1,
@@ -1374,16 +1374,7 @@ domSuite("starting and switching sessions", () => {
         ],
       }),
     );
-    expect(rows()).toEqual([
-      "continue",
-      "sketchbook",
-      "page",
-      "new",
-      "component",
-      "capture",
-      "look",
-    ]);
-    expect(text($('[data-sketchbook-nudge="continue"]'))).toContain("Continue “Trailhead”");
+    expect(rows()).toEqual(["sketchbook", "home", "page", "new", "more"]);
     await interact(() => useCanvas.setState({ view: "sketchbook" }));
     expect($('[aria-label="Start from a theme look"]')).toBeNull();
     await interact(() => useCanvas.setState({ view: "boards" }));
