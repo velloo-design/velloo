@@ -1279,7 +1279,7 @@ domSuite("starting and switching sessions", () => {
     expect(sections).toEqual([
       "Recent sessions",
       "New session",
-      "Start from a theme look",
+      "Start from a sketchbook",
       "Continue a session",
     ]);
     // No first-run explainer above them: the sessions are what a returning person is after.
@@ -1344,7 +1344,7 @@ domSuite("starting and switching sessions", () => {
     await settle(10);
     const rows = () =>
       $$(
-        '[aria-label="Start from a theme look"] [data-sketchbook-nudge], [aria-label="Start from a theme look"] [data-sketchbook-flow]',
+        '[aria-label="Start from a sketchbook"] [data-sketchbook-nudge], [aria-label="Start from a sketchbook"] [data-sketchbook-flow]',
       ).map(
         (el) => el.getAttribute("data-sketchbook-nudge") ?? el.getAttribute("data-sketchbook-flow"),
       );
@@ -1376,7 +1376,7 @@ domSuite("starting and switching sessions", () => {
     );
     expect(rows()).toEqual(["sketchbook", "home", "page", "new", "more"]);
     await interact(() => useCanvas.setState({ view: "sketchbook" }));
-    expect($('[aria-label="Start from a theme look"]')).toBeNull();
+    expect($('[aria-label="Start from a sketchbook"]')).toBeNull();
     await interact(() => useCanvas.setState({ view: "boards" }));
     await view.unmount();
   });

@@ -279,9 +279,9 @@ export function AgentPanel() {
           }}
           more={
             onSketchbook ? null : (
-              <section className="flex flex-col gap-1" aria-label="Start from a theme look">
+              <section className="flex flex-col gap-1" aria-label="Start from a sketchbook">
                 <h3 className="px-1 text-[11px] font-medium text-muted-foreground">
-                  Or start from a theme look
+                  Or start from a sketchbook
                 </h3>
                 <SketchbookNudge />
               </section>
