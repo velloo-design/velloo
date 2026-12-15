@@ -25,9 +25,11 @@ let server: ReturnType<typeof Bun.serve> | undefined;
 let price = 30;
 let drawn = 0;
 let gate: Promise<void> | null = null;
+let refuse = false;
 
 afterEach(async () => {
   gate = null;
+  refuse = false;
   await server?.stop(true);
   server = undefined;
   await t.cleanup();
@@ -71,6 +73,9 @@ function cloud({ custom = false } = {}): CloudAuth {
       }
       drawn++;
       if (gate) await gate;
+      if (refuse) {
+        return Response.json({ error: "refused", message: "the model refused" }, { status: 502 });
+      }
       return Response.json({
         id: `g${drawn}`,
         intent: "moodboard",
@@ -282,6 +287,53 @@ describe("the inline sketchbook view", () => {
     expect(stale.isError).toBe(true);
     expect(stale.text).toContain("now costs 45 credits");
     expect(drawn).toBe(0);
+  });
+
+  test("a failed image is drawn again at its price, or dismissed", async () => {
+    const { id, act, call } = await open(cloud());
+    await updateSketchbook(t.ctx, id, { directions: [DIRECTION] });
+    const settled = async () => {
+      while ((await sketchbookState(t.root, id))?.pending.length) await Bun.sleep(5);
+      return (await call("sketchbook_view_state", { id })).data;
+    };
+    refuse = true;
+    await act({ do: "draw", kind: "moodboard", credits: 30 });
+    const [first] = (await settled()).failures as { id: string }[];
+    expect(first).toMatchObject({ direction: "poster", label: "Mood board", credits: 30 });
+    // At another price it stays, and nothing is sent.
+    price = 45;
+    expect((await act({ do: "retry", failure: first?.id, credits: 30 })).isError).toBe(true);
+    expect(drawn).toBe(1);
+
+    refuse = false;
+    expect((await act({ do: "retry", failure: first?.id, credits: 45 })).isError).toBe(false);
+    expect(await settled()).toMatchObject({
+      failures: [],
+      directions: [{ images: [{ kind: "moodboard" }] }],
+    });
+    expect((await act({ do: "retry", failure: first?.id, credits: 45 })).text).toContain(
+      "already drawn again",
+    );
+
+    refuse = true;
+    await act({ do: "draw", kind: "moodboard", credits: 45 });
+    const [second] = (await settled()).failures as { id: string }[];
+    await act({ do: "dismiss", failure: second?.id });
+    expect((await settled()).failures).toEqual([]);
+  });
+
+  test("a redraw with a change lands beside the image it started from", async () => {
+    const { id, act, file } = await open(cloud());
+    await updateSketchbook(t.ctx, id, { directions: [DIRECTION] });
+    const settled = async () => {
+      while ((await sketchbookState(t.root, id))?.pending.length) await Bun.sleep(5);
+      return (await file())?.directions[0]?.images ?? [];
+    };
+    await act({ do: "draw", kind: "moodboard", credits: 30 });
+    const [image] = await settled();
+    const revise = { image: image?.path, instruction: "Warmer" };
+    expect((await act({ do: "draw", kind: "moodboard", revise, credits: 30 })).isError).toBe(false);
+    expect(await settled()).toMatchObject([{ path: image?.path }, { instruction: "Warmer" }]);
   });
 
   test("pictures come only from the sketchbook, and a drawn one as it is when it is small", async () => {

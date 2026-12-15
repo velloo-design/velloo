@@ -41,6 +41,29 @@ describe.skipIf(!RUN)("fitImage", () => {
       height: 100,
     });
   }, 60_000);
+
+  /** 40×20 each, as a person's reference may be: these say their size in headers of their own. */
+  test.each([
+    [
+      "GIF",
+      "image/gif",
+      "R0lGODdhKAAUAIEAAMgoKAAAAAAAAAAAACwAAAAAKAAUAEAIMAABCBxIsKDBgwgTKlzIsKHDhxAjSpxIsaLFixgzatzIsaPHjyBDihxJsqTJkxQDAgA7",
+    ],
+    [
+      "lossy WebP",
+      "image/webp",
+      "UklGRkoAAABXRUJQVlA4ID4AAAAwAwCdASooABQAPtFmrFCoJaQipWgBABoJZwDJEA8Kmm4AAP7oOL6qp6/G7/+Ic/rb/uU1pLQh5HadwwAAAA==",
+    ],
+    ["lossless WebP", "image/webp", "UklGRh4AAABXRUJQVlA4TBEAAAAvJ8AEAAdQlCIXpf+BiOh/AAA="],
+    [
+      "WebP with transparency",
+      "image/webp",
+      "UklGRm4AAABXRUJQVlA4WAoAAAAQAAAAJwAAEwAAQUxQSAoAAAABB1DAiAhERP8DVlA4ID4AAAAwAwCdASooABQAPtFmrFCoJaQipWgBABoJZwDJEA8Kmm4AAP7oOL6qp6/G7/+Ic/rb/uU1pLQh5HadwwAAAA==",
+    ],
+  ])("a %s reference is shrunk in its own proportions", async (_label, mime, data) => {
+    const fitted = await fitImage(Buffer.from(data, "base64"), mime, 10_000, 20);
+    expect(jpegSize(Buffer.from(fitted?.data ?? "", "base64"))).toEqual({ width: 20, height: 10 });
+  });
 });
 
 test("an image that fits is sent as it is, with no browser", async () => {

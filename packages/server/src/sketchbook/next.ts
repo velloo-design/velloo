@@ -79,7 +79,7 @@ function proposeStep(sketchbook: SketchbookFile): string {
       : look
         ? " that differ from each other in palette (hex values) and type pairing (Google Fonts)"
         : " that differ from each other and from what the app looks like now";
-  return `Propose ${count}${differ} (update_sketchbook { directions }), each with its proposal.${look ? "" : scopeWords(sketchbook)}${part}`;
+  return `Propose ${count}${differ} (update_sketchbook { directions }), each with its proposal and a \`description\` of at most ${SKETCHBOOK_LIMITS.description} characters.${look ? "" : scopeWords(sketchbook)}${part}`;
 }
 
 /** What a sketchbook that keeps the look keeps, said once. */
@@ -213,7 +213,7 @@ export function recordedStep(state: SketchbookState, where: NextWhere = {}): str
     Object.values(state.sketchbook.buildBoards)
       .map((b) => `board ${b}`)
       .join(", ") || "their boards"
-  } on the canvas${at}.`;
+  } on the canvas${at}.${state.sketchbook.generateImages === true ? "" : " Ask before drawing any more images."}`;
 }
 
 /** What is still missing from the proposals of `active`, or null when every one is whole. */

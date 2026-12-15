@@ -3,10 +3,13 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CloudAuth } from "../../../cloud.ts";
+import { removeScreen } from "../../../mutations/api/screens.ts";
 import {
   generateSketchbook,
+  holdCredits,
   listSketchbooks,
   readSketchbook,
+  settleCredits,
   updateSketchbook,
 } from "../../../sketchbook/sketchbook.ts";
 import {
@@ -480,7 +483,28 @@ describe("when the person says you decide", () => {
     });
     expect(String(done.body.next)).toContain("agentDecides: null");
     const ended = await call("update_sketchbook", { agentDecides: null });
-    expect(String(ended.body.next)).toContain("Ask before drawing any image");
+    // Over, not to be designed again; and the cap's permission ended with it.
+    expect(String(ended.body.next)).toContain("Every screen asked for is recorded");
+    expect(String(ended.body.next)).toContain("Ask before drawing any more images");
+  });
+
+  test("a screen thrown away isn't one it built, and gives its place to the real one", async () => {
+    t = await testContext({
+      screens: { home: designScreen("home"), scratch: designScreen("scratch") },
+      boards: { main: designBoard("main", ["home"]) },
+    });
+    await call("update_sketchbook", { brief: BRIEF, directions: [WHOLE] });
+    await call("update_sketchbook", { agentDecides: { maxCredits: 0 } });
+    await call("build_sketchbook", { directions: ["poster"] });
+    const recorded = await call("update_sketchbook", {
+      outputs: [{ screen: "scratch", direction: "poster" }],
+    });
+    expect(String(recorded.body.next)).toContain("Every screen is designed");
+    await removeScreen(t.ctx, { screenId: "scratch" });
+    const { body } = await call("get_sketchbook");
+    expect((body.sketchbook as { outputs: unknown[] }).outputs).toEqual([]);
+    expect(String(body.next)).toContain("Design a screen from the direction");
+    expect(String(body.next)).not.toContain("scratch");
   });
 
   test("a draw past the cap is refused before anything is sent, and the rest still fits", async () => {
@@ -538,6 +562,26 @@ describe("when the person says you decide", () => {
     expect(await spent()).toBe(0);
     await call("generate_sketchbook", { kind: "moodboard" });
     expect(await spent()).toBe(30_000);
+  });
+
+  test("nothing is held once the choices are taken back, or at a price nobody said", async () => {
+    t = await testContext();
+    signIn();
+    const { body } = await call("update_sketchbook", {
+      brief: BRIEF,
+      directions: [PROPOSED],
+      agentDecides: { maxCredits: 100 },
+    });
+    const id = String(body.id);
+    const unpriced = await holdCredits(t.ctx, id, undefined);
+    expect(unpriced).toMatchObject({ ok: false });
+    expect(JSON.stringify(unpriced)).toContain("didn't say what this image costs");
+    expect(await spent()).toBe(0);
+    await call("update_sketchbook", { agentDecides: null });
+    const late = await holdCredits(t.ctx, id, 30_000);
+    expect(JSON.stringify(late)).toContain("took the choices back");
+    await settleCredits(t.ctx, id, 30_000, 0);
+    expect((await readSketchbook(t.root, id))?.sketchbook.agentDecides).toBeNull();
   });
 
   test("art for its screens comes out of the same cap; art for another board doesn't", async () => {

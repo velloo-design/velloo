@@ -1,6 +1,8 @@
+import { isDeepStrictEqual } from "node:util";
 import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { summarizeIssues, unambiguousRenames } from "./argument-issues.ts";
+import { leanSchema } from "./tool-policy.ts";
 import { errorResult, jsonResult, type McpContent, type McpResult } from "./tools/result.ts";
 
 export const MCP_SURFACE_MODES = ["guided", "full"] as const;
@@ -103,9 +105,10 @@ function schemaJson(tool: RegisteredNative): Record<string, unknown> {
     // transform) throws "Transforms cannot be represented in JSON Schema", and
     // the tree-taking operations — add_screen among them — answer
     // operation_schema and their own correction hint with nothing.
-    return z.toJSONSchema(tool.inputSchema as z.ZodType, {
-      io: "input",
-    }) as Record<string, unknown>;
+    return leanSchema(z.toJSONSchema(tool.inputSchema as z.ZodType, { io: "input" })) as Record<
+      string,
+      unknown
+    >;
   } catch {
     return { type: "object", description: "Schema is not representable as JSON Schema" };
   }
@@ -126,7 +129,6 @@ function operationHelp(
     operation,
     description: tool.description ?? "",
     inputSchema: schema,
-    annotations: tool.annotations ?? {},
   };
 }
 
@@ -182,6 +184,50 @@ function withRenameNote(result: McpResult, renamed: Record<string, string>): Mcp
 }
 
 /**
+ * What a rewritten call was read as, so the next one is sent that way. Long
+ * values are cut: the agent wrote them, and only the shape is news.
+ */
+function withReadingNote(result: McpResult, read: unknown): McpResult {
+  const short = JSON.stringify(read, (_key, value: unknown) => {
+    if (typeof value === "string" && value.length > 60) return `${value.slice(0, 59)}…`;
+    return Array.isArray(value) && value.length > 3 ? [...value.slice(0, 3), "…"] : value;
+  });
+  return {
+    ...result,
+    content: [
+      ...result.content,
+      {
+        type: "text",
+        text: JSON.stringify({
+          kind: "ArgumentsRead",
+          note:
+            short.length <= MAX_READING_CHARS
+              ? `Read as ${short}; send that form next time.`
+              : `Read as { ${Object.keys(read as object).join(", ")} }; send those arguments next time.`,
+        }),
+      },
+    ],
+  };
+}
+
+const MAX_READING_CHARS = 400;
+
+/** Short forms {@link CORE_CALLS} teaches: rewritten like a guess, but right as sent. */
+const DOCUMENTED_SHORT_FORMS: Record<string, readonly string[]> = {
+  update_frame: ["screenId", "h"],
+};
+
+function isDocumentedForm(operation: string, args: unknown): boolean {
+  const keys = DOCUMENTED_SHORT_FORMS[operation];
+  return (
+    keys !== undefined &&
+    typeof args === "object" &&
+    args !== null &&
+    Object.keys(args).every((key) => keys.includes(key))
+  );
+}
+
+/**
  * Install a registration gate before policy/trace wrappers are added. Native
  * tools still register internally so the façade can call their real handlers,
  * but tools outside the selected public surface are disabled before listTools.
@@ -231,6 +277,7 @@ export function applyMcpToolSurface(
     if (!tool) return errorResult({ kind: "UnknownOperation", operation });
     if (tool.inputSchema) {
       const normalized = normalizeArguments(operation, args, frames);
+      const rewritten = !isDeepStrictEqual(normalized, args) && !isDocumentedForm(operation, args);
       let parsed = await (tool.inputSchema as z.ZodType).safeParseAsync(normalized);
       let renamed: Record<string, string> = {};
       if (
@@ -279,7 +326,10 @@ export function applyMcpToolSurface(
         operation,
         tool,
       );
-      return Object.keys(renamed).length > 0 ? withRenameNote(result, renamed) : result;
+      // A refused call has its own advice; this would send the agent back to it.
+      const noted =
+        rewritten && result.isError !== true ? withReadingNote(result, normalized) : result;
+      return Object.keys(renamed).length > 0 ? withRenameNote(noted, renamed) : noted;
     }
     return appendSchemaHelp(textOnly(await tool.handler(extra, undefined)), operation, tool);
   };
@@ -312,6 +362,7 @@ export function applyMcpToolSurface(
       mcp.registerTool(
         "read_velloo",
         {
+          title: "Read the Velloo design",
           _meta: LOAD_UPFRONT,
           description: `Run one Velloo operation that only reads: the design, a render, a comparison, the code it emits. Changes go through call_velloo. Failed calls include the exact correction schema. ${CORE_READS}`,
           inputSchema: {
@@ -323,15 +374,17 @@ export function applyMcpToolSurface(
             ),
             arguments: z
               .record(z.string(), z.unknown())
+              .optional()
               .describe("Arguments object for the native operation"),
           },
         },
-        async ({ operation: name, arguments: args }, extra) => invoke(name, args, extra),
+        async ({ operation: name, arguments: args }, extra) => invoke(name, args ?? {}, extra),
       );
 
       mcp.registerTool(
         "call_velloo",
         {
+          title: "Change the Velloo design",
           _meta: LOAD_UPFRONT,
           description: `Run one Velloo operation that changes the design. Reads go through read_velloo. Failed calls include the exact correction schema. ${CORE_CALLS}`,
           inputSchema: {
@@ -343,24 +396,27 @@ export function applyMcpToolSurface(
             ),
             arguments: z
               .record(z.string(), z.unknown())
+              .optional()
               .describe("Arguments object for the native operation"),
           },
         },
-        async ({ operation: name, arguments: args }, extra) => invoke(name, args, extra),
+        async ({ operation: name, arguments: args }, extra) => invoke(name, args ?? {}, extra),
       );
 
       mcp.registerTool(
         "run_velloo_plan",
         {
+          title: "Run several Velloo calls",
           _meta: LOAD_UPFRONT,
           description:
             "Run up to eight native Velloo calls sequentially, stopping on the first error by default.",
           inputSchema: {
             calls: z
               .array(
-                z.object({
+                // Strict, so a value given twice is refused rather than stripped.
+                z.strictObject({
                   operation,
-                  arguments: z.record(z.string(), z.unknown()),
+                  arguments: z.record(z.string(), z.unknown()).optional(),
                 }),
               )
               .min(1)
@@ -381,7 +437,7 @@ export function applyMcpToolSurface(
                     kind: "SwitchDesignInPlan",
                     message: "Call switch_design on its own, then plan against the new design.",
                   })
-                : await invoke(call.operation, call.arguments, extra);
+                : await invoke(call.operation, call.arguments ?? {}, extra);
             content.push({
               type: "text",
               text: JSON.stringify({
@@ -428,12 +484,14 @@ export function applyMcpToolSurface(
       mcp.registerTool(
         SCHEMA_TOOL,
         {
+          title: "Describe a Velloo operation",
           description:
             "Return the exact schema and description for one native operation. Not a step before calling it: a failed call returns the same schema.",
           inputSchema: { operation: operationEnum(nativeOperation) },
         },
         async ({ operation: name }) => describe(name),
       );
+      takeFacadeCalls(mcp);
     },
   };
 }
@@ -451,6 +509,8 @@ export function applyMcpToolSurface(
 function atId(patch: unknown): unknown {
   if (typeof patch !== "object" || patch === null) return patch;
   const { path } = patch as { path?: unknown };
+  // "" is the root, as `innerPath` spells it.
+  if (path === "") return { ...patch, path: [] };
   return typeof path === "string" && /^[a-zA-Z][a-zA-Z0-9_-]*$/.test(path)
     ? { ...patch, path: `@${path}` }
     : patch;
@@ -657,10 +717,16 @@ const ARGUMENT_REWRITES: Record<
     if (given === undefined || (patch !== undefined && Object.keys(fields).length > 0)) return args;
     return { ...rest, snippetId: snippetId ?? id, patch: given };
   },
+  // `className: "text-5xl"` — the prop's own name for `classContains` (Sonnet, sketchbook evals).
   // `props: { c: "night.2" }` — one prop and its value, as the node holds it.
   // `query: "Get the Season Pass"` — a search box's word for the text filter (Sonnet, sketchbook evals).
   // `query: { props: { color: "text.secondary" } }` — the filters, wrapped (Sonnet, MUI handoff).
-  find_nodes: (given) => {
+  find_nodes: (sent) => {
+    const { className, ...unclassed } = sent;
+    const given =
+      typeof className === "string" && unclassed.classContains === undefined
+        ? { ...unclassed, classContains: className }
+        : sent;
     const { query, ...unqueried } = given;
     const wrapped =
       typeof query === "object" && query !== null && !Array.isArray(query)
@@ -726,6 +792,14 @@ const ARGUMENT_REWRITES: Record<
       ...(rules !== undefined ? { rules } : {}),
     };
   },
+  // `{ screenId, boardId }` — the board the screen is on. A render takes the Look
+  // of the board hosting the screen, so where that is the only one it adds nothing.
+  screenshot: (args, frames) => {
+    const { boardId, ...rest } = args;
+    if (boardId === undefined) return args;
+    const hosts = frames?.().filter((frame) => frame.screenId === rest.screenId) ?? [];
+    return hosts.length > 0 && hosts.every((frame) => frame.boardId === boardId) ? rest : args;
+  },
   // The live page as a top-level `url`, the way `screenshot` takes a screen.
   compare_to_url: (args) => {
     const { url, ...rest } = args;
@@ -747,30 +821,108 @@ export function normalizeArguments(
   return rewrite(args as Record<string, unknown>, frames);
 }
 
+type CallParams = { name?: string; arguments?: Record<string, unknown> };
+
 /**
- * Let tools listed beside the façade take its envelope: an agent that has only called
- * `read_velloo { operation, arguments }` sends `show_sketchbook { arguments: "{\"id\": …}" }`,
- * as an object or as text — every Sonnet run in the chat evals did. Wraps the one place
- * a call is answered, ahead of the SDK's own argument check.
+ * Wraps the one place a call is answered, ahead of the SDK's own argument
+ * check: what it refuses never reaches a handler that could have read it.
  */
-export function takeEnvelope(mcp: McpServer, tools: readonly string[]): void {
+function rewriteCalls(mcp: McpServer, rewrite: (params: CallParams) => CallParams): void {
   const handlers = (mcp.server as unknown as { _requestHandlers?: Map<string, CallHandler> })
     ._requestHandlers;
   const original = handlers?.get("tools/call");
-  if (!handlers || !original) throw new Error("takeEnvelope: no tools/call handler to wrap");
-  handlers.set("tools/call", (request, extra) => {
-    const { params } = request;
-    if (!params?.name || !tools.includes(params.name)) return original(request, extra);
+  if (!handlers || !original) throw new Error("rewriteCalls: no tools/call handler to wrap");
+  handlers.set("tools/call", (request, extra) =>
+    original(request.params ? { ...request, params: rewrite(request.params) } : request, extra),
+  );
+}
+
+/**
+ * Let tools listed beside the façade take its envelope: an agent that has only called
+ * `read_velloo { operation, arguments }` sends `show_sketchbook { arguments: "{\"id\": …}" }`,
+ * as an object or as text — every Sonnet run in the chat evals did.
+ */
+export function takeEnvelope(mcp: McpServer, tools: readonly string[]): void {
+  rewriteCalls(mcp, (params) => {
     const given = params.arguments;
-    if (!given || Object.keys(given).some((key) => key !== "arguments" && key !== "operation")) {
-      return original(request, extra);
-    }
-    const inner = typeof given.arguments === "string" ? parsed(given.arguments) : given.arguments;
-    if (typeof inner !== "object" || inner === null || Array.isArray(inner)) {
-      return original(request, extra);
-    }
-    return original({ ...request, params: { ...params, arguments: { ...inner } } }, extra);
+    if (!params.name || !tools.includes(params.name) || !given) return params;
+    if (Object.keys(given).some((key) => key !== "arguments" && key !== "operation")) return params;
+    const inner = asObject(given.arguments);
+    return inner ? { ...params, arguments: { ...inner } } : params;
   });
+}
+
+/** The façade's own calls, read the same way: see {@link readEnvelope}. */
+function takeFacadeCalls(mcp: McpServer): void {
+  rewriteCalls(mcp, (params) => {
+    const given = params.arguments;
+    if (!given) return params;
+    if (params.name === "read_velloo" || params.name === "call_velloo") {
+      return { ...params, arguments: readEnvelope(given) };
+    }
+    if (params.name !== "run_velloo_plan") return params;
+    const { arguments: nested, ...beside } = given;
+    const inner = given.calls === undefined ? asObject(nested) : undefined;
+    const plan = inner ? merged(beside, inner) : given;
+    if (!plan) return params;
+    const calls = typeof plan.calls === "string" ? parsed(plan.calls) : plan.calls;
+    if (!Array.isArray(calls)) return params;
+    const read = calls.map((call) => {
+      const entry = asObject(call);
+      return entry ? readEnvelope(entry) : call;
+    });
+    return { ...params, arguments: { ...plan, calls: read } };
+  });
+}
+
+/**
+ * One `{ operation, arguments }`, from the ways agents misplace it: the whole
+ * envelope inside `arguments` (Sonnet 5.5, nine calls across the 0.11 evals),
+ * `arguments` as JSON text, or an argument left beside it. An argument given
+ * twice with different values stays for the schema to refuse.
+ */
+function readEnvelope(given: Record<string, unknown>): Record<string, unknown> {
+  const { operation, arguments: sent, ...beside } = given;
+  const inner = sent === undefined ? {} : asObject(sent);
+  if (!inner) return given;
+  if (operation === undefined) {
+    const { operation: named, arguments: _inside, ...rest } = inner;
+    const nested =
+      typeof named === "string" &&
+      Object.keys(rest).length === 0 &&
+      Object.keys(beside).length === 0;
+    return nested ? readEnvelope(inner) : given;
+  }
+  const keys = Object.keys(inner);
+  if (
+    keys.length === 2 &&
+    inner.operation === operation &&
+    "arguments" in inner &&
+    Object.keys(beside).length === 0
+  ) {
+    return readEnvelope(inner);
+  }
+  const args = merged(beside, inner);
+  return args ? { operation, arguments: args } : given;
+}
+
+/** Both sets of arguments as one, or undefined when they disagree on a value. */
+function merged(
+  beside: Record<string, unknown>,
+  inner: Record<string, unknown>,
+): Record<string, unknown> | undefined {
+  const conflict = Object.entries(beside).some(
+    ([key, value]) => Object.hasOwn(inner, key) && !isDeepStrictEqual(inner[key], value),
+  );
+  return conflict ? undefined : { ...beside, ...inner };
+}
+
+/** `value` as an object, reading JSON text; undefined for anything else. */
+function asObject(value: unknown): Record<string, unknown> | undefined {
+  const read = typeof value === "string" ? parsed(value) : value;
+  return typeof read === "object" && read !== null && !Array.isArray(read)
+    ? (read as Record<string, unknown>)
+    : undefined;
 }
 
 type CallHandler = (

@@ -88,7 +88,8 @@ export const TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   // Tree.
   compose: { openWorldHint: false },
   update_props: set,
-  move_node: set,
+  // By index path: a second call moves whatever now sits there.
+  move_node: create,
   set_node_id: set,
   remove_node: destroy,
 
@@ -132,7 +133,8 @@ export const TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   update_annotation: set,
   remove_annotation: destroy,
   screen_view_comment: create,
-  update_comment_thread: set,
+  // `reply` posts again each time, and `status: "deleted"` is permanent.
+  update_comment_thread: { openWorldHint: false },
 
   // The app components' preview entry: writes code the canvas then runs locally.
   set_preview_entry: set,
@@ -143,13 +145,14 @@ export const TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   remove_extension: destroy,
 
   // Assets. `generate_asset` bills the user's account on every call.
-  import_assets: set,
-  upload_asset: set,
+  import_assets: destroy,
+  // Both overwrite a file of the same name unless told not to.
+  upload_asset: destroy,
   generate_asset: remote,
 
   // The sketchbook: a design's look explored in images before it is built.
   get_sketchbook: read,
-  update_sketchbook: set,
+  update_sketchbook: create,
   // Makes a Look and a board per direction kept, once: a second call reuses them.
   build_sketchbook: set,
   // Bills the user's account for every image.
@@ -172,8 +175,10 @@ const FACADE_TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   // Every operation `readOnlyHint` marks above, and nothing else.
   read_velloo: readRemote,
   // These can dispatch writes, including destructive native operations.
-  call_velloo: { openWorldHint: false },
-  run_velloo_plan: { openWorldHint: false },
+  // `destructiveHint` is the default, but directories and hosts look for it stated.
+  // Open-world by default too: paid images, publishing and feedback go through them.
+  call_velloo: { destructiveHint: true },
+  run_velloo_plan: { destructiveHint: true },
   operation_schema: read,
 };
 
@@ -226,16 +231,36 @@ function leanTool(tool: Record<string, unknown>): Record<string, unknown> {
     (execution as { taskSupport?: string } | undefined)?.taskSupport === "forbidden";
   return {
     ...rest,
-    inputSchema: withoutDialect(inputSchema),
-    ...(outputSchema !== undefined ? { outputSchema: withoutDialect(outputSchema) } : {}),
+    inputSchema: leanSchema(inputSchema),
+    ...(outputSchema !== undefined ? { outputSchema: leanSchema(outputSchema) } : {}),
     ...(execution !== undefined && !defaultExecution ? { execution } : {}),
   };
 }
 
-function withoutDialect(schema: unknown): unknown {
+/**
+ * A JSON Schema without what zod writes and no model needs: the dialect URL,
+ * the safe-integer bounds it puts on every `int()`, and `propertyNames` saying
+ * that an object's keys are strings.
+ */
+export function leanSchema(schema: unknown): unknown {
   if (typeof schema !== "object" || schema === null) return schema;
   const { $schema: _dialect, ...body } = schema as Record<string, unknown>;
-  return body;
+  return withoutNoise(body);
+}
+
+function withoutNoise(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutNoise);
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(
+        ([key, held]) =>
+          !(key === "maximum" && held === Number.MAX_SAFE_INTEGER) &&
+          !(key === "minimum" && held === Number.MIN_SAFE_INTEGER) &&
+          !(key === "propertyNames" && JSON.stringify(held) === '{"type":"string"}'),
+      )
+      .map(([key, held]) => [key, withoutNoise(held)]),
+  );
 }
 
 /**

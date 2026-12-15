@@ -44,6 +44,8 @@ export function missingDesignInstructions(reason: string): string {
 
 export const OPEN_DESIGN_DEFINITION = {
   name: OPEN_DESIGN_TOOL,
+  title: "Open a project's design",
+  annotations: { destructiveHint: false, idempotentHint: true, openWorldHint: false },
   description:
     "Attach this session to the Velloo design of a project and load the design tools. Pass " +
     "the absolute path of the project you are working in (your current working directory), " +

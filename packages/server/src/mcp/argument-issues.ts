@@ -45,6 +45,11 @@ const MISPLACED: Record<string, Record<string, string>> = {
   },
   component_status: {
     components: "component ids go in `ids`",
+    filter: "it belongs to `list_components`; here, name components in `ids`",
+  },
+  check_components: {
+    screenId:
+      "this mounts the app's components, not a screen; for the ones a screen uses, `component_status { screen }`",
   },
   import_theme: {
     url: "`import_theme` reads a stylesheet from disk and cannot fetch a page; pass the app's CSS file as `cssPath`",

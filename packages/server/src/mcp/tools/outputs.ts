@@ -19,6 +19,8 @@ import { z } from "zod";
  */
 
 const FoundNodeSchema = z.looseObject({
+  /** Only when the search covered every screen. */
+  screenId: z.string().optional(),
   path: z.array(z.number()),
   kind: z.enum(["component", "snippet", "param", "text"]),
   ref: z.string().optional(),
