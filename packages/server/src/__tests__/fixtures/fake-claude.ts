@@ -1,7 +1,8 @@
 /**
  * A stand-in `claude` for the adapter tests: answers `--version`, `--help` and
  * `auth status`, and runs a scripted stream-json session. The prompt picks the
- * script; `FAKE_CLAUDE_MODE` picks a failure; `FAKE_CLAUDE_LOG` records the
+ * script; a message sent mid-turn is read at the next step of a `steps` turn
+ * and after a `drafting` one, echoed as it is read under `--replay-user-messages`; `FAKE_CLAUDE_MODE` picks a failure; `FAKE_CLAUDE_LOG` records the
  * argv and every control response Velloo sends.
  */
 import { appendFileSync, existsSync, writeFileSync } from "node:fs";
@@ -33,6 +34,7 @@ if (args[0] === "--help") {
     "--resume",
   ];
   if (mode !== "old") flags.push("--session-id");
+  if (mode !== "no-replay") flags.push("--replay-user-messages");
   console.log(flags.join("\n"));
   process.exit(0);
 }
@@ -57,6 +59,28 @@ const send = (value: unknown): undefined => {
 };
 const waiting = new Map<string, (response: Record<string, unknown>) => void>();
 let interrupted: (() => void) | null = null;
+const replays = args.includes("--replay-user-messages");
+type Incoming = { uuid?: string; message: { content: unknown } };
+let busy = false;
+const inbox: Incoming[] = [];
+/** A `steps` turn waiting at its next step for a message to read. */
+let atStep: ((m: Incoming) => void) | null = null;
+/** A `drafting` turn waiting for a message to arrive before it finishes. */
+let arrived: (() => void) | null = null;
+
+const echo = (m: Incoming) => {
+  if (replays)
+    send({ type: "user", message: m.message, uuid: m.uuid, isReplay: true, session_id: sessionId });
+};
+
+async function consume(m: Incoming) {
+  busy = true;
+  echo(m);
+  await turn(String(m.message.content));
+  busy = false;
+  const next = inbox.shift();
+  if (next) void consume(next);
+}
 
 const event = (e: unknown) =>
   send({ type: "stream_event", event: e, parent_tool_use_id: null, session_id: sessionId });
@@ -231,6 +255,27 @@ async function turn(prompt: string) {
       parent_tool_use_id: null,
     });
   }
+  if (prompt.includes("steps")) {
+    toolUse("ts", "Bash", { command: "sleep 6" });
+    const steered = await new Promise<Incoming>((resolve) => {
+      atStep = resolve;
+    });
+    send({
+      type: "user",
+      message: { content: [{ type: "tool_result", tool_use_id: "ts", content: "" }] },
+      parent_tool_use_id: null,
+    });
+    echo(steered);
+    text(`Heard: ${String(steered.message.content)}`, []);
+    return result();
+  }
+  if (prompt.includes("drafting")) {
+    await new Promise<void>((resolve) => {
+      arrived = resolve;
+    });
+    text("One, two, three", []);
+    return result();
+  }
   if (prompt.includes("long")) {
     event({ type: "message_start", message: { id: "long" } });
     event({ type: "content_block_start", index: 0, content_block: { type: "text", text: "" } });
@@ -352,7 +397,16 @@ process.stdin.on("data", (chunk) => {
       if (m.response.subtype === "error") log({ controlError: m.response });
       waiting.get(m.response.request_id)?.(m.response.response);
     } else if (m.type === "user") {
-      void turn(String(m.message.content));
+      if (!busy) void consume(m);
+      else if (atStep) {
+        const read = atStep;
+        atStep = null;
+        read(m);
+      } else {
+        inbox.push(m);
+        arrived?.();
+        arrived = null;
+      }
     }
   }
 });

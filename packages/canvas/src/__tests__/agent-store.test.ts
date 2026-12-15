@@ -95,6 +95,30 @@ describe("applying agent frames", () => {
     expect(state.agentTranscripts.s?.turns[0]?.items.map((i) => i.id)).toEqual(["u", "x", "u2"]);
   });
 
+  test("a steered message the agent read in the next turn moves to lead it", () => {
+    const user = (turnId: string, id: string, text: string): AgentEvent => ({
+      event: "item",
+      sessionId: "s",
+      turnId,
+      item: { kind: "user", id, text },
+    });
+    const state = run([
+      user("t1", "u", "go"),
+      {
+        event: "item",
+        sessionId: "s",
+        turnId: "t1",
+        item: { kind: "agent-text", id: "x", text: "Done" },
+      },
+      user("t1", "u2", "in French"),
+      user("t2", "u2", "in French"),
+    ]);
+    expect(state.agentTranscripts.s?.turns.map((t) => t.items.map((i) => i.id))).toEqual([
+      ["u", "x"],
+      ["u2"],
+    ]);
+  });
+
   test("command output keeps a bounded tail", () => {
     const state = run([
       {

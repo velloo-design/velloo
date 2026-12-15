@@ -198,6 +198,23 @@ function patchItem(item: AgentItem, field: "text" | "output", delta: string): Ag
   return item;
 }
 
+/** A person's message the agent read in a later turn than it was sent into leaves the earlier one. */
+function movedOut(
+  t: AgentTranscript,
+  event: Extract<AgentEvent, { event: "item" }>,
+): AgentTranscript {
+  if (event.item.kind !== "user") return t;
+  const { id } = event.item;
+  const from = t.turns.find(
+    (turn) => turn.id !== event.turnId && turn.items.some((i) => i.id === id),
+  );
+  if (!from) return t;
+  return withTurn(t, from.id, (turn) => ({
+    ...turn,
+    items: turn.items.filter((i) => i.id !== id),
+  }));
+}
+
 function withTurn(
   t: AgentTranscript,
   turnId: string,
@@ -255,7 +272,7 @@ export function applyAgentEvent(
     case "item":
       return put(
         event.sessionId,
-        withTurn(transcript(event.sessionId), event.turnId, (turn) => {
+        withTurn(movedOut(transcript(event.sessionId), event), event.turnId, (turn) => {
           const index = turn.items.findIndex((i) => i.id === event.item.id);
           const items =
             index >= 0

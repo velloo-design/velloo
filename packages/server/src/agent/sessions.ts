@@ -374,7 +374,7 @@ export class AgentSessionManager {
       const info = this.known.get(s.adapter.id) ?? (await this.infoFor(s.adapter));
       const followUp = info?.capabilities.followUp ?? "none";
       if (followUp === "steer" && s.conn.steer && running !== "pending") {
-        await s.conn.steer(running, text);
+        await s.conn.steer(running, text, userItem.id);
         this.putItem(s, running, userItem);
         return { mode: "steered", turnId: running };
       }
@@ -738,6 +738,20 @@ export class AgentSessionManager {
       },
       item: (turnId, item) => {
         if (live()) this.putItem(s, turnId, item);
+      },
+      steerRead: (itemId, turnId) => {
+        if (!live()) return;
+        const from = s.turns.find((t) => t.id !== turnId && t.items.some((i) => i.id === itemId));
+        const item = from?.items.find((i) => i.id === itemId);
+        if (!from || !item) return;
+        // Read too late to join its turn, it leads the turn that answers it.
+        from.items = from.items.filter((i) => i.id !== itemId);
+        const turn = this.ensureTurn(s, turnId);
+        turn.items = turn.items.some((i) => i.kind === "user")
+          ? [...turn.items, item]
+          : [item, ...turn.items];
+        this.emit({ event: "item", sessionId: id, turnId, item });
+        this.scheduleSave(s);
       },
       delta: (turnId, itemId, field, delta) => {
         if (!live()) return;

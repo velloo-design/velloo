@@ -39,6 +39,9 @@ const INSTALL =
   "Install Claude Code (`curl -fsSL https://claude.ai/install.sh | bash` or `npm install -g @anthropic-ai/claude-code`), then check again.";
 const UPGRADE = "Update Claude Code (`claude update`), then check again.";
 
+/** Echoes each message from stdin as Claude reads it, which is what lets a session be steered. */
+const REPLAY_FLAG = "--replay-user-messages";
+
 /** Flags a session can't run without; checked against the installed CLI's own help. */
 const REQUIRED_FLAGS = [
   "--input-format",
@@ -86,7 +89,9 @@ export interface ClaudeAdapterOptions {
 export class ClaudeCodeAdapter implements AgentAdapter {
   readonly id = "claude-code";
   readonly label = LABEL;
-  private readonly compat = new Map<string, Promise<string[] | null>>();
+  private readonly compat = new Map<string, Promise<string | null>>();
+  /** The last Claude Code found here can be steered: it echoes what it reads. */
+  private replays = false;
 
   constructor(private readonly options: ClaudeAdapterOptions = {}) {}
 
@@ -113,7 +118,13 @@ export class ClaudeCodeAdapter implements AgentAdapter {
         message: "`claude --version` didn't answer. Check that Claude Code runs in a terminal.",
       };
     }
-    const missing = await this.missingFlags(command, version);
+    const help = await this.help(command, version);
+    const missing = help === null ? null : REQUIRED_FLAGS.filter((flag) => !help.includes(flag));
+    this.replays = help?.includes(REPLAY_FLAG) ?? false;
+    const capabilities: AgentCapabilities = {
+      ...CAPABILITIES,
+      followUp: this.replays ? "steer" : "queue",
+    };
     if (missing === null || missing.length > 0) {
       return {
         ...base,
@@ -132,6 +143,7 @@ export class ClaudeCodeAdapter implements AgentAdapter {
     if (auth.loggedIn === false) {
       return {
         ...base,
+        capabilities,
         status: "logged-out",
         version,
         message:
@@ -144,7 +156,7 @@ export class ClaudeCodeAdapter implements AgentAdapter {
         : auth.authMethod === "apiKey" || auth.authMethod === "api_key"
           ? "API key"
           : undefined;
-    return { ...base, status: "ready", version, ...(account ? { account } : {}) };
+    return { ...base, capabilities, status: "ready", version, ...(account ? { account } : {}) };
   }
 
   async start(launch: AgentLaunch, sink: AgentSink): Promise<AgentConnection> {
@@ -158,6 +170,7 @@ export class ClaudeCodeAdapter implements AgentAdapter {
       command,
       found ? { ...launch, cwd: found.cwd } : launch,
       sink,
+      this.replays,
     );
     await session.open();
     // Claude Code doesn't replay a resumed conversation, so a session started
@@ -176,15 +189,15 @@ export class ClaudeCodeAdapter implements AgentAdapter {
     if (found) await deleteClaudeSession(found);
   }
 
-  /** Which required flags this version lacks, read once per version from its help. */
-  private missingFlags(command: string[], version: string): Promise<string[] | null> {
+  /** This version's help, read once per version, for the flags it has. */
+  private help(command: string[], version: string): Promise<string | null> {
     const key = `${command.join(" ")}@${version}`;
     let cached = this.compat.get(key);
     if (!cached) {
       cached = runOnce([...command, "--help"]).then((help) => {
         // A probe that failed (a slow first run, say) is asked again next time.
         if (help === null) this.compat.delete(key);
-        return help === null ? null : REQUIRED_FLAGS.filter((flag) => !help.includes(flag));
+        return help;
       });
       this.compat.set(key, cached);
     }
@@ -310,12 +323,33 @@ class ClaudeSession implements AgentConnection {
   private models: (AgentModelOption & { resolved?: string })[] = [];
   private model: string | undefined;
   private mode: string | undefined;
+  /** Messages steered in that Claude hasn't read yet: the uuid sent with each, to the item it is. */
+  private readonly unread = new Map<string, string>();
+  /** Offered only by a Claude Code that echoes what it reads (`--replay-user-messages`). */
+  readonly steer?: (turnId: string, text: string, itemId: string) => Promise<void>;
 
   constructor(
     command: string[],
     private readonly launch: AgentLaunch,
     private readonly sink: AgentSink,
+    replays = false,
   ) {
+    // Claude reads a message sent mid-turn at its next step, between tool
+    // calls; one that comes after the last step starts the next turn. Only
+    // its echo says which, so the person's message follows the echo.
+    if (replays) {
+      this.steer = async (_turnId, text, itemId) => {
+        const uuid = crypto.randomUUID();
+        this.unread.set(uuid, itemId);
+        this.proc.write({
+          type: "user",
+          uuid,
+          message: { role: "user", content: text },
+          parent_tool_use_id: null,
+          session_id: this.sessionId,
+        });
+      };
+    }
     this.sessionId = launch.resume ?? crypto.randomUUID();
     const args = [
       ...command,
@@ -328,6 +362,7 @@ class ClaudeSession implements AgentConnection {
       "--include-partial-messages",
       "--permission-prompt-tool",
       "stdio",
+      ...(replays ? [REPLAY_FLAG] : []),
       "--append-system-prompt",
       launch.instructions,
       ...(launch.resume ? [`--resume=${launch.resume}`] : ["--session-id", this.sessionId]),
@@ -724,6 +759,14 @@ class ClaudeSession implements AgentConnection {
   }
 
   private onUser(m: Record<string, unknown>): void {
+    if (m.isReplay === true) {
+      const itemId = typeof m.uuid === "string" ? this.unread.get(m.uuid) : undefined;
+      if (itemId && typeof m.uuid === "string") {
+        this.unread.delete(m.uuid);
+        this.sink.steerRead(itemId, this.currentTurn());
+      }
+      return;
+    }
     const content = asRecord(m.message).content;
     if (!Array.isArray(content)) return;
     const turnId = this.currentTurn();
