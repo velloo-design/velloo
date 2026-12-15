@@ -125,6 +125,9 @@ velloo design bind ~/.velloo/designs/<id>
 velloo design bind ../coda-designs --yes
 ```
 
+On Windows, the suggested commands wrap paths containing spaces in double
+quotes so they can be pasted into Command Prompt.
+
 Binding validates the design, stops its daemon, and records it for this checkout,
 keeping its name (or the one `--name` gives it) and its application's place within the checkout (so a
 monorepo's `apps/web` still resolves). A design has one checkout at a time; bind

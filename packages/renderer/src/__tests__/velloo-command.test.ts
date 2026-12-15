@@ -93,19 +93,33 @@ describe("startedFromPackageRunner", () => {
 
 describe("shellArg", () => {
   test("leaves a plain path unquoted", () => {
-    expect(shellArg("/Users/a/web-app_1/.design")).toBe("/Users/a/web-app_1/.design");
+    expect(shellArg("/Users/a/web-app_1/.design", "linux")).toBe("/Users/a/web-app_1/.design");
   });
 
   test("quotes a path with a space", () => {
-    expect(shellArg("/Users/a/My Designs/web")).toBe("'/Users/a/My Designs/web'");
+    expect(shellArg("/Users/a/My Designs/web", "linux")).toBe("'/Users/a/My Designs/web'");
   });
 
   test("escapes an embedded single quote", () => {
-    expect(shellArg("/Users/a/Bob's designs")).toBe("'/Users/a/Bob'\\''s designs'");
+    expect(shellArg("/Users/a/Bob's designs", "linux")).toBe("'/Users/a/Bob'\\''s designs'");
   });
 
   test("quotes shell metacharacters and the empty string", () => {
-    expect(shellArg("/tmp/a$(id)&b")).toBe("'/tmp/a$(id)&b'");
-    expect(shellArg("")).toBe("''");
+    expect(shellArg("/tmp/a$(id)&b", "linux")).toBe("'/tmp/a$(id)&b'");
+    expect(shellArg("", "linux")).toBe("''");
+  });
+
+  test("leaves a plain Windows path unquoted", () => {
+    expect(shellArg("C:\\Users\\a\\web", "win32")).toBe("C:\\Users\\a\\web");
+  });
+
+  test("double-quotes Windows paths with spaces or shell metacharacters", () => {
+    expect(shellArg("C:\\My Designs\\web", "win32")).toBe('"C:\\My Designs\\web"');
+    expect(shellArg("C:\\R&D\\web", "win32")).toBe('"C:\\R&D\\web"');
+  });
+
+  test("preserves trailing backslashes in a quoted Windows path", () => {
+    expect(shellArg("C:\\My Designs\\", "win32")).toBe('"C:\\My Designs\\\\"');
+    expect(shellArg("C:\\My Designs\\\\", "win32")).toBe('"C:\\My Designs\\\\\\\\"');
   });
 });

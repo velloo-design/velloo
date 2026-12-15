@@ -12,7 +12,7 @@ import {
 import { mkdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { vellooCommand } from "@velloo/renderer/velloo-command";
+import { shellArg, vellooCommand } from "@velloo/renderer/velloo-command";
 import { CURRENT_SCHEMA_VERSION, schemaVersionOf } from "@velloo/schema";
 import { writeJsonAtomic } from "@velloo/server";
 import { z } from "zod";
@@ -151,7 +151,7 @@ export function assertFolderFormatCurrent(root: string): void {
       ? `velloo: ${root} uses design-folder schema version ${found}, but this velloo ` +
         `only knows version ${CURRENT_SCHEMA_VERSION}. Upgrade velloo to open it.`
       : `velloo: ${root} uses design-folder schema version ${found} ` +
-        `(current: ${CURRENT_SCHEMA_VERSION}). Run \`velloo upgrade ${root}\` to migrate it.`;
+        `(current: ${CURRENT_SCHEMA_VERSION}). Run \`velloo upgrade ${shellArg(root)}\` to migrate it.`;
   throw new DesignFolderFormatError(message, root, found, CURRENT_SCHEMA_VERSION);
 }
 

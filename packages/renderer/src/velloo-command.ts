@@ -25,13 +25,18 @@ export function vellooCommand(subcommand: string, env: VellooCommandEnv = liveEn
 }
 
 /**
- * A value as one argument of a command a person pastes into a shell: left as
- * is when it holds only characters no shell treats specially, else wrapped in
- * single quotes with each embedded `'` written as `'\''`. These are POSIX
- * quoting rules; Windows shells (cmd, PowerShell) quote differently, so on
- * Windows a path with a space or metacharacter may still need adjusting.
+ * Quote a path argument for a command hint. On Windows, use double quotes
+ * for cmd.exe and preserve trailing backslashes before the closing quote.
+ * Elsewhere, use POSIX single quoting.
  */
-export function shellArg(value: string): string {
+export function shellArg(value: string, platform: NodeJS.Platform = process.platform): string {
+  if (platform === "win32") {
+    if (/^[A-Za-z0-9_@+=:,./\\~-]+$/.test(value)) return value;
+    let suffixStart = value.length;
+    while (suffixStart > 0 && value[suffixStart - 1] === "\\") suffixStart--;
+    const trailingBackslashes = value.slice(suffixStart);
+    return `"${value}${trailingBackslashes}"`;
+  }
   if (/^[A-Za-z0-9_@%+=:,./~-]+$/.test(value)) return value;
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
