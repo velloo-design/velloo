@@ -10,6 +10,12 @@ export interface DocumentOptions {
   bodyHtml: string;
   /** Snapshot CSS (pre-compiled Tailwind output). */
   snapshotCss: string;
+  /**
+   * Where the same CSS is served, linked in its place. A canvas frame names
+   * one URL for every document on the board, so the browser parses the sheet
+   * once; a document that must stand alone (a capture, an export) inlines it.
+   */
+  snapshotCssHref?: string | undefined;
   /** Theme override CSS — ":root { --color-... }" rules. */
   themeCss: string;
   /**
@@ -100,6 +106,7 @@ export function buildDocument(opts: DocumentOptions): string {
     viewport,
     bodyHtml,
     snapshotCss,
+    snapshotCssHref,
     themeCss,
     adapterCss,
     customCss,
@@ -179,7 +186,7 @@ export function buildDocument(opts: DocumentOptions): string {
     <meta charset="utf-8" />${baseHref ? `\n    <base href="${escapeHtml(baseHref)}" />` : ""}
     <meta name="viewport" content="width=${viewport.w}, initial-scale=1" />
     <title>${escapeHtml(title)}</title>${fontLinks}${hostStyles}
-    <style>${snapshotCss}</style>
+    ${snapshotCssHref ? `<link rel="stylesheet" href="${escapeHtml(snapshotCssHref)}" />` : `<style>${snapshotCss}</style>`}
     <style>${neutralizeCssText(themeCss)}</style>${adapterStyle}${customStyle}${appStyle}
   </head>
   <body ${antiAutofill}>${body}${runtime}${live}${canvas}</body>

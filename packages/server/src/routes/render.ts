@@ -33,6 +33,7 @@ import { canvasOriginsOf } from "../render-origin.ts";
 import { appStylesheetFor } from "../repo/app-stylesheet.ts";
 import { proposalTheme } from "../sketchbook/sketchbook.ts";
 import { classNamesIn, specimenScreen } from "../specimen.ts";
+import { StylesheetStore } from "../styles/stylesheet-store.ts";
 import type { TailwindJit } from "../styles/tailwind-jit.ts";
 import { surfaceComponent } from "../surface-component.ts";
 import { renderErrorDocument } from "./render-error.ts";
@@ -87,6 +88,21 @@ export function createRenderRouter(
   canvasBundler: CanvasBundler,
 ): Hono {
   const r = new Hono();
+  const stylesheets = new StylesheetStore();
+
+  /**
+   * The compiled Tailwind sheet every preview links. Named by its content, so
+   * a URL means one sheet forever and the browser can keep it as long as it
+   * likes; one no longer kept is gone, never replaced by another.
+   */
+  r.get("/stylesheet/:file", (c) => {
+    const css = stylesheets.get(c.req.param("file"));
+    if (css === undefined) return c.text("stylesheet not found", 404);
+    return c.body(css, 200, {
+      "Content-Type": "text/css; charset=utf-8",
+      "Cache-Control": "public, max-age=31536000, immutable",
+    });
+  });
 
   /**
    * Root-relative live-island bundle URL, or undefined when the folder has
@@ -158,6 +174,7 @@ export function createRenderRouter(
       const { html } = await renderScreen(screen, theme, {
         viewport,
         snapshotCss,
+        snapshotCssHref: `/api/render/stylesheet/${stylesheets.put(snapshotCss)}`,
         registry: registryForScreen(ctx, owner),
         renderPass: renderPassForScreen(ctx, owner, theme, dark),
         snippets: f.snippets,
