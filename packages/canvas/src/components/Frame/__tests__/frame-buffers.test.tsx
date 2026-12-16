@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { Frame as FrameT } from "@velloo/schema";
-import { domSuite, interact, mount } from "../../../__tests__/dom.ts";
+import { domSuite, interact, mount, TEST_RENDER_ORIGIN } from "../../../__tests__/dom.ts";
 import { type FakeServer, screenFixture, serveFolder } from "../../../__tests__/fake-server.ts";
 
 /**
@@ -18,6 +18,7 @@ mock.module("../../../toast.ts", () => ({
 
 const { Frame } = await import("../../Frame.tsx");
 const { useCanvas } = await import("../../../store.ts");
+const { setRenderOrigin } = await import("../../../render-origin.ts");
 
 const frame: FrameT = { id: "f1", screen: "home", x: 0, y: 0, w: 400, h: 300 } as FrameT;
 
@@ -74,6 +75,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  setRenderOrigin(TEST_RENDER_ORIGIN);
   for (const view of views.splice(0)) await view.unmount();
   server.restore();
 });
@@ -166,5 +168,46 @@ domSuite("measured frame chrome", () => {
     views.pop();
     await view.unmount();
     expect(useCanvas.getState().frameInsets.f1).toBeUndefined();
+  });
+  // A frame gives its document up when it is far from the view, or while the
+  // daemon is between ports; both are `live` going false.
+  const giveUp = () => interact(() => setRenderOrigin(null));
+  const comeBack = () => interact(() => setRenderOrigin(TEST_RENDER_ORIGIN));
+  const pending = (host: HTMLElement) => host.querySelector('[role="status"]');
+
+  test("a frame that gave its document up covers the reload until it lands", async () => {
+    const { host } = await mountFrame();
+    await load(front(host) as HTMLIFrameElement);
+    expect(pending(host)).toBeNull();
+    await giveUp();
+    expect(iframes(host)).toHaveLength(0);
+    await comeBack();
+    expect(iframes(host)).toHaveLength(1);
+    expect(pending(host)).not.toBeNull();
+    await load(front(host) as HTMLIFrameElement);
+    expect(pending(host)).toBeNull();
+  });
+
+  test("an edit while the frame is away loads one document when it comes back", async () => {
+    const { host } = await mountFrame();
+    await load(front(host) as HTMLIFrameElement);
+    const before = frontSrc(host);
+    await giveUp();
+    await interact(() => useCanvas.setState({ screenVersions: { home: 1 } }));
+    await comeBack();
+    expect(iframes(host)).toHaveLength(1);
+    expect(frontSrc(host)).not.toBe(before as string);
+    expect(frontSrc(host)).toContain("v=1.");
+  });
+
+  test("a reload in flight when the frame went away is the one it comes back to", async () => {
+    const { host } = await mountFrame();
+    await load(front(host) as HTMLIFrameElement);
+    await interact(() => useCanvas.setState({ screenVersions: { home: 1 } }));
+    const inFlight = back(host)?.getAttribute("src") as string;
+    await giveUp();
+    await comeBack();
+    expect(iframes(host)).toHaveLength(1);
+    expect(frontSrc(host)).toBe(inFlight);
   });
 });

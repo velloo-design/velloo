@@ -26,6 +26,12 @@ import { PendingRender } from "./PendingRender.tsx";
 const FRAME_CHROME_ALLOWANCE = 60;
 /** Past any frame chrome at MIN_ZOOM (0.1), where a 40px row reaches 400px. */
 const FRAME_CLIP_MARGIN = "1000px";
+/**
+ * Skipping off-screen frames needs that margin: without it (Safari has none)
+ * the paint containment clips the header off every frame below the top row.
+ */
+const SKIP_OFFSCREEN =
+  typeof CSS !== "undefined" && CSS.supports("overflow-clip-margin", FRAME_CLIP_MARGIN);
 
 interface FrameProps {
   boardId: string;
@@ -196,13 +202,15 @@ export const Frame = memo(function Frame({
         // frame's header on the board — tens of thousands of nodes. The
         // intrinsic size is the frame's own, since the board's load-ahead
         // observes this box while its content is skipped.
-        contentVisibility: "auto",
-        containIntrinsicSize: `auto ${w}px auto ${h + FRAME_CHROME_ALLOWANCE}px`,
         // `auto` brings paint containment, which clips to this box — and the
         // counter-scaled header and preset row reach past it, by their own
         // height × (1 / zoom). A fixed margin: Chrome computes one built from
         // `var(--canvas-zoom)` as 0.
-        overflowClipMargin: FRAME_CLIP_MARGIN,
+        ...(SKIP_OFFSCREEN && {
+          contentVisibility: "auto",
+          containIntrinsicSize: `auto ${w}px auto ${h + FRAME_CHROME_ALLOWANCE}px`,
+          overflowClipMargin: FRAME_CLIP_MARGIN,
+        }),
       }}
       ref={frameRootRef}
       data-frame-id={frame.id}
