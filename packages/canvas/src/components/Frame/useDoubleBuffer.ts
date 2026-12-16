@@ -15,7 +15,12 @@ function scrollHint(saved: ScrollPos | null): string {
   return `#velloo-scroll=${Math.round(Math.max(0, saved.x))},${Math.round(Math.max(0, saved.y))}`;
 }
 
-export function useDoubleBuffer(src: string, savedScrollRef: RefObject<ScrollPos | null>) {
+export function useDoubleBuffer(
+  src: string,
+  savedScrollRef: RefObject<ScrollPos | null>,
+  /** False while the frame holds no document; it comes back where it was. */
+  live = true,
+) {
   const slotARef = useRef<HTMLIFrameElement>(null);
   const slotBRef = useRef<HTMLIFrameElement>(null);
   const [buffers, setBuffers] = useState<{
@@ -49,6 +54,24 @@ export function useDoubleBuffer(src: string, savedScrollRef: RefObject<ScrollPos
       return { ...b, srcs, hints };
     });
   }, [src, savedScrollRef]);
+
+  // A frame that gave its document up comes back scrolled where it was left:
+  // the visible slot's next load carries the offset, set while no iframe is
+  // mounted so the fragment change navigates nothing. One slot survives: the
+  // newest src, so a reload that was still in flight is not lost — with no
+  // document on screen there is no old render left to keep painted.
+  useEffect(() => {
+    if (live) return;
+    setBuffers((b) => {
+      const back = (1 - b.front) as Slot;
+      const keep = b.srcs[back] === null ? b.front : back;
+      const srcs: [string | null, string | null] = [null, null];
+      srcs[keep] = b.srcs[keep];
+      const hints: [string, string] = [...b.hints];
+      hints[keep] = scrollHint(savedScrollRef.current);
+      return { srcs, hints, front: keep };
+    });
+  }, [live, savedScrollRef]);
 
   /**
    * A slot's `load`. Returns true when it was the visible slot's first paint
