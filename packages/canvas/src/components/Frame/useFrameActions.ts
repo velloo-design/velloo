@@ -1,8 +1,9 @@
 import type { Frame as FrameT, ViewportPreset } from "@velloo/schema";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { type BoardMeta, mutate } from "../../api.ts";
 import { useCanvas } from "../../store.ts";
-import { pushToast, toastError } from "../../toast.ts";
+import { toastError } from "../../toast.ts";
+import { openFrameDialog, reportFrameMove } from "./FrameDialogs.tsx";
 
 /** Stable empty list so the summary-boards selector doesn't re-render every tick. */
 const EMPTY_BOARDS: BoardMeta[] = [];
@@ -22,9 +23,6 @@ export function useFrameActions({
   // Move targets come from the summary (every live board), not `boards` — that
   // cache only holds boards the canvas has opened.
   const summaryBoards = useCanvas((s) => s.design?.boards ?? EMPTY_BOARDS);
-  const [confirmRemove, setConfirmRemove] = useState(false);
-  // Non-null while the "new board" dialog is open; holds the draft name.
-  const [newBoardName, setNewBoardName] = useState<string | null>(null);
 
   const updateFrame = (patch: Parameters<typeof mutate.updateFrame>[0]["patch"], what: string) => {
     void mutate
@@ -86,13 +84,6 @@ export function useFrameActions({
     }
   };
 
-  const doRemove = () => {
-    setConfirmRemove(false);
-    void mutate
-      .removeFrame({ boardId, frameId: frame.id })
-      .catch((err) => toastError(err, "Could not remove frame"));
-  };
-
   const onExport = () => {
     useCanvas.getState().setExportTarget({ kind: "frame", id: frame.id, name: frameLabel });
   };
@@ -122,40 +113,12 @@ export function useFrameActions({
     [summaryBoards, boardId],
   );
 
-  // The frame leaves the board you're looking at, so the toast is the only
-  // trace of where it went — and the way back to it.
-  const reportMove = (toBoardId: string, boardName: string) => {
-    pushToast({
-      kind: "info",
-      message: `Moved "${frameLabel}" to "${boardName}"`,
-      action: {
-        label: "Open board",
-        onClick: () => void useCanvas.getState().selectBoard(toBoardId),
-      },
-    });
-  };
-
   const onMoveToBoard = (toBoardId: string) => {
     const name = moveTargets.find((b) => b.id === toBoardId)?.name ?? toBoardId;
     void mutate
       .moveFrame({ boardId, frameId: frame.id, toBoardId })
-      .then(() => reportMove(toBoardId, name))
+      .then(() => reportFrameMove(frameLabel, toBoardId, name))
       .catch((err) => toastError(err, "Could not move frame"));
-  };
-
-  const submitNewBoard = async () => {
-    const name = newBoardName?.trim();
-    if (!name) return;
-    setNewBoardName(null);
-    try {
-      const { boardId: toBoardId } = await mutate.addBoard({ name });
-      await mutate.moveFrame({ boardId, frameId: frame.id, toBoardId });
-      // The new board only reaches the sidebar through the summary.
-      await useCanvas.getState().refreshDesignSummary();
-      reportMove(toBoardId, name);
-    } catch (err) {
-      toastError(err, "Could not move frame to a new board");
-    }
   };
 
   return {
@@ -169,12 +132,14 @@ export function useFrameActions({
     onAddSibling,
     moveTargets,
     onMoveToBoard,
-    confirmRemove,
-    requestRemove: () => setConfirmRemove(true),
-    cancelRemove: () => setConfirmRemove(false),
-    doRemove,
-    newBoardName,
-    setNewBoardName,
-    submitNewBoard,
+    requestRemove: () =>
+      openFrameDialog({ kind: "remove", boardId, frameId: frame.id, label: frameLabel }),
+    requestMoveToNewBoard: () =>
+      openFrameDialog({
+        kind: "move-to-new-board",
+        boardId,
+        frameId: frame.id,
+        label: frameLabel,
+      }),
   };
 }

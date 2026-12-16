@@ -6,6 +6,7 @@ import { useCanvas } from "../store.ts";
 import { useViewportPresets } from "../viewport-presets.ts";
 import { CommentPinsLayer } from "./CommentPinsLayer.tsx";
 import { FlowLayer } from "./FlowLayer.tsx";
+import { FrameDialogs } from "./Frame/FrameDialogs.tsx";
 import { Frame } from "./Frame.tsx";
 import { NodeHud } from "./hud/NodeHud.tsx";
 import { SelectionLayer } from "./hud/SelectionLayer.tsx";
@@ -320,6 +321,7 @@ export function Board({ board }: BoardProps) {
         <CommentPinsLayer />
       </BoardWorld>
       <NodeHud />
+      <FrameDialogs />
     </div>
   );
 }

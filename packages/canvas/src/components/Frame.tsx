@@ -1,10 +1,9 @@
-import { type Frame as FrameT, MAX_BOARD_NAME_LENGTH, type ViewportPreset } from "@velloo/schema";
+import type { Frame as FrameT, ViewportPreset } from "@velloo/schema";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { frameRenderSrc } from "../frame-render-src.ts";
 import type { IframeChannel } from "../iframe-channel.ts";
 import { useRenderOrigin } from "../render-origin.ts";
 import { useCanvas } from "../store.ts";
-import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { useAnchoredPaths } from "./Frame/anchored-paths.ts";
 import { FlowHandle } from "./Frame/FlowHandle.tsx";
 import { FrameHeader, isCompactChrome } from "./Frame/FrameHeader.tsx";
@@ -19,7 +18,6 @@ import { useIframeOverrides } from "./Frame/useIframeOverrides.ts";
 import { useNearViewport } from "./Frame/useNearViewport.ts";
 import { useSketchbookActions } from "./Frame/useSketchbookActions.ts";
 import { Loading } from "./Loading.tsx";
-import { NameDialog } from "./NameDialog.tsx";
 import { PendingRender } from "./PendingRender.tsx";
 
 /** The header and preset rows' height, about, for a skipped frame's size. */
@@ -253,7 +251,7 @@ export const Frame = memo(function Frame({
             onRename={actions.onRename}
             moveTargets={actions.moveTargets}
             onMoveToBoard={actions.onMoveToBoard}
-            onMoveToNewBoard={() => actions.setNewBoardName(frameLabel)}
+            onMoveToNewBoard={actions.requestMoveToNewBoard}
             sketchbook={sketchbookActions}
           />
         </div>
@@ -337,27 +335,6 @@ export const Frame = memo(function Frame({
           <FrameViewportPresets frame={frame} presets={presets} onPick={actions.onPickPreset} />
         </div>
       </div>
-
-      <ConfirmDialog
-        open={actions.confirmRemove}
-        title="Remove frame"
-        description={`Remove this placement of "${frameLabel}" from the board? The underlying screen stays — only this frame is removed. You can put it back with ⌘Z.`}
-        confirmLabel="Remove"
-        onConfirm={actions.doRemove}
-        onCancel={actions.cancelRemove}
-      />
-
-      <NameDialog
-        open={actions.newBoardName !== null}
-        title="Move to a new board"
-        placeholder="Board name"
-        submitLabel="Create and move"
-        maxLength={MAX_BOARD_NAME_LENGTH}
-        value={actions.newBoardName ?? ""}
-        onValueChange={actions.setNewBoardName}
-        onSubmit={() => void actions.submitNewBoard()}
-        onCancel={() => actions.setNewBoardName(null)}
-      />
     </div>
   );
 });
