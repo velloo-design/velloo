@@ -14,14 +14,18 @@ import { type TestContext, testContext } from "../testing/design-folder.ts";
  * browser is told to keep it.
  */
 
-let t: TestContext;
+let t: TestContext | undefined;
 let app: ReturnType<typeof createApp>;
 
-afterEach(() => t.cleanup());
+afterEach(async () => {
+  await t?.cleanup();
+  t = undefined;
+});
 
 async function open(): Promise<void> {
-  t = await testContext({ label: "render-stylesheet", screens: { home: true } });
-  const { ctx, root } = t;
+  const opened = await testContext({ label: "render-stylesheet", screens: { home: true } });
+  t = opened;
+  const { ctx, root } = opened;
   app = createApp(
     () => ctx,
     new TailwindJit(ctx.defaultProvider, join(root, "screens")),
