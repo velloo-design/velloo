@@ -541,7 +541,7 @@ export async function publishDesign(
   if (health.status === "unhealthy") return err(cloudUnhealthy(health.detail));
   // What this account's plan lets one publish hold, so a bundle that won't fit
   // says so before a minute of captures rather than after.
-  const limits = await fetchPublishLimits(cloud.baseUrl, cloud.token);
+  const limits = await fetchPublishLimits(cloud.baseUrl, cloud.token, request.teamId);
 
   if (design.screens.size === 0) return err(noScreens(root));
 
@@ -566,6 +566,8 @@ export async function publishDesign(
   const form = new FormData();
   let bundleFiles = 0;
   let bundleBytes = 0;
+  /** Raster images, which the cloud may recompress: its byte limit counts what it stores. */
+  let rasterBytes = 0;
 
   /**
    * Every bundle file goes through here because a **zero-byte part loses its
@@ -583,8 +585,10 @@ export async function publishDesign(
     }
     form.append("file", new File([data], path, type ? { type } : undefined));
     bundleFiles += 1;
-    bundleBytes +=
+    const size =
       typeof data === "string" ? new TextEncoder().encode(data).byteLength : data.byteLength;
+    bundleBytes += size;
+    if (RASTER.test(path)) rasterBytes += size;
     return true;
   };
 
@@ -1077,7 +1081,7 @@ export async function publishDesign(
   // Exactly what the cloud will count, before anything is sent.
   const over = overLimits(limits, {
     files: bundleFiles,
-    bytes: bundleBytes,
+    storedAsIsBytes: bundleBytes - rasterBytes,
     designNodes: jsonNodeCount(designDoc),
     frozenFiles: frozenFiles.size,
     previews: shots?.files.length ?? 0,
@@ -1160,6 +1164,8 @@ export function describeUploadProgress(progress: UploadProgress): string {
   }
 }
 
+const RASTER = /\.(?:png|jpe?g|webp)$/i;
+
 /** The design's own files a bundle names: images, fonts, anything under `/assets/`. */
 const ASSET_RE = /\/assets\/[A-Za-z0-9._@\-/]+/g;
 
@@ -1190,7 +1196,8 @@ export function overLimits(
   limits: PublishLimits,
   bundle: {
     files: number;
-    bytes: number;
+    /** Bytes of every file the cloud stores as it is sent: all but raster images, which it may recompress. */
+    storedAsIsBytes: number;
     designNodes: number;
     frozenFiles: number;
     previews: number;
@@ -1199,8 +1206,8 @@ export function overLimits(
   if (limits.maxFiles !== undefined && bundle.files > limits.maxFiles) {
     return `this publish is ${bundle.files} files — ${bundle.frozenFiles} pages and stylesheets of screens drawn with the app's own components, ${bundle.previews} previews and ${bundle.files - bundle.frozenFiles - bundle.previews} more — and the cloud takes at most ${limits.maxFiles}. Publish fewer boards at once.`;
   }
-  if (limits.maxPublishBytes !== undefined && bundle.bytes > limits.maxPublishBytes) {
-    return `this publish is ${formatBytes(bundle.bytes)}, over your plan's ${formatBytes(limits.maxPublishBytes)} — publish fewer boards at once, trim assets, or upgrade.`;
+  if (limits.maxPublishBytes !== undefined && bundle.storedAsIsBytes > limits.maxPublishBytes) {
+    return `this publish is ${formatBytes(bundle.storedAsIsBytes)} before its images, over your plan's ${formatBytes(limits.maxPublishBytes)} — publish fewer boards at once, trim assets, or upgrade.`;
   }
   if (limits.maxJsonNodes !== undefined && bundle.designNodes > limits.maxJsonNodes) {
     return `this publish's design.json holds ${bundle.designNodes} values and the cloud reads at most ${limits.maxJsonNodes} — publish fewer boards at once.`;

@@ -145,15 +145,25 @@ export async function checkCloudHealth(baseUrl: string): Promise<CloudHealth> {
 }
 
 /**
- * What one publish may hold on this account's plan, as the cloud states it.
+ * What one publish may hold on the plan of the team it goes to (the account's
+ * own without one), as the cloud states it.
  * Empty when the cloud says nothing — an older one, or a stand-in — and then
  * the cloud's own checks on upload are the only ones.
  */
-export async function fetchPublishLimits(baseUrl: string, token: string): Promise<PublishLimits> {
-  const limits = await cloudFetch(`${baseUrl}/v1/publish/limits`, PublishLimitsResponseSchema, {
-    operation: "reading publish limits",
-    token,
-    timeoutMs: CONFIG_TIMEOUT_MS,
-  });
+export async function fetchPublishLimits(
+  baseUrl: string,
+  token: string,
+  teamId?: string,
+): Promise<PublishLimits> {
+  const team = teamId ? `?team=${encodeURIComponent(teamId)}` : "";
+  const limits = await cloudFetch(
+    `${baseUrl}/v1/publish/limits${team}`,
+    PublishLimitsResponseSchema,
+    {
+      operation: "reading publish limits",
+      token,
+      timeoutMs: CONFIG_TIMEOUT_MS,
+    },
+  );
   return limits.ok ? limits.value : {};
 }

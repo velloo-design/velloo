@@ -32,16 +32,35 @@ test("the limits are the cloud's, read with the caller's token", async () => {
   expect(auth as string | null).toBe("Bearer tok");
 });
 
+test("the limits asked for are those of the team the publish goes to", async () => {
+  let asked = "";
+  const url = cloud((req) => {
+    asked = new URL(req.url).search;
+    return Response.json({});
+  });
+  await fetchPublishLimits(url, "tok", "8f6b7c1e-0000-4000-8000-000000000000");
+  expect(asked).toBe("?team=8f6b7c1e-0000-4000-8000-000000000000");
+});
+
 test("a cloud that states none leaves every check to its own upload", async () => {
   const url = cloud(() => new Response("not found", { status: 404 }));
   expect(await fetchPublishLimits(url, "tok")).toEqual({});
   expect(
-    overLimits({}, { files: 10_000, bytes: 1e12, designNodes: 1e9, frozenFiles: 0, previews: 0 }),
+    overLimits(
+      {},
+      { files: 10_000, storedAsIsBytes: 1e12, designNodes: 1e9, frozenFiles: 0, previews: 0 },
+    ),
   ).toBeNull();
 });
 
 test("a bundle over a stated limit says which, and what it is made of", () => {
-  const bundle = { files: 945, bytes: 30e6, designNodes: 90_000, frozenFiles: 810, previews: 120 };
+  const bundle = {
+    files: 945,
+    storedAsIsBytes: 30e6,
+    designNodes: 90_000,
+    frozenFiles: 810,
+    previews: 120,
+  };
   const files = overLimits({ maxFiles: 500 }, bundle);
   expect(files).toContain("945 files");
   expect(files).toContain("810 pages and stylesheets");
