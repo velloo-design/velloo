@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { createLoadQueue, type LoadView } from "../load-queue.ts";
+import { createBoardLoads, createLoadQueue, type LoadView } from "../load-queue.ts";
 
 /**
  * Zooming into a board puts a screenful of frames near the view at once. They
@@ -79,4 +79,25 @@ test("at an overview only the frames nearest the pointer may hold a page", async
   q.refocus();
   await settle();
   expect(allowed("a", "d")).toEqual(["a", "d"]);
+});
+
+test("a board loads nearest its pointer, else the middle of its view", async () => {
+  const loads = createBoardLoads(() => false, 1);
+  for (const [id, x] of [
+    ["left", 0],
+    ["middle", 500],
+    ["right", 1000],
+  ] as const)
+    loads.queue.update(id, { x, y: 0, w: 100, h: 100 }, true);
+  const allowed = () => ["left", "middle", "right"].filter((id) => loads.queue.mayLoad(id));
+
+  loads.setCenter(() => ({ x: 550, y: 50 }));
+  loads.refocus();
+  await settle();
+  expect(allowed()).toEqual(["middle"]);
+
+  loads.queue.setLoaded("middle", true);
+  loads.setPointer({ x: 1050, y: 50 });
+  await settle();
+  expect(allowed()).toEqual(["middle", "right"]);
 });

@@ -1,9 +1,7 @@
 import type { Frame as FrameT } from "@velloo/schema";
 import { type RefObject, useEffect } from "react";
-import type { IframeChannel } from "../../iframe-channel.ts";
+import { CHROME_SCALE_SETTLE_MS, type IframeChannel } from "../../iframe-channel.ts";
 import { useCanvas } from "../../store.ts";
-
-const CHROME_SCALE_SETTLE_MS = 120;
 
 /**
  * Push canvas state into the frame's iframe as it changes: selection and
@@ -146,10 +144,7 @@ export function useChannelSync(
       if (s.canvasZoom === prev.canvasZoom) return;
       clearTimeout(timer);
       timer = setTimeout(() => {
-        channelRef.current?.send({
-          type: "setChromeScale",
-          scale: useCanvas.getState().canvasZoom,
-        });
+        channelRef.current?.setChromeScale(useCanvas.getState().canvasZoom);
       }, CHROME_SCALE_SETTLE_MS);
     });
     return () => {

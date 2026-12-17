@@ -19,7 +19,7 @@ mock.module("../../../toast.ts", () => ({
 const { Frame } = await import("../../Frame.tsx");
 const { useCanvas } = await import("../../../store.ts");
 const { setRenderOrigin } = await import("../../../render-origin.ts");
-const { setLoadPointer } = await import("../load-queue.ts");
+const { boardLoads } = await import("../board-loads.ts");
 const { FrameStandIn } = await import("../FrameStandIn.tsx");
 
 const frame: FrameT = { id: "f1", screen: "home", x: 0, y: 0, w: 400, h: 300 } as FrameT;
@@ -95,7 +95,7 @@ domSuite("double-buffered iframes", () => {
 
   test("zoomed out, only the frames nearest the pointer load; the rest wait without animating", async () => {
     useCanvas.setState({ canvasZoom: 0.2 });
-    setLoadPointer({ x: 0, y: 0 });
+    boardLoads.setPointer({ x: 0, y: 0 });
     const hosts: HTMLElement[] = [];
     for (let i = 0; i < 4; i++) {
       const f = { ...frame, id: `f${i}`, x: i * 1000 } as FrameT;
@@ -111,7 +111,7 @@ domSuite("double-buffered iframes", () => {
     expect(far.querySelector("[data-frame-stand-in]")).not.toBeNull();
     // Nothing is loading there, so nothing says it is.
     expect(far.querySelector('[role="status"]')).toBeNull();
-    setLoadPointer(null);
+    boardLoads.setPointer(null);
   });
 
   test("frames whose screen never arrives don't hold the loading turns of the rest", async () => {

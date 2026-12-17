@@ -6,7 +6,7 @@ import { IframeChannel } from "../../iframe-channel.ts";
 import { nodeLocator } from "../../path.ts";
 import { selectedNode } from "../../store/selection.ts";
 import { useCanvas } from "../../store.ts";
-import { setLoadPointer } from "./load-queue.ts";
+import { boardLoads } from "./board-loads.ts";
 import type { ScrollPos } from "./useDoubleBuffer.ts";
 
 interface Options {
@@ -199,7 +199,6 @@ export function useFrameChannel({
         if (anchored.length > 0 || snippets.length > 0) {
           channel.send({ type: "requestRects", paths: anchored, snippetPaths: snippets });
         }
-        channel.send({ type: "setChromeScale", scale: useCanvas.getState().canvasZoom });
         if (s.selection?.screenId === frame.screen) {
           channel.send({ type: "requestComputed", path: s.selection.path });
         }
@@ -231,7 +230,7 @@ export function useFrameChannel({
         const anchorX = iframeRect.left - wrapperRect.left + clientX * scaleX;
         const anchorY = iframeRect.top - wrapperRect.top + clientY * scaleY;
         // What the pinch is over is what to load first.
-        setLoadPointer({
+        boardLoads.setPointer({
           x: (anchorX - state.pan.x) / state.canvasZoom,
           y: (anchorY - state.pan.y) / state.canvasZoom,
         });
@@ -252,6 +251,7 @@ export function useFrameChannel({
         state.setPan({ x: state.pan.x - deltaX, y: state.pan.y - deltaY });
       },
     });
+    channel.setChromeScale(useCanvas.getState().canvasZoom);
     channelRef.current = channel;
     // A freshly promoted back buffer or a hot-reload remount is already loaded;
     // the document is on another origin, so whether it is can't be read — the

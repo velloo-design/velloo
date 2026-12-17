@@ -1,15 +1,6 @@
 import { LoadingMark } from "../Loading.tsx";
 
 /**
- * Below this zoom a frame that has no document yet doesn't start one, but the
- * few nearest the pointer (load-queue.ts): the whole board is in view, every
- * frame is near, and a page per frame is what made an overview of a large
- * board crawl. A frame already showing its page keeps it within the budget of
- * recently seen ones (live-frames.ts).
- */
-export const OVERVIEW_ZOOM = 0.3;
-
-/**
  * What a frame without its page shows: the daemon's picture of the screen
  * where it can take one, else a quiet card the size of the frame. With
  * `loading` the page is on its way, and the picture dims under the loading
