@@ -19,6 +19,8 @@ mock.module("../../../toast.ts", () => ({
 const { Frame } = await import("../../Frame.tsx");
 const { useCanvas } = await import("../../../store.ts");
 const { setRenderOrigin } = await import("../../../render-origin.ts");
+const { setLoadPointer } = await import("../load-queue.ts");
+const { FrameStandIn } = await import("../FrameStandIn.tsx");
 
 const frame: FrameT = { id: "f1", screen: "home", x: 0, y: 0, w: 400, h: 300 } as FrameT;
 
@@ -63,6 +65,7 @@ beforeEach(() => {
     screenVersions: { home: 0 },
     themeVersion: 0,
     wsConnected: true,
+    canvasZoom: 1,
     selection: null,
     hover: null,
     reveal: null,
@@ -81,6 +84,71 @@ afterEach(async () => {
 });
 
 domSuite("double-buffered iframes", () => {
+  test("a document takes the pointer only once it has drawn", async () => {
+    const { host } = await mountFrame();
+    const el = front(host) as HTMLIFrameElement;
+    // Velloo's runtime isn't in a page still loading, so a pan over it stalls.
+    expect(el.style.pointerEvents).toBe("none");
+    await load(el);
+    expect(el.style.pointerEvents).toBe("");
+  });
+
+  test("zoomed out, only the frames nearest the pointer load; the rest wait without animating", async () => {
+    useCanvas.setState({ canvasZoom: 0.2 });
+    setLoadPointer({ x: 0, y: 0 });
+    const hosts: HTMLElement[] = [];
+    for (let i = 0; i < 4; i++) {
+      const f = { ...frame, id: `f${i}`, x: i * 1000 } as FrameT;
+      const view = await mount(
+        <Frame boardId="main" frame={f} frames={[f]} presets={[]} sharedCount={0} />,
+      );
+      views.push(view);
+      hosts.push(view.host);
+    }
+    await interact(() => {});
+    expect(hosts.map((h) => iframes(h).length)).toEqual([1, 1, 1, 0]);
+    const far = hosts[3] as HTMLElement;
+    expect(far.querySelector("[data-frame-stand-in]")).not.toBeNull();
+    // Nothing is loading there, so nothing says it is.
+    expect(far.querySelector('[role="status"]')).toBeNull();
+    setLoadPointer(null);
+  });
+
+  test("frames whose screen never arrives don't hold the loading turns of the rest", async () => {
+    const mountAt = async (f: FrameT) => {
+      const view = await mount(
+        <Frame boardId="main" frame={f} frames={[f]} presets={[]} sharedCount={0} />,
+      );
+      views.push(view);
+      return view.host;
+    };
+    for (let i = 0; i < 4; i++) {
+      await mountAt({ ...frame, id: `missing${i}`, screen: `gone${i}`, x: i * 10 } as FrameT);
+    }
+    const host = await mountAt({ ...frame, id: "real", x: 5000 } as FrameT);
+    await interact(() => {});
+    expect(iframes(host)).toHaveLength(1);
+  });
+
+  test("a picture over a page on its way dims under the loading mark; a still one doesn't", async () => {
+    const loading = await mount(<FrameStandIn picture="/p.jpg" loading />);
+    views.push(loading);
+    expect(loading.host.querySelector('[role="status"]')).not.toBeNull();
+    expect(loading.host.querySelector("img")?.className).toContain("grayscale");
+    const still = await mount(<FrameStandIn picture="/p.jpg" />);
+    views.push(still);
+    expect(still.host.querySelector('[role="status"]')).toBeNull();
+    expect(still.host.querySelector("img")?.className).not.toContain("grayscale");
+  });
+
+  test("a frame already showing its page keeps it when the board zooms out", async () => {
+    const { host } = await mountFrame();
+    await load(front(host) as HTMLIFrameElement);
+    await interact(() => useCanvas.setState({ canvasZoom: 0.2 }));
+    expect(iframes(host)).toHaveLength(1);
+    expect(host.querySelector("[data-frame-stand-in]")).toBeNull();
+  });
+
   test("mounts with one document, not two", async () => {
     const { host } = await mountFrame();
     expect(iframes(host)).toHaveLength(1);

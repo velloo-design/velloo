@@ -1,12 +1,15 @@
 import type { Board as BoardT } from "@velloo/schema";
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { fitToContent, wheelZoomFactor, zoomAtPoint } from "../board-geometry.ts";
+import { boardGesturing, noteBoardGesture, onBoardGesture } from "../board-gesture.ts";
 import { readBoardView, writeBoardView } from "../board-memory.ts";
 import { useCanvas } from "../store.ts";
 import { useViewportPresets } from "../viewport-presets.ts";
 import { CommentPinsLayer } from "./CommentPinsLayer.tsx";
 import { FlowLayer } from "./FlowLayer.tsx";
 import { FrameDialogs } from "./Frame/FrameDialogs.tsx";
+import { OVERVIEW_ZOOM } from "./Frame/FrameStandIn.tsx";
+import { refocusLoads, setLoadCenter, setLoadPointer } from "./Frame/load-queue.ts";
 import { Frame } from "./Frame.tsx";
 import { NodeHud } from "./hud/NodeHud.tsx";
 import { SelectionLayer } from "./hud/SelectionLayer.tsx";
@@ -131,6 +134,7 @@ export function Board({ board }: BoardProps) {
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       const state = useCanvas.getState();
+      noteBoardGesture();
       if (e.metaKey || e.ctrlKey) {
         // Cmd/Ctrl + wheel → zoom anchored on the cursor. Keeps
         // the world coordinate under the cursor pinned across the
@@ -158,6 +162,63 @@ export function Board({ board }: BoardProps) {
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
+
+  // While the board moves under a still cursor, every frame it crosses would
+  // take the pointer: hover reports from each document, and a frame still
+  // loading swallows the wheel outright. Frames ignore the pointer until the
+  // gesture settles, so the whole gesture lands on the board. Set on the
+  // element rather than through state: a gesture must not re-render the board.
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el) return;
+    return onBoardGesture((active) => {
+      el.toggleAttribute("data-board-gesture", active);
+      if (active && useCanvas.getState().hover !== null) useCanvas.getState().setHover(null);
+    });
+  }, []);
+
+  // Frames load nearest the pointer first, or the middle of the view when the
+  // pointer is off the board. Over a loaded page the board never sees the
+  // pointer; a pinch there reports its anchor instead (useFrameChannel).
+  // biome-ignore lint/correctness/useExhaustiveDependencies: clientToBoard reads only the ref and the store
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el) return;
+    setLoadCenter(() => {
+      const rect = el.getBoundingClientRect();
+      return clientToBoard(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    });
+    let raf = 0;
+    const onMove = (e: PointerEvent) => {
+      if (raf) return;
+      const { clientX, clientY } = e;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        setLoadPointer(clientToBoard(clientX, clientY));
+      });
+    };
+    const onLeave = () => {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      setLoadPointer(null);
+    };
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerleave", onLeave);
+    return () => {
+      cancelAnimationFrame(raf);
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerleave", onLeave);
+      setLoadPointer(null);
+    };
+  }, []);
+
+  // Crossing into an overview stops new loads but the nearest few; crossing out
+  // lets the rest load, nearest first.
+  const overview = useCanvas((s) => s.canvasZoom < OVERVIEW_ZOOM);
+  useEffect(() => {
+    void overview;
+    refocusLoads();
+  }, [overview]);
 
   /** Translate a client-space pointer event to world (board) coords. */
   const clientToBoard = (clientX: number, clientY: number): { x: number; y: number } => {
@@ -348,6 +409,21 @@ function BoardWorld({
 }) {
   const zoom = useCanvas((s) => s.canvasZoom);
   const pan = useCanvas((s) => s.pan);
+  // The zoom the frame chrome counter-scales against holds still through a
+  // wheel or pinch: changing it restyles every header on the board, 6ms a
+  // tick on a board of 400 frames, while the transform alone costs nothing.
+  // The chrome scales with the board for the length of the gesture and
+  // settles at its readable size when it ends.
+  const chromeZoomRef = useRef(zoom);
+  if (!boardGesturing()) chromeZoomRef.current = zoom;
+  const [, settle] = useState(0);
+  useEffect(
+    () =>
+      onBoardGesture((active) => {
+        if (!active) settle((n) => n + 1);
+      }),
+    [],
+  );
 
   // Persist pan + zoom whenever they change, scoped per board. A
   // small debounce keeps localStorage writes off the wheel/drag hot
@@ -370,7 +446,7 @@ function BoardWorld({
           // Frame chrome (headers, preset chips) counter-scales against this
           // so labels stay readable at any zoom — pure CSS, so zoom ticks
           // still re-render only this wrapper, never the frames.
-          "--canvas-zoom": zoom,
+          "--canvas-zoom": chromeZoomRef.current,
         } as React.CSSProperties
       }
     >

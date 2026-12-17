@@ -7,8 +7,11 @@ import { useCanvas } from "../store.ts";
 import { useAnchoredPaths } from "./Frame/anchored-paths.ts";
 import { FlowHandle } from "./Frame/FlowHandle.tsx";
 import { FrameHeader, isCompactChrome } from "./Frame/FrameHeader.tsx";
+import { FrameStandIn, OVERVIEW_ZOOM } from "./Frame/FrameStandIn.tsx";
 import { FrameViewportPresets } from "./Frame/FrameViewportPresets.tsx";
+import { pictureUrl, useFramePicture } from "./Frame/frame-pictures.ts";
 import { useLiveFrame } from "./Frame/live-frames.ts";
+import { useLoadedReport, useLoadTurn } from "./Frame/load-queue.ts";
 import { useChannelSync } from "./Frame/useChannelSync.ts";
 import { type ScrollPos, useDoubleBuffer } from "./Frame/useDoubleBuffer.ts";
 import { useFrameActions } from "./Frame/useFrameActions.ts";
@@ -68,12 +71,18 @@ export const Frame = memo(function Frame({
   const frameRootRef = useRef<HTMLDivElement>(null);
   // Far frames wait to load until a pan brings them near, and give their
   // document up once enough others have been near since (live-frames.ts).
-  const near = useLiveFrame(frame.id, useNearViewport(frameRootRef));
+  // A boolean, not the zoom, as with compactChrome below.
+  const overview = useCanvas((s) => s.canvasZoom < OVERVIEW_ZOOM);
+  const inView = useNearViewport(frameRootRef);
+  // A near frame loads in its turn, nearest the pointer first (load-queue.ts).
+  const screen = useCanvas((s) => s.screens[frame.screen]);
+  // A frame still waiting on its screen can't draw, so it takes no turn.
+  const turn = useLoadTurn(frame.id, frame, inView && screen !== undefined);
+  const near = useLiveFrame(frame.id, inView && turn);
   // No render origin yet (or the daemon is between ports): no document at all,
   // never one on the canvas's own origin. The frame shows as pending.
   const renderOrigin = useRenderOrigin();
   const live = near && renderOrigin !== null;
-  const screen = useCanvas((s) => s.screens[frame.screen]);
   const boardTheme = useCanvas((s) => s.boards[boardId]?.theme);
   // Per-screen version for the iframe cache-buster — editing another screen
   // must not reload this frame's iframe (only its own screen's edits should).
@@ -130,6 +139,14 @@ export const Frame = memo(function Frame({
     savedScrollRef,
     live,
   );
+  // At an overview a frame without its page shows the daemon's picture of it;
+  // one shown there also covers the page loading after a zoom back in.
+  const picture = useFramePicture(
+    overview && inView && !painted && renderOrigin !== null ? pictureUrl(src) : null,
+  );
+  useLoadedReport(frame.id, painted);
+  // On its way: loading now, or waiting its turn at a zoom where it will load.
+  const loading = !painted && (renderOrigin === null || live || (inView && !overview));
 
   // Measure the frame chrome instead of hardcoding its layout: the iframe's
   // offset from the frame origin (header row above) feeds annotation
@@ -295,12 +312,22 @@ export const Frame = memo(function Frame({
                   style={{
                     width: w,
                     height: h,
-                    pointerEvents: slot === front && !passThrough ? "auto" : "none",
+                    // Until the visible document has drawn, Velloo's runtime
+                    // isn't in it to forward the wheel, and a page mid-load
+                    // swallows a pan that starts over it. Left unset when it
+                    // takes the pointer, so the board's gesture rule can win.
+                    ...(slot === front && painted && !passThrough
+                      ? {}
+                      : { pointerEvents: "none" as const }),
                   }}
                 />
               ),
             )}
-            {painted ? null : <PendingRender counterZoom />}
+            {painted ? null : picture !== null || !loading ? (
+              <FrameStandIn picture={picture} loading={loading} />
+            ) : (
+              <PendingRender counterZoom />
+            )}
             {/*
               Resize handles. Faint dashed edge by default; firms up on
               hover but stays accent/40 rather than full accent so the

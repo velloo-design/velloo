@@ -99,8 +99,10 @@ describe.skipIf(!RUN)("canvas layout (Playwright)", () => {
     try {
       await page.goto(`${server.url}/?board=app&hints=0`);
       await page.locator("iframe").first().waitFor();
-      // Let every frame load its page and focus its field.
-      await page.waitForFunction(() => document.querySelectorAll("iframe").length >= 4, undefined, {
+      // Let the frames load their pages and focus their fields. The board opens
+      // fitted, which here is an overview: there only the three frames nearest
+      // the pointer load ahead, and three autofocusing pages are the test.
+      await page.waitForFunction(() => document.querySelectorAll("iframe").length >= 3, undefined, {
         timeout: 15_000,
       });
       await page.waitForTimeout(2_000);

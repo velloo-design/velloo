@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useState } from "react";
+import { boardGesturing, onBoardGesture } from "../../board-gesture.ts";
 
 /**
  * How far past the board's visible area a frame counts as near, as a share of
@@ -8,6 +9,13 @@ import { type RefObject, useEffect, useState } from "react";
  * already holds dozens of frames.
  */
 const LOAD_AHEAD = "25%";
+
+/**
+ * How long a pan or zoom has to stay near a frame before it loads mid-gesture.
+ * A flick across the board passes dozens of frames, and starting a page in each
+ * stalls the very gesture that is passing them; one it slows down on loads.
+ */
+const GESTURE_DWELL_MS = 250;
 
 /**
  * Whether a frame is near the board's visible area right now. What a frame
@@ -28,15 +36,39 @@ export function useNearViewport(target: RefObject<HTMLElement | null>): boolean 
       setNear(true);
       return;
     }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let unsubscribe: (() => void) | undefined;
+    const cancel = () => {
+      if (timer !== undefined) clearTimeout(timer);
+      unsubscribe?.();
+      timer = undefined;
+      unsubscribe = undefined;
+    };
+    const arrive = () => {
+      cancel();
+      setNear(true);
+    };
     const io = new IntersectionObserver(
       (entries) => {
         const last = entries.at(-1);
-        if (last) setNear(last.isIntersecting);
+        if (!last) return;
+        cancel();
+        if (!last.isIntersecting) setNear(false);
+        else if (!boardGesturing()) setNear(true);
+        else {
+          timer = setTimeout(arrive, GESTURE_DWELL_MS);
+          unsubscribe = onBoardGesture((active) => {
+            if (!active) arrive();
+          });
+        }
       },
       { root, rootMargin: LOAD_AHEAD },
     );
     io.observe(el);
-    return () => io.disconnect();
+    return () => {
+      cancel();
+      io.disconnect();
+    };
   }, [target]);
 
   return near;
