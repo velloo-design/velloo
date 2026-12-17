@@ -43,6 +43,12 @@ export function useFrameChannel({
   const clearNodeRects = useCanvas((s) => s.clearNodeRects);
   const reportRenderError = useCanvas((s) => s.reportRenderError);
 
+  // Read by the channel's teardown, after the render that ended it.
+  const hasScreenRef = useRef(hasScreen);
+  hasScreenRef.current = hasScreen;
+  // What the teardown keeps for an evicted frame goes when the frame does.
+  useEffect(() => () => clearNodeRects(frame.id), [frame.id, clearNodeRects]);
+
   useEffect(() => {
     void hasScreen; // re-run once the screen loads so a late-mounted iframe attaches
     const iframe = iframeRef.current;
@@ -244,7 +250,10 @@ export function useFrameChannel({
     return () => {
       channel.destroy();
       channelRef.current = null;
-      clearNodeRects(frame.id);
+      // A frame that gave its document up keeps its last measurements: the
+      // pins and notes anchored on its nodes stay put until it loads again,
+      // and the reload replaces them. A swap or an unmount still clears.
+      if (hasScreenRef.current) clearNodeRects(frame.id);
     };
     // hasScreen: a frame added to an open board first mounts as the "Loading…"
     // placeholder (iframe null); re-run once the screen loads so the channel

@@ -54,12 +54,8 @@ interface FrameHeaderProps {
   canvasDefault: FrameScheme;
   /** The frame's height follows its screen's content (`fit: "content"`). */
   fit?: boolean | undefined;
-  /**
-   * On-screen width of the header row in CSS pixels (frame width × board
-   * zoom). The row counter-scales against the zoom, so this — not `w` — is
-   * the space the chrome actually has to lay itself out in.
-   */
-  chromeWidth: number;
+  /** Shed everything but the name and the menu: see `isCompactChrome`. */
+  compact: boolean;
   onPointerDownGrip: (e: React.PointerEvent<HTMLDivElement>) => void;
   onRemove: () => void;
   /** Open the export dialog for this frame (PNG / PDF / standalone HTML). */
@@ -96,6 +92,16 @@ const MAX_SIZE = 4096;
  */
 const COMPACT_WIDTH = 190;
 
+/**
+ * Whether a frame `w` wide has too little chrome at `zoom` for the full row.
+ * The row counter-scales against the zoom, so its on-screen width — not `w` —
+ * is the space it has. A boolean on purpose: the frame subscribes to this, not
+ * to the zoom, so a zoom tick re-renders only the frames that cross the line.
+ */
+export function isCompactChrome(w: number, zoom: number): boolean {
+  return w * zoom < COMPACT_WIDTH;
+}
+
 function clamp(n: number): number {
   return Math.max(MIN_SIZE, Math.min(MAX_SIZE, Math.round(n)));
 }
@@ -128,7 +134,7 @@ export function FrameHeader({
   scheme,
   canvasDefault,
   fit,
-  chromeWidth,
+  compact,
   onPointerDownGrip,
   onRemove,
   onExport,
@@ -154,7 +160,6 @@ export function FrameHeader({
   // name input instead of handing it back to its trigger.
   const renameFromMenu = useRef(false);
   const nameInput = useRef<HTMLInputElement>(null);
-  const compact = chromeWidth < COMPACT_WIDTH;
   const stale = sketchbook?.inspiration?.stale ? sketchbook.inspiration : undefined;
   return (
     <div className="flex items-center justify-between gap-2 overflow-hidden text-xs text-muted-foreground">

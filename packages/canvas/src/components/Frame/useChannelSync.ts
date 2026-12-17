@@ -3,6 +3,8 @@ import { type RefObject, useEffect } from "react";
 import type { IframeChannel } from "../../iframe-channel.ts";
 import { useCanvas } from "../../store.ts";
 
+const CHROME_SCALE_SETTLE_MS = 120;
+
 /**
  * Push canvas state into the frame's iframe as it changes: selection and
  * hover highlights, snippet focus, forced pseudo-states, reveal scrolls,
@@ -22,7 +24,6 @@ export function useChannelSync(
   const reveal = useCanvas((s) => s.reveal);
   const nodeState = useCanvas((s) => s.nodeState);
   const screenVersion = useCanvas((s) => s.screenVersion);
-  const canvasZoom = useCanvas((s) => s.canvasZoom);
   const activityFlash = useCanvas((s) => s.activityFlash[frame.screen]);
   const rectProbe = useCanvas((s) => s.rectProbe);
   const clearNodeRects = useCanvas((s) => s.clearNodeRects);
@@ -135,10 +136,27 @@ export function useChannelSync(
 
   // The selection ring is drawn in iframe pixels and the iframe is scaled by
   // the board, so without this a 2px ring becomes a 10px slab at 500% and
-  // swallows the parent's zoom-constant resize grips.
+  // swallows the parent's zoom-constant resize grips. Sent once a zoom gesture
+  // settles, through a store subscription rather than a render: a board of
+  // hundreds of frames re-rendering and posting to every iframe on each wheel
+  // tick is what made zooming stall. The ring is briefly off mid-gesture.
   useEffect(() => {
-    channelRef.current?.send({ type: "setChromeScale", scale: canvasZoom });
-  }, [channelRef, canvasZoom]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = useCanvas.subscribe((s, prev) => {
+      if (s.canvasZoom === prev.canvasZoom) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        channelRef.current?.send({
+          type: "setChromeScale",
+          scale: useCanvas.getState().canvasZoom,
+        });
+      }, CHROME_SCALE_SETTLE_MS);
+    });
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [channelRef]);
 
   // What the selected node's unset slots actually resolve to. Re-asked on every
   // screen version because an edit is exactly what changes the answer.
