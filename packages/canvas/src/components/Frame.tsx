@@ -9,6 +9,7 @@ import { FlowHandle } from "./Frame/FlowHandle.tsx";
 import { FrameHeader, isCompactChrome } from "./Frame/FrameHeader.tsx";
 import { FrameStandIn, OVERVIEW_ZOOM } from "./Frame/FrameStandIn.tsx";
 import { FrameViewportPresets } from "./Frame/FrameViewportPresets.tsx";
+import { pictureUrl, useFramePicture } from "./Frame/frame-pictures.ts";
 import { useLiveFrame } from "./Frame/live-frames.ts";
 import { useChannelSync } from "./Frame/useChannelSync.ts";
 import { type ScrollPos, useDoubleBuffer } from "./Frame/useDoubleBuffer.ts";
@@ -71,7 +72,8 @@ export const Frame = memo(function Frame({
   // document up once enough others have been near since (live-frames.ts).
   // A boolean, not the zoom, as with compactChrome below.
   const overview = useCanvas((s) => s.canvasZoom < OVERVIEW_ZOOM);
-  const near = useLiveFrame(frame.id, useNearViewport(frameRootRef), overview);
+  const inView = useNearViewport(frameRootRef);
+  const near = useLiveFrame(frame.id, inView, overview);
   // No render origin yet (or the daemon is between ports): no document at all,
   // never one on the canvas's own origin. The frame shows as pending.
   const renderOrigin = useRenderOrigin();
@@ -132,6 +134,11 @@ export const Frame = memo(function Frame({
     src,
     savedScrollRef,
     live,
+  );
+  // At an overview a frame without its page shows the daemon's picture of it;
+  // one shown there also covers the page loading after a zoom back in.
+  const picture = useFramePicture(
+    overview && inView && !painted && renderOrigin !== null ? pictureUrl(src) : null,
   );
 
   // Measure the frame chrome instead of hardcoding its layout: the iframe's
@@ -310,9 +317,9 @@ export const Frame = memo(function Frame({
               ),
             )}
             {/* Pending while the daemon has no render origin: a page is coming. */}
-            {renderOrigin !== null && !near ? (
-              <FrameStandIn />
-            ) : painted ? null : (
+            {painted ? null : (renderOrigin !== null && !near) || picture !== null ? (
+              <FrameStandIn picture={picture} />
+            ) : (
               <PendingRender counterZoom />
             )}
             {/*

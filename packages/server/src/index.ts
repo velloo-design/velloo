@@ -32,6 +32,7 @@ import {
   reloadTheme,
 } from "./design-folder.ts";
 import { createFrameFitter } from "./frame-fit.ts";
+import { createFramePictures } from "./frame-pictures.ts";
 import { ASSET_MIME } from "./fs.ts";
 import { folderCanvasBundler } from "./live/canvas-bundler.ts";
 import { LiveBundler, liveExtensions } from "./live/component-bundler.ts";
@@ -43,7 +44,7 @@ import {
   type StdioMcpServerHandle,
 } from "./mcp/server.ts";
 import type { SessionPublishing } from "./mcp/tools/publish.ts";
-import { measureContentHeight } from "./mcp/tools/screenshot-helpers.ts";
+import { framePicture, measureContentHeight } from "./mcp/tools/screenshot-helpers.ts";
 import type { MutationContext } from "./mutations/index.ts";
 import { resolveProviders } from "./providers.ts";
 import { PublishRequests } from "./publish-request.ts";
@@ -671,8 +672,12 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
   const port = server.port ?? opts.port ?? 7300;
   canvasOrigins.add(`http://${hostLiteral}:${port}`);
   const assetOrigin = `http://${hostLiteral}:${port}/`;
+  const captureDeps = { jit, bundler, canvasBundler, assetOrigin };
   ctx.frames = createFrameFitter(ctx, (screen, viewport) =>
-    measureContentHeight(ctx, { jit, bundler, canvasBundler, assetOrigin }, screen, viewport),
+    measureContentHeight(ctx, captureDeps, screen, viewport),
+  );
+  ctx.pictures = createFramePictures((screen, theme, dark, viewport) =>
+    framePicture(ctx, captureDeps, screen, theme, dark, viewport),
   );
   commentSync?.start();
 
