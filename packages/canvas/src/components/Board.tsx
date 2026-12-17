@@ -1,7 +1,7 @@
 import type { Board as BoardT } from "@velloo/schema";
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { fitToContent, wheelZoomFactor, zoomAtPoint } from "../board-geometry.ts";
-import { noteBoardGesture, onBoardGesture } from "../board-gesture.ts";
+import { boardGesturing, noteBoardGesture, onBoardGesture } from "../board-gesture.ts";
 import { readBoardView, writeBoardView } from "../board-memory.ts";
 import { useCanvas } from "../store.ts";
 import { useViewportPresets } from "../viewport-presets.ts";
@@ -364,6 +364,21 @@ function BoardWorld({
 }) {
   const zoom = useCanvas((s) => s.canvasZoom);
   const pan = useCanvas((s) => s.pan);
+  // The zoom the frame chrome counter-scales against holds still through a
+  // wheel or pinch: changing it restyles every header on the board, 6ms a
+  // tick on a board of 400 frames, while the transform alone costs nothing.
+  // The chrome scales with the board for the length of the gesture and
+  // settles at its readable size when it ends.
+  const chromeZoomRef = useRef(zoom);
+  if (!boardGesturing()) chromeZoomRef.current = zoom;
+  const [, settle] = useState(0);
+  useEffect(
+    () =>
+      onBoardGesture((active) => {
+        if (!active) settle((n) => n + 1);
+      }),
+    [],
+  );
 
   // Persist pan + zoom whenever they change, scoped per board. A
   // small debounce keeps localStorage writes off the wheel/drag hot
@@ -386,7 +401,7 @@ function BoardWorld({
           // Frame chrome (headers, preset chips) counter-scales against this
           // so labels stay readable at any zoom — pure CSS, so zoom ticks
           // still re-render only this wrapper, never the frames.
-          "--canvas-zoom": zoom,
+          "--canvas-zoom": chromeZoomRef.current,
         } as React.CSSProperties
       }
     >
