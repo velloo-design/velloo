@@ -174,7 +174,10 @@ export function createRenderRouter(
       const { html } = await renderScreen(screen, theme, {
         viewport,
         snapshotCss,
-        snapshotCssHref: `/api/render/stylesheet/${stylesheets.put(snapshotCss)}`,
+        // A folder with no Tailwind has nothing to link.
+        ...(snapshotCss
+          ? { snapshotCssHref: `/api/render/stylesheet/${stylesheets.put(snapshotCss)}` }
+          : {}),
         registry: registryForScreen(ctx, owner),
         renderPass: renderPassForScreen(ctx, owner, theme, dark),
         snippets: f.snippets,

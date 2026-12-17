@@ -65,4 +65,15 @@ domSuite("frame dialogs", () => {
       toBoardId: "launch",
     });
   });
+
+  test("a dialog left open when the board goes away does not come back with it", async () => {
+    const first = await mount(<FrameDialogs />);
+    await interact(() =>
+      openFrameDialog({ kind: "remove", boardId: "main", frameId: "f2", label: "Pricing" }),
+    );
+    expect(document.body.textContent).toContain('Remove this placement of "Pricing"');
+    await first.unmount();
+    views.push(await mount(<FrameDialogs />));
+    expect(document.body.textContent).not.toContain("Remove this placement");
+  });
 });
