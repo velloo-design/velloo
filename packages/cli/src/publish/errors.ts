@@ -29,6 +29,8 @@ export type PublishError =
    * velloo bug, caught before it reaches the cloud rather than after.
    */
   | { kind: "BundleInvalid"; detail: string }
+  /** The bundle won't fit what the cloud said one publish may hold. */
+  | { kind: "OverLimit"; detail: string }
   /** `--team` matched no team, or more than one. */
   | { kind: "TeamNotFound"; requested: string }
   | { kind: "TeamAmbiguous"; requested: string }
@@ -56,6 +58,10 @@ export const noBoardScreens = (unplaced: string[]): ErrorOf<PublishError, "NoBoa
 });
 export const bundleInvalid = (detail: string): ErrorOf<PublishError, "BundleInvalid"> => ({
   kind: "BundleInvalid",
+  detail,
+});
+export const overLimit = (detail: string): ErrorOf<PublishError, "OverLimit"> => ({
+  kind: "OverLimit",
   detail,
 });
 export const teamNotFound = (requested: string): ErrorOf<PublishError, "TeamNotFound"> => ({
@@ -117,6 +123,8 @@ export function describePublishError(error: PublishError): string {
       return `no screens found in ${error.root} — is this a velloo design folder?`;
     case "NoBoardScreens":
       return `the selected boards have no screens.${unplacedHint(error.unplaced)}`;
+    case "OverLimit":
+      return error.detail;
     case "BundleInvalid":
       return `velloo built an invalid design bundle and did not upload it: ${error.detail}. This is a bug — please report it.`;
     case "TeamNotFound":

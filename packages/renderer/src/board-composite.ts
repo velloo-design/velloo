@@ -10,6 +10,20 @@ import type { Frame, Viewport } from "@velloo/schema";
  * (board → PNG/HTML); both see the exact same layout the canvas shows.
  */
 
+/**
+ * The largest composite document a browser is handed. It travels to Chromium
+ * in one DevTools message, and Chromium drops the connection past 100 MiB of
+ * unread input ("Too large read data is pending") — the browser is then gone
+ * for every capture still running. Every frame carries its own whole page, so a
+ * board of four hundred screens is well past it.
+ */
+const BOARD_COMPOSITE_MAX_HTML_BYTES = 64 * 1024 * 1024;
+
+/** Whether a composite is small enough to hand a browser. */
+export function compositeFits(composite: Pick<BoardComposite, "html">): boolean {
+  return Buffer.byteLength(composite.html) <= BOARD_COMPOSITE_MAX_HTML_BYTES;
+}
+
 /** Pixel-width cap for board composites before CSS downscaling kicks in. */
 export const BOARD_COMPOSITE_MAX_WIDTH = 1600;
 const BOARD_PADDING = 24;

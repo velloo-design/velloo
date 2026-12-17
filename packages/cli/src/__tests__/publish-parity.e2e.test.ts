@@ -2,8 +2,14 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
-import { DesignBundleSchema, FrozenScreenSchema } from "@velloo/protocol/publish";
-import { chromiumExecutable } from "@velloo/renderer";
+import {
+  DesignBundleSchema,
+  FrozenBodySchema,
+  FrozenScreenSchema,
+  FrozenShellSchema,
+  FrozenVariantSchema,
+} from "@velloo/protocol/publish";
+import { captureScreenshot, chromiumExecutable } from "@velloo/renderer";
 import { PNG } from "pngjs";
 import { fixtureApp } from "../../../server/src/repo/__tests__/fixture-app.ts";
 import { designConfig, scaffoldDesignFolder } from "../../../server/src/testing/design-folder.ts";
@@ -119,11 +125,21 @@ describe.if(hasChromium)("velloo publish --to (chromium)", () => {
   const design = async () =>
     DesignBundleSchema.parse(JSON.parse(await readFile(join(out, "design.json"), "utf8")));
 
+  /** A variant as the viewer puts it back together: its shell and its body. */
+  const frozenAt = async (variant: unknown) => {
+    const { shell, body } = FrozenVariantSchema.parse(variant);
+    const read = async (path: string) => JSON.parse(await readFile(join(out, path), "utf8"));
+    return FrozenScreenSchema.parse({
+      ...FrozenShellSchema.parse(await read(shell)),
+      ...FrozenBodySchema.parse(await read(body)),
+    });
+  };
+
   test("nothing is uploaded, and the bundle is the one the cloud would store", async () => {
     expect(log).toContain("nothing was uploaded");
     expect(log).not.toContain("will not match the canvas");
     const doc = await design();
-    expect(doc.formatVersion).toBe(2);
+    expect(doc.formatVersion).toBe(3);
     expect(doc.screens.map((screen) => screen.id).sort()).toEqual([
       "components",
       "defaults",
@@ -146,9 +162,7 @@ describe.if(hasChromium)("velloo publish --to (chromium)", () => {
     const doc = await design();
     const variants = doc.frozenScreens?.components ?? {};
     expect(Object.keys(variants).sort()).toEqual(["default/dark", "default/light"]);
-    const frozen = FrozenScreenSchema.parse(
-      JSON.parse(await readFile(join(out, variants["default/light"] as string), "utf8")),
-    );
+    const frozen = await frozenAt(variants["default/light"]);
     // The real component's own markup, not the dashed frame that stands in for it.
     expect(frozen.body).toContain('data-tone="positive"');
     expect(frozen.body).toContain("99.9%");
@@ -176,10 +190,7 @@ describe.if(hasChromium)("velloo publish --to (chromium)", () => {
     const variants = doc.frozenScreens?.components ?? {};
     const heads = await Promise.all(
       ["default/light", "default/dark"].map(
-        async (variant) =>
-          FrozenScreenSchema.parse(
-            JSON.parse(await readFile(join(out, variants[variant] as string), "utf8")),
-          ).head,
+        async (variant) => (await frozenAt(variants[variant])).head,
       ),
     );
     const filesOf = (head: (typeof heads)[number]) =>
@@ -190,8 +201,12 @@ describe.if(hasChromium)("velloo publish --to (chromium)", () => {
     // The app's stylesheet is already in the bundle under its own name: the
     // frozen screens point at that file instead of carrying a second copy.
     expect(light).toContain(doc.appStylesheets?.components as string);
+    // One body, drawn alike in both schemes, and a shell for each scheme.
+    expect(FrozenVariantSchema.parse(variants["default/light"]).body).toBe(
+      FrozenVariantSchema.parse(variants["default/dark"]).body,
+    );
     const frozenDir = await readdir(join(out, "frozen"));
-    expect(frozenDir.filter((name) => name.endsWith(".json"))).toHaveLength(2);
+    expect(frozenDir.filter((name) => name.endsWith(".json"))).toHaveLength(3);
     for (const name of frozenDir.filter((file) => file.endsWith(".json"))) {
       expect(await readFile(join(out, "frozen", name), "utf8")).not.toContain(".lib-119");
     }
@@ -204,18 +219,44 @@ describe.if(hasChromium)("velloo publish --to (chromium)", () => {
     expect(doc.styling).toEqual({ framework: "none" });
     // The preview is drawn the same way. An inline-styled Button fills with
     // the theme's foreground; the classed one is the browser's own grey here.
-    const png = PNG.sync.read(await readFile(join(out, "screenshots/defaults.png")));
+    const png = await decodeJpeg(await readFile(join(out, "screenshots/defaults.jpg")));
     const scale = png.width / doc.viewport.w;
     // Inside the button's left padding: past the body's margin, short of its label.
     const [x, y] = [Math.round(14 * scale), Math.round(20 * scale)];
     const at = (y * png.width + x) * 4;
-    expect([...png.data.subarray(at, at + 3)].every((channel) => channel < 60)).toBe(true);
+    // A JPEG's colours drift a little at an edge; the grey is far brighter.
+    expect([...png.data.subarray(at, at + 3)].every((channel) => channel < 70)).toBe(true);
   });
 
   test("the preview is the picture of the page that was frozen", async () => {
     const doc = await design();
-    expect(doc.screenshots?.screens.components).toBe("screenshots/components.png");
-    const png = await readFile(join(out, "screenshots/components.png"));
-    expect(png.subarray(1, 4).toString()).toBe("PNG");
+    expect(doc.screenshots?.screens.components).toBe("screenshots/components.jpg");
+    const jpeg = await readFile(join(out, "screenshots/components.jpg"));
+    expect([...jpeg.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
   });
 });
+
+/** A JPEG's pixels, decoded by the browser the publish used: nothing else here reads one. */
+async function decodeJpeg(jpeg: Buffer): Promise<PNG> {
+  const probe = PNG.sync.read(
+    (
+      await captureScreenshot({
+        html: `<html><body style="margin:0"><img id="i" src="data:image/jpeg;base64,${jpeg.toString("base64")}"></body></html>`,
+        viewport: { w: jpegWidth(jpeg), h: 10 },
+        fullPage: true,
+      })
+    ).png,
+  );
+  return probe;
+}
+
+/** The width a baseline or progressive JPEG declares in its frame header. */
+function jpegWidth(jpeg: Buffer): number {
+  for (let i = 2; i < jpeg.length; ) {
+    const marker = jpeg[i + 1] ?? 0;
+    const length = jpeg.readUInt16BE(i + 2);
+    if (marker >= 0xc0 && marker <= 0xc2) return jpeg.readUInt16BE(i + 7);
+    i += 2 + length;
+  }
+  throw new Error("not a JPEG");
+}

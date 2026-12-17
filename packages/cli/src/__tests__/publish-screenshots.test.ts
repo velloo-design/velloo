@@ -1,14 +1,20 @@
 import { describe, expect, test } from "bun:test";
-import { buildBoardComposite } from "@velloo/renderer";
+import { buildBoardComposite, MAX_CONCURRENT_RENDERS } from "@velloo/renderer";
 import type { Board, Screen } from "@velloo/schema";
 import {
+  type CaptureBundleScreenshotsOptions,
   type CaptureFn,
   type CaptureRequest,
-  captureBundleScreenshots,
+  captureBundleScreenshots as captureUnlimited,
   DOWNSCALE_WIDTH,
-  MAX_SCREENSHOT_BYTES,
-  MAX_SCREENSHOT_COUNT,
 } from "../publish-screenshots.ts";
+
+/** Limits as a cloud states them (`GET /v1/publish/limits`); the CLI holds none of its own. */
+const MAX_SCREENSHOT_BYTES = 4 * 1024 * 1024;
+const MAX_SCREENSHOT_COUNT = 120;
+
+const captureBundleScreenshots = (opts: CaptureBundleScreenshotsOptions) =>
+  captureUnlimited({ maxCount: MAX_SCREENSHOT_COUNT, maxBytes: MAX_SCREENSHOT_BYTES, ...opts });
 
 /**
  * The capture side is injected, so the limit/manifest logic tests without a
@@ -37,7 +43,7 @@ function fixedCapture(size: number): CaptureFn {
   return async () => new Uint8Array(size);
 }
 
-test("captures one PNG per screen + per board + a cover, and indexes them", async () => {
+test("captures one JPEG per screen + per board + a cover, and indexes them", async () => {
   const requests: CaptureRequest[] = [];
   const capture: CaptureFn = async (req) => {
     requests.push(req);
@@ -55,19 +61,19 @@ test("captures one PNG per screen + per board + a cover, and indexes them", asyn
 
   expect(shots).not.toBeNull();
   expect(shots?.manifest).toEqual({
-    cover: "screenshots/cover.png",
-    screens: { home: "screenshots/home.png", pricing: "screenshots/pricing.png" },
-    boards: { main: "screenshots/main.png" },
+    cover: "screenshots/cover.jpg",
+    screens: { home: "screenshots/home.jpg", pricing: "screenshots/pricing.jpg" },
+    boards: { main: "screenshots/main.jpg" },
   });
   const byPath = new Map(shots?.files.map((f) => [f.path, f.bytes]));
   expect([...byPath.keys()].sort()).toEqual([
-    "screenshots/cover.png",
-    "screenshots/home.png",
-    "screenshots/main.png",
-    "screenshots/pricing.png",
+    "screenshots/cover.jpg",
+    "screenshots/home.jpg",
+    "screenshots/main.jpg",
+    "screenshots/pricing.jpg",
   ]);
   // The cover is the board shot (byte-identical copy).
-  expect(byPath.get("screenshots/cover.png")).toEqual(byPath.get("screenshots/main.png"));
+  expect(byPath.get("screenshots/cover.jpg")).toEqual(byPath.get("screenshots/main.jpg"));
   // Screens capture full-page at the publish viewport; boards clip to their composite.
   expect(requests[0]?.fullPage).toBe(true);
   expect(requests[2]?.fullPage).toBe(false);
@@ -110,14 +116,14 @@ test("runs captures concurrently without exceeding the renderer cap", async () =
     return new Uint8Array(4);
   };
   await captureBundleScreenshots({
-    screens: Array.from({ length: 8 }, (_, index) => screen(`s${index}`)),
+    screens: Array.from({ length: 20 }, (_, index) => screen(`s${index}`)),
     boards: [],
     viewport,
     renderHtml,
     capture,
     warn: () => {},
   });
-  expect(peak).toBe(3);
+  expect(peak).toBe(MAX_CONCURRENT_RENDERS);
 });
 
 test("changed-only selectors skip unaffected screens and boards", async () => {
@@ -131,8 +137,8 @@ test("changed-only selectors skip unaffected screens and boards", async () => {
     capture: fixedCapture(4),
     warn: () => {},
   });
-  expect(shots?.manifest.screens).toEqual({ pricing: "screenshots/pricing.png" });
-  expect(shots?.manifest.boards).toEqual({ sales: "screenshots/sales.png" });
+  expect(shots?.manifest.screens).toEqual({ pricing: "screenshots/pricing.jpg" });
+  expect(shots?.manifest.boards).toEqual({ sales: "screenshots/sales.jpg" });
 });
 
 test("cover falls back to the first screen when there are no boards", async () => {
@@ -144,8 +150,8 @@ test("cover falls back to the first screen when there are no boards", async () =
     capture: fixedCapture(10),
     warn: () => {},
   });
-  const cover = shots?.files.find((f) => f.path === "screenshots/cover.png");
-  const home = shots?.files.find((f) => f.path === "screenshots/home.png");
+  const cover = shots?.files.find((f) => f.path === "screenshots/cover.jpg");
+  const home = shots?.files.find((f) => f.path === "screenshots/home.jpg");
   expect(cover?.bytes).toEqual(home?.bytes);
 });
 
@@ -165,8 +171,8 @@ test("an over-4MB capture retries downscaled to ≤1280px wide", async () => {
   });
   expect(requests.length).toBe(2);
   expect(requests[1]?.deviceScaleFactor).toBeCloseTo(DOWNSCALE_WIDTH / viewport.w);
-  expect(shots?.manifest.screens.home).toBe("screenshots/home.png");
-  expect(shots?.files.find((f) => f.path === "screenshots/home.png")?.bytes.byteLength).toBe(1024);
+  expect(shots?.manifest.screens.home).toBe("screenshots/home.jpg");
+  expect(shots?.files.find((f) => f.path === "screenshots/home.jpg")?.bytes.byteLength).toBe(1024);
 });
 
 test("a shot that stays over 4MB after downscale is dropped, not fatal", async () => {
@@ -181,10 +187,10 @@ test("a shot that stays over 4MB after downscale is dropped, not fatal", async (
     capture,
     warn: (m) => warnings.push(m),
   });
-  expect(shots?.manifest.screens).toEqual({ pricing: "screenshots/pricing.png" });
+  expect(shots?.manifest.screens).toEqual({ pricing: "screenshots/pricing.jpg" });
   expect(shots?.files.map((f) => f.path).sort()).toEqual([
-    "screenshots/cover.png",
-    "screenshots/pricing.png",
+    "screenshots/cover.jpg",
+    "screenshots/pricing.jpg",
   ]);
   expect(warnings.some((w) => w.includes('"home"') && w.includes("4MB"))).toBe(true);
 });
@@ -238,7 +244,7 @@ test("a per-screen render failure skips that screen and keeps the rest", async (
     capture: fixedCapture(4),
     warn: (m) => warnings.push(m),
   });
-  expect(shots?.manifest.screens).toEqual({ ok: "screenshots/ok.png" });
+  expect(shots?.manifest.screens).toEqual({ ok: "screenshots/ok.jpg" });
   expect(warnings.some((w) => w.includes('"broken"'))).toBe(true);
 });
 
@@ -261,4 +267,17 @@ describe("buildBoardComposite", () => {
     expect(small.viewport).toEqual({ w: 448, h: 348 });
     expect(small.html).toContain("left:24px;top:24px");
   });
+});
+
+test("a limit the cloud doesn't state isn't enforced here", async () => {
+  const screens = Array.from({ length: 5 }, (_, i) => screen(`s${i}`));
+  const shots = await captureUnlimited({
+    screens,
+    boards: [],
+    viewport,
+    renderHtml,
+    capture: fixedCapture(64 * 1024 * 1024),
+    warn: () => {},
+  });
+  expect(Object.keys(shots?.manifest.screens ?? {})).toHaveLength(5);
 });

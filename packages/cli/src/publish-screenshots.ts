@@ -1,18 +1,21 @@
-import { buildBoardComposite, MAX_CONCURRENT_RENDERS } from "@velloo/renderer";
+import { buildBoardComposite, compositeFits, MAX_CONCURRENT_RENDERS } from "@velloo/renderer";
 import type { Board, Frame, FrameScheme, Screen, Viewport } from "@velloo/schema";
 
 /**
- * Screenshot capture for `velloo publish`: one PNG per
+ * Screenshot capture for `velloo publish`: one JPEG per
  * published screen, one composite per published board, plus a cover — shipped
  * inside the same multipart bundle and indexed from design.json's
- * `screenshots` manifest.
+ * `screenshots` manifest. JPEG because the cloud only links to them (the share
+ * card, emails, the board list): on a 202-screen board a full-page preview
+ * averaged 74KB against 108KB as a PNG.
  *
  * The cloud rejects the WHOLE publish when a screenshot violates its limits
- * (≤4MB each, ≤120 per publish, every referenced path present), so this module
- * enforces them client-side: an over-limit PNG is re-captured downscaled to
- * ≤1280px wide, a still-over-limit or failed shot is dropped from BOTH the
- * manifest and the file list, and a missing headless browser skips screenshots
- * entirely (publish keeps working browser-less).
+ * (bytes each, how many per publish, every referenced path present), so this
+ * module enforces the ones the cloud states (`PublishLimits`): an over-limit
+ * shot is re-captured downscaled to ≤1280px wide, a still-over-limit or failed
+ * shot is dropped from BOTH the manifest and the file list, and a missing
+ * headless browser skips screenshots entirely (publish keeps working
+ * browser-less). A limit the cloud doesn't state isn't enforced here.
  *
  * Rendering + rasterizing reuse the existing pipeline: callers thread in the
  * same `renderScreen` HTML the MCP `screenshot` tool uses and a `capture`
@@ -20,8 +23,6 @@ import type { Board, Frame, FrameScheme, Screen, Viewport } from "@velloo/schema
  * limit logic tests without a browser.
  */
 
-export const MAX_SCREENSHOT_BYTES = 4 * 1024 * 1024;
-export const MAX_SCREENSHOT_COUNT = 120;
 /** Downscale target when a capture exceeds the byte limit. */
 export const DOWNSCALE_WIDTH = 1280;
 
@@ -40,7 +41,7 @@ export interface CaptureRequest {
   html: string;
   viewport: Viewport;
   fullPage: boolean;
-  /** <1 shrinks the raster — the downscale retry for over-limit PNGs. */
+  /** <1 shrinks the raster — the downscale retry for an over-limit shot. */
   deviceScaleFactor: number;
   /** The screen this is the preview of; absent for a board's composite. */
   screen?: Screen;
@@ -76,6 +77,10 @@ export interface CaptureBundleScreenshotsOptions {
   progress?: ((done: number, total: number) => void) | undefined;
   /** Test/benchmark seam; production follows the renderer's process-wide cap. */
   concurrency?: number | undefined;
+  /** How many shots a publish may hold, cover included, as the cloud states it. */
+  maxCount?: number | undefined;
+  /** How large one shot may be, as the cloud states it. */
+  maxBytes?: number | undefined;
 }
 
 function isBrowserMissing(err: unknown): boolean {
@@ -91,6 +96,9 @@ export async function captureBundleScreenshots(
   opts: CaptureBundleScreenshotsOptions,
 ): Promise<BundleScreenshots | null> {
   const { screens, boards, viewport, renderHtml, capture, warn, progress } = opts;
+  const maxBytes = opts.maxBytes ?? Number.POSITIVE_INFINITY;
+  const maxCount = opts.maxCount ?? Number.POSITIVE_INFINITY;
+  const tooLarge = `${Math.round(maxBytes / 1024 / 1024)}MB`;
   const selectedScreens = opts.screenIds
     ? screens.filter((screen) => opts.screenIds?.has(screen.id))
     : screens;
@@ -114,9 +122,9 @@ export async function captureBundleScreenshots(
     screen?: Screen,
   ): Promise<Uint8Array | null> => {
     const of = screen ? { screen } : {};
-    let png = await capture({ html, viewport: vp, fullPage, deviceScaleFactor: 1, ...of });
-    if (png.byteLength > MAX_SCREENSHOT_BYTES && DOWNSCALE_WIDTH < vp.w) {
-      png = await capture({
+    let image = await capture({ html, viewport: vp, fullPage, deviceScaleFactor: 1, ...of });
+    if (image.byteLength > maxBytes && DOWNSCALE_WIDTH < vp.w) {
+      image = await capture({
         html,
         viewport: vp,
         fullPage,
@@ -124,7 +132,7 @@ export async function captureBundleScreenshots(
         ...of,
       });
     }
-    return png.byteLength <= MAX_SCREENSHOT_BYTES ? png : null;
+    return image.byteLength <= maxBytes ? image : null;
   };
 
   type Shot = { kind: "screen" | "board"; id: string; path: string; bytes: Uint8Array };
@@ -134,16 +142,18 @@ export async function captureBundleScreenshots(
     jobs.push({
       run: async () => {
         try {
-          const png = await shoot(await renderHtml(screen), viewport, true, screen);
-          if (!png) {
-            warn(`screenshot of screen "${screen.id}" exceeds 4MB even downscaled — skipped`);
+          const image = await shoot(await renderHtml(screen), viewport, true, screen);
+          if (!image) {
+            warn(
+              `screenshot of screen "${screen.id}" exceeds ${tooLarge} even downscaled — skipped`,
+            );
             return null;
           }
           return {
             kind: "screen",
             id: screen.id,
-            path: `screenshots/${screen.id}.png`,
-            bytes: png,
+            path: `screenshots/${screen.id}.jpg`,
+            bytes: image,
           };
         } catch (err) {
           if (isBrowserMissing(err)) throw err;
@@ -174,16 +184,22 @@ export async function captureBundleScreenshots(
           ).filter((entry): entry is { frame: Frame; html: string } => entry !== null);
           if (framed.length === 0) return null;
           const composite = buildBoardComposite(framed);
-          const png = await shoot(composite.html, composite.viewport, false);
-          if (!png) {
-            warn(`screenshot of board "${board.id}" exceeds 4MB even downscaled — skipped`);
+          if (!compositeFits(composite)) {
+            warn(
+              `board "${board.id}" has too many frames to picture as one image — no preview for it`,
+            );
+            return null;
+          }
+          const image = await shoot(composite.html, composite.viewport, false);
+          if (!image) {
+            warn(`screenshot of board "${board.id}" exceeds ${tooLarge} even downscaled — skipped`);
             return null;
           }
           return {
             kind: "board",
             id: board.id,
-            path: `screenshots/${board.id}.png`,
-            bytes: png,
+            path: `screenshots/${board.id}.jpg`,
+            bytes: image,
           };
         } catch (err) {
           if (isBrowserMissing(err)) throw err;
@@ -197,9 +213,9 @@ export async function captureBundleScreenshots(
   }
 
   // Reserve a result slot before starting each job. A failed job releases its
-  // reservation so another queued shot can use the cloud's 120-file budget;
+  // reservation so another queued shot can use the cloud's budget;
   // concurrent successes can therefore never overshoot it.
-  const shotLimit = MAX_SCREENSHOT_COUNT - 1; // one byte-copy slot for the cover
+  const shotLimit = maxCount - 1; // one byte-copy slot for the cover
   const results: Array<Shot | null> = Array.from({ length: jobs.length }, () => null);
   let nextJob = 0;
   let completedShots = 0;
@@ -233,7 +249,7 @@ export async function captureBundleScreenshots(
     return null;
   }
   if (nextJob < jobs.length) {
-    warn(`screenshot limit (${MAX_SCREENSHOT_COUNT}) reached — remaining shots skipped`);
+    warn(`screenshot limit (${maxCount}) reached — remaining shots skipped`);
   }
 
   const files: Array<{ path: string; bytes: Uint8Array }> = [];
@@ -251,7 +267,7 @@ export async function captureBundleScreenshots(
   if (!coverSource) return null;
   const source = files.find((f) => f.path === coverSource);
   if (!source) return null;
-  manifest.cover = "screenshots/cover.png";
+  manifest.cover = "screenshots/cover.jpg";
   files.push({ path: manifest.cover, bytes: source.bytes });
 
   return { manifest, files };

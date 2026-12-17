@@ -16,6 +16,17 @@ import {
 import { z } from "zod";
 import { DESIGN_BUNDLE_FORMAT, type DesignBundleMeta } from "./publish-meta.ts";
 
+const FROZEN_PATH = z.string().regex(/^frozen\/[a-z0-9]+\.json$/);
+
+/** One variant of a frozen screen: the shell it is dressed in and the markup it shows. */
+export const FrozenVariantSchema = z.strictObject({
+  /** A shipped {@link FrozenShellSchema}. */
+  shell: FROZEN_PATH,
+  /** A shipped {@link FrozenBodySchema}. */
+  body: FROZEN_PATH,
+});
+export type FrozenVariant = z.infer<typeof FrozenVariantSchema>;
+
 /**
  * `design.json` — the design model `velloo publish` uploads and the cloud's
  * share viewer renders from.
@@ -90,7 +101,7 @@ export const DesignBundleSchema = z.strictObject({
   appStylesheets: z.record(z.string(), z.string().regex(/^app-[a-z0-9]+\.css$/)).optional(),
   /**
    * Screens as the canvas drew them, by screen id and then by variant
-   * (`frozenVariantKey`): the path of a shipped {@link FrozenScreenSchema}.
+   * (`frozenVariantKey`).
    *
    * The app's own components only exist where the app's code runs, and the
    * cloud never runs it. So for a screen that uses them, publish mounts it
@@ -98,9 +109,15 @@ export const DesignBundleSchema = z.strictObject({
    * re-rendering the tree, which is what makes a share the same picture as
    * the canvas rather than a frame standing in for each component. A screen
    * or variant with no entry is rendered from its tree.
+   *
+   * From format 3 a variant names two shipped files, a {@link FrozenShellSchema}
+   * and a {@link FrozenBodySchema}: a screen's markup is nearly always the same
+   * in every theme and scheme, and a theme's stylesheets the same on every
+   * screen, so each is sent once. Format 2 named one {@link FrozenScreenSchema}
+   * per variant, which on a 202-screen board was 808 files of 202 pages.
    */
   frozenScreens: z
-    .record(z.string(), z.record(z.string(), z.string().regex(/^frozen\/[a-z0-9]+\.json$/)))
+    .record(z.string(), z.record(z.string(), z.union([FROZEN_PATH, FrozenVariantSchema])))
     .optional(),
   /**
    * The design's Looks — each theme's sidecar of imagery, rules and origin — by
@@ -166,6 +183,22 @@ export const FrozenScreenSchema = z.strictObject({
   bodyAttributes: z.record(z.string(), z.string()),
 });
 export type FrozenScreen = z.infer<typeof FrozenScreenSchema>;
+
+/**
+ * A frozen screen's dressing: its stylesheets and the attributes on `<html>`
+ * and `<body>`. The same for every screen in a theme and scheme, so a board
+ * ships a handful.
+ */
+export const FrozenShellSchema = FrozenScreenSchema.pick({
+  head: true,
+  htmlAttributes: true,
+  bodyAttributes: true,
+});
+export type FrozenShell = z.infer<typeof FrozenShellSchema>;
+
+/** A frozen screen's mounted markup, the same in every variant its code draws alike. */
+export const FrozenBodySchema = FrozenScreenSchema.pick({ body: true });
+export type FrozenBody = z.infer<typeof FrozenBodySchema>;
 
 /** Which variant of a screen a frame shows: the theme it is pinned to, and its scheme. */
 export function frozenVariantKey(themeName: string, scheme: "light" | "dark"): string {

@@ -4,6 +4,7 @@ import {
   captureMountedDocument,
   captureScreenshot,
   collectSerializedRepoRefs,
+  compositeFits,
   type PdfPageOptions,
   pdfDeckBuffer,
   pdfPageBuffer,
@@ -497,6 +498,11 @@ async function boardComposite(
   }
   if (frames.length === 0) throw new Error(`board "${board.id}" has no exportable frames`);
   const composite = buildBoardComposite(frames, { labels: true });
+  if (!compositeFits(composite)) {
+    throw new Error(
+      `board "${board.id}" has too many frames (${frames.length}) to export as one picture — export its screens, or a smaller board`,
+    );
+  }
   return {
     html: standalone ? withStandalonePolicy(composite.html) : composite.html,
     viewport: composite.viewport,

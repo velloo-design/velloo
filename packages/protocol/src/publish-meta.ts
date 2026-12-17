@@ -25,8 +25,11 @@ import { z } from "zod";
  *    cannot draw at all, and the bundle carries what makes a share match the
  *    canvas — the app's stylesheet and frozen screens (see `publish.ts`) —
  *    which a format-1 viewer would silently leave out.
+ * 3: a frozen screen's variant names a shared shell and body file rather than
+ *    one whole document, which a format-2 viewer can't read and would draw the
+ *    screen from its tree with stand-ins instead.
  */
-export const DESIGN_BUNDLE_FORMAT = 2;
+export const DESIGN_BUNDLE_FORMAT = 3;
 
 export const BundleScreenshotsSchema = z.object({
   cover: z.string().optional(),
