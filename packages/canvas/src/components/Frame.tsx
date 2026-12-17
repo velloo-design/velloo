@@ -295,7 +295,13 @@ export const Frame = memo(function Frame({
                   style={{
                     width: w,
                     height: h,
-                    pointerEvents: slot === front && !passThrough ? "auto" : "none",
+                    // Until the visible document has drawn, Velloo's runtime
+                    // isn't in it to forward the wheel, and a page mid-load
+                    // swallows a pan that starts over it. Left unset when it
+                    // takes the pointer, so the board's gesture rule can win.
+                    ...(slot === front && painted && !passThrough
+                      ? {}
+                      : { pointerEvents: "none" as const }),
                   }}
                 />
               ),

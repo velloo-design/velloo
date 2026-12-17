@@ -1,6 +1,7 @@
 import type { Frame as FrameT } from "@velloo/schema";
 import { type RefObject, useEffect, useRef } from "react";
 import { wheelZoomFactor, zoomAtPoint } from "../../board-geometry.ts";
+import { boardGesturing, noteBoardGesture } from "../../board-gesture.ts";
 import { IframeChannel } from "../../iframe-channel.ts";
 import { nodeLocator } from "../../path.ts";
 import { selectedNode } from "../../store/selection.ts";
@@ -112,6 +113,8 @@ export function useFrameChannel({
         setSelection({ screenId: frame.screen, path });
       },
       onHover(path, snippetPath) {
+        // The board moving under the cursor is not the cursor moving.
+        if (boardGesturing()) return;
         const focus = useCanvas.getState().snippetFocus;
         if (path === null) setHover(null);
         else if (focus !== null) {
@@ -207,6 +210,7 @@ export function useFrameChannel({
       // translate them to board-wrapper coords using the iframe's
       // bounding rect so zoom anchors on the cursor instead of (0,0).
       onParentZoom(deltaY, clientX, clientY) {
+        noteBoardGesture();
         const state = useCanvas.getState();
         const factor = wheelZoomFactor(deltaY);
         const wrapper = iframe.closest<HTMLDivElement>('[data-velloo-board="true"]');
@@ -237,6 +241,7 @@ export function useFrameChannel({
       // the parent board's own onWheel handler so panning feels the
       // same whether the cursor sits over a frame or the grid.
       onParentPan(deltaX, deltaY) {
+        noteBoardGesture();
         const state = useCanvas.getState();
         state.setPan({ x: state.pan.x - deltaX, y: state.pan.y - deltaY });
       },

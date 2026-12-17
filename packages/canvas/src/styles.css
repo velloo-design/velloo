@@ -300,7 +300,8 @@ body {
  */
 
 /* Hand mode: iframes don't intercept mousedown so the grid can pan. */
-.velloo-hand .velloo-frame-iframe {
+.velloo-hand .velloo-frame-iframe,
+[data-board-gesture] .velloo-frame-iframe {
   pointer-events: none;
 }
 .velloo-hand,

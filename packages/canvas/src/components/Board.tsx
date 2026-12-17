@@ -1,6 +1,7 @@
 import type { Board as BoardT } from "@velloo/schema";
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { fitToContent, wheelZoomFactor, zoomAtPoint } from "../board-geometry.ts";
+import { noteBoardGesture, onBoardGesture } from "../board-gesture.ts";
 import { readBoardView, writeBoardView } from "../board-memory.ts";
 import { useCanvas } from "../store.ts";
 import { useViewportPresets } from "../viewport-presets.ts";
@@ -131,6 +132,7 @@ export function Board({ board }: BoardProps) {
     if (!el) return;
     const onWheel = (e: WheelEvent) => {
       const state = useCanvas.getState();
+      noteBoardGesture();
       if (e.metaKey || e.ctrlKey) {
         // Cmd/Ctrl + wheel → zoom anchored on the cursor. Keeps
         // the world coordinate under the cursor pinned across the
@@ -157,6 +159,20 @@ export function Board({ board }: BoardProps) {
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+
+  // While the board moves under a still cursor, every frame it crosses would
+  // take the pointer: hover reports from each document, and a frame still
+  // loading swallows the wheel outright. Frames ignore the pointer until the
+  // gesture settles, so the whole gesture lands on the board. Set on the
+  // element rather than through state: a gesture must not re-render the board.
+  useEffect(() => {
+    const el = wrapperRef.current;
+    if (!el) return;
+    return onBoardGesture((active) => {
+      el.toggleAttribute("data-board-gesture", active);
+      if (active && useCanvas.getState().hover !== null) useCanvas.getState().setHover(null);
+    });
   }, []);
 
   /** Translate a client-space pointer event to world (board) coords. */
