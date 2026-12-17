@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import type { Browser, BrowserContext } from "playwright-core";
 import { BrowserMissingError, chromiumInstallCmd } from "./browser-install.ts";
 
@@ -39,12 +40,18 @@ async function launchBrowser(): Promise<Browser> {
 
 /**
  * Cap on concurrent browser renders, process-wide (so it bounds every agent
- * sharing the daemon). Renders now share one pooled Chromium (see `withContext`),
- * so each concurrent slot is a cheap browser *context*, not a whole process — the
- * spawn spike that used to stall the daemon is gone. Kept modest so a burst of
- * tall captures still can't peg CPU.
+ * sharing the daemon). Renders share one pooled Chromium (see `withContext`), so
+ * each slot is a browser *context*, not a whole process. Half the machine's
+ * cores, from 3 to 12: publishing a 202-screen board on 18 cores took 67s at 3,
+ * 29s at 9, 25s at 12 and 23s at 18, and the rest of the cores stay for the
+ * canvas and the agent while a burst of tall captures runs.
  */
-export const MAX_CONCURRENT_RENDERS = 3;
+export const MAX_CONCURRENT_RENDERS = renderSlotsFor(availableParallelism());
+
+/** How many renders run at once on a machine with `cores` cores. */
+export function renderSlotsFor(cores: number): number {
+  return Math.max(3, Math.min(12, Math.floor(cores / 2)));
+}
 
 let renderSlots = MAX_CONCURRENT_RENDERS;
 const renderQueue: Array<() => void> = [];
