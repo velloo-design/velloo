@@ -7,6 +7,7 @@ import { CanvasBundler } from "../live/canvas-bundler.ts";
 import { LiveBundler, liveExtensions } from "../live/component-bundler.ts";
 import { TailwindJit } from "../styles/tailwind-jit.ts";
 import { testContext } from "../testing/design-folder.ts";
+import { inlineLinkedSheet } from "./linked-sheet.fixture.ts";
 
 /**
  * The canvas actually paints what `/api/render/:screenId` returns.
@@ -98,7 +99,11 @@ async function shoot(screenId: string): Promise<Buffer> {
     ),
   );
   if (res.status !== 200) throw new Error(`render ${screenId} returned ${res.status}`);
-  return screenshotBuffer({ html: await res.text(), viewport, fullPage: false });
+  return screenshotBuffer({
+    html: await inlineLinkedSheet(app, await res.text()),
+    viewport,
+    fullPage: false,
+  });
 }
 
 const BLANK = "<!doctype html><html><head></head><body></body></html>";
