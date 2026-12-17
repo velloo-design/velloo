@@ -100,11 +100,15 @@ export async function closePooledBrowser(): Promise<void> {
   await browser?.close().catch(() => undefined);
 }
 
-/** Forget the pooled browser and close it, without waiting on a process that may not answer. */
-function dropPooledBrowser(): void {
-  const gone = pooledBrowser;
-  pooledBrowser = null;
-  void gone?.close().catch(() => undefined);
+/**
+ * Stop using a browser whose connection dropped, and close it: Chromium drops a
+ * client it can't keep up with and carries on, and a process left running holds
+ * a one-shot command open after its work is done. Not waited on — it may not
+ * answer.
+ */
+function retire(browser: Browser): void {
+  if (pooledBrowser === browser) pooledBrowser = null;
+  void browser.close().catch(() => undefined);
 }
 
 async function pooledChromium(): Promise<Browser> {
@@ -114,11 +118,7 @@ async function pooledChromium(): Promise<Browser> {
     browserLaunch = launchBrowser()
       .then((b) => {
         pooledBrowser = b;
-        b.on("disconnected", () => {
-          if (pooledBrowser === b) pooledBrowser = null;
-          // A dropped connection can leave the process running (see withContext).
-          void b.close().catch(() => undefined);
-        });
+        b.on("disconnected", () => retire(b));
         return b;
       })
       .finally(() => {
@@ -128,8 +128,8 @@ async function pooledChromium(): Promise<Browser> {
   return browserLaunch;
 }
 
-/** Playwright's "the browser/context/page died under us" errors — the cue to drop
- *  the pooled browser and retry once instead of failing the capture. */
+/** Playwright's "the browser/context/page died under us" errors — the cue to retry
+ *  once instead of failing the capture, on a new browser if this one died. */
 function isBrowserGone(err: unknown): boolean {
   const m = err instanceof Error ? err.message : String(err);
   return /has been closed|Target closed|browser closed|Connection closed|crashed/i.test(m);
@@ -137,8 +137,9 @@ function isBrowserGone(err: unknown): boolean {
 
 /**
  * Run `fn` with a fresh isolated context from the pooled browser, under the
- * concurrency cap. Always closes the context (never the shared browser); if the
- * pooled browser died, relaunches and retries once so a crash isn't user-facing.
+ * concurrency cap. Always closes the context; closes the shared browser only once
+ * its connection is gone, then relaunches and retries once so a crash isn't
+ * user-facing.
  * The single chokepoint every capture path funnels through.
  */
 export async function withContext<T>(
@@ -146,26 +147,27 @@ export async function withContext<T>(
   fn: (context: BrowserContext) => Promise<T>,
 ): Promise<T> {
   const release = await acquireRenderSlot();
+  let used: Browser | undefined;
   try {
-    return await runInContext(options, fn);
+    used = await pooledChromium();
+    return await runInContext(used, options, fn);
   } catch (err) {
     if (!isBrowserGone(err)) throw err;
-    // Force a relaunch, then a single retry. The process the connection was to
-    // may still be running — Chromium drops a client it can't keep up with and
-    // carries on — so it is closed too, or it holds a one-shot command open
-    // after its work is done.
-    dropPooledBrowser();
-    return await runInContext(options, fn);
+    // Only the browser's own death replaces it. A page or context that died on
+    // its own leaves the browser serving every other capture; closing it then
+    // would fail them all, and each of their retries would close the next.
+    if (used && !used.isConnected()) retire(used);
+    return await runInContext(await pooledChromium(), options, fn);
   } finally {
     release();
   }
 }
 
 async function runInContext<T>(
+  browser: Browser,
   options: Parameters<Browser["newContext"]>[0],
   fn: (context: BrowserContext) => Promise<T>,
 ): Promise<T> {
-  const browser = await pooledChromium();
   const context = await browser.newContext(options);
   try {
     return await fn(context);

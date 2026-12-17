@@ -735,8 +735,10 @@ export async function publishDesign(
   // the design and its stylesheet always travel. Previews give way to fit;
   // the pages can't.
   const frozenScreenCount = new Set(variants.map((variant) => variant.screen.id)).size;
-  const fixedFiles =
-    bundleFiles + 2 + (frozenScreenCount > 0 ? frozenScreenCount + 1 : 0) + treeAssetCount();
+  // Every theme and scheme a frozen screen is shown in is dressed in a shell of its own.
+  const shellCount = new Set(variants.map((variant) => `${variant.theme.name}/${variant.scheme}`))
+    .size;
+  const fixedFiles = bundleFiles + 2 + frozenScreenCount + shellCount + treeAssetCount();
   let maxScreenshots = limits.maxScreenshots;
   if (limits.maxFiles !== undefined) {
     if (fixedFiles > limits.maxFiles) {
@@ -747,7 +749,16 @@ export async function publishDesign(
       );
     }
     const room = limits.maxFiles - fixedFiles;
-    if (room < (maxScreenshots ?? Number.POSITIVE_INFINITY)) {
+    const previewed = request.screenshotSelection
+      ? {
+          screens: request.screenshotSelection.screenIds.size,
+          boards: boards.filter((b) => request.screenshotSelection?.boardIds.has(b.id)),
+        }
+      : { screens: screens.length, boards };
+    // A shot per screen and per board with frames, and the cover.
+    const planned =
+      previewed.screens + previewed.boards.filter((board) => board.frames.length > 0).length + 1;
+    if (room < Math.min(planned, maxScreenshots ?? Number.POSITIVE_INFINITY)) {
       maxScreenshots = room;
       report({
         kind: "warn",
@@ -1160,7 +1171,9 @@ export function jsonNodeCount(value: unknown): number {
   let nodes = 1;
   if (Array.isArray(value)) for (const child of value) nodes += jsonNodeCount(child);
   else if (value && typeof value === "object") {
-    for (const child of Object.values(value)) nodes += jsonNodeCount(child);
+    // An undefined field never reaches the JSON the cloud reads.
+    for (const child of Object.values(value))
+      if (child !== undefined) nodes += jsonNodeCount(child);
   }
   return nodes;
 }

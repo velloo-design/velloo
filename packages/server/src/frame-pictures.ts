@@ -16,7 +16,11 @@ export type TakePicture = (
 
 /** A few hundred frames' worth at tens of kilobytes each. */
 const KEEP = 600;
-/** The browser pool takes three captures at once; leave one for everything else. */
+/**
+ * Pictures are background work: however many captures the browser pool runs,
+ * the agent's screenshots and the frame fitter must not queue behind a
+ * zoomed-out board filling in.
+ */
 const AT_ONCE = 2;
 /**
  * How long a screen that couldn't be pictured goes unasked. Long enough that a

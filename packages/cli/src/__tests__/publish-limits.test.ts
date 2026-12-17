@@ -59,4 +59,6 @@ test("values are counted as the cloud counts them: every value, containers inclu
   expect(jsonNodeCount({})).toBe(1);
   expect(jsonNodeCount({ a: 1, b: [1, 2] })).toBe(5);
   expect(jsonNodeCount([{ x: null }])).toBe(3);
+  // An undefined field is not in the JSON the cloud reads.
+  expect(jsonNodeCount({ a: 1, b: undefined })).toBe(jsonNodeCount(JSON.parse('{"a":1}')));
 });
