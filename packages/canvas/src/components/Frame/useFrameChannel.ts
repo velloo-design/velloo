@@ -6,6 +6,7 @@ import { IframeChannel } from "../../iframe-channel.ts";
 import { nodeLocator } from "../../path.ts";
 import { selectedNode } from "../../store/selection.ts";
 import { useCanvas } from "../../store.ts";
+import { setLoadPointer } from "./load-queue.ts";
 import type { ScrollPos } from "./useDoubleBuffer.ts";
 
 interface Options {
@@ -229,6 +230,11 @@ export function useFrameChannel({
           iframe.clientHeight > 0 ? iframeRect.height / iframe.clientHeight : state.canvasZoom;
         const anchorX = iframeRect.left - wrapperRect.left + clientX * scaleX;
         const anchorY = iframeRect.top - wrapperRect.top + clientY * scaleY;
+        // What the pinch is over is what to load first.
+        setLoadPointer({
+          x: (anchorX - state.pan.x) / state.canvasZoom,
+          y: (anchorY - state.pan.y) / state.canvasZoom,
+        });
         const next = zoomAtPoint(anchorX, anchorY, factor, {
           zoom: state.canvasZoom,
           pan: state.pan,

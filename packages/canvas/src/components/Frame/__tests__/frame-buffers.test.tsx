@@ -19,6 +19,8 @@ mock.module("../../../toast.ts", () => ({
 const { Frame } = await import("../../Frame.tsx");
 const { useCanvas } = await import("../../../store.ts");
 const { setRenderOrigin } = await import("../../../render-origin.ts");
+const { setLoadPointer } = await import("../load-queue.ts");
+const { FrameStandIn } = await import("../FrameStandIn.tsx");
 
 const frame: FrameT = { id: "f1", screen: "home", x: 0, y: 0, w: 400, h: 300 } as FrameT;
 
@@ -91,13 +93,36 @@ domSuite("double-buffered iframes", () => {
     expect(el.style.pointerEvents).toBe("");
   });
 
-  test("zoomed out to an overview, a frame starts no document and shows a stand-in", async () => {
+  test("zoomed out, only the frames nearest the pointer load; the rest wait without animating", async () => {
     useCanvas.setState({ canvasZoom: 0.2 });
-    const { host } = await mountFrame();
-    expect(iframes(host)).toHaveLength(0);
-    expect(host.querySelector("[data-frame-stand-in]")).not.toBeNull();
-    // Nothing is loading, so nothing says it is.
-    expect(host.querySelector('[role="status"]')).toBeNull();
+    setLoadPointer({ x: 0, y: 0 });
+    const hosts: HTMLElement[] = [];
+    for (let i = 0; i < 4; i++) {
+      const f = { ...frame, id: `f${i}`, x: i * 1000 } as FrameT;
+      const view = await mount(
+        <Frame boardId="main" frame={f} frames={[f]} presets={[]} sharedCount={0} />,
+      );
+      views.push(view);
+      hosts.push(view.host);
+    }
+    await interact(() => {});
+    expect(hosts.map((h) => iframes(h).length)).toEqual([1, 1, 1, 0]);
+    const far = hosts[3] as HTMLElement;
+    expect(far.querySelector("[data-frame-stand-in]")).not.toBeNull();
+    // Nothing is loading there, so nothing says it is.
+    expect(far.querySelector('[role="status"]')).toBeNull();
+    setLoadPointer(null);
+  });
+
+  test("a picture over a page on its way dims under the loading mark; a still one doesn't", async () => {
+    const loading = await mount(<FrameStandIn picture="/p.jpg" loading />);
+    views.push(loading);
+    expect(loading.host.querySelector('[role="status"]')).not.toBeNull();
+    expect(loading.host.querySelector("img")?.className).toContain("grayscale");
+    const still = await mount(<FrameStandIn picture="/p.jpg" />);
+    views.push(still);
+    expect(still.host.querySelector('[role="status"]')).toBeNull();
+    expect(still.host.querySelector("img")?.className).not.toContain("grayscale");
   });
 
   test("a frame already showing its page keeps it when the board zooms out", async () => {
