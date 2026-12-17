@@ -69,6 +69,20 @@ function drawn(
 }
 
 describe("sweepTargets", () => {
+  test("a Chakra part that throws outside its parent is left out; its roots stay", () => {
+    const chakra = (name: string) =>
+      entry(name, { source: "package", packageName: "@chakra-ui/react" });
+    const targets = sweepTargets(
+      [
+        ...["Table", "Th", "Td", "Stat", "StatArrow", "StatLabel", "StatGroup"].map(chakra),
+        // The same name from the app's own files is the app's component.
+        entry("Step"),
+      ],
+      undefined,
+    );
+    expect(targets.map((t) => t.name).sort()).toEqual(["Stat", "StatGroup", "Step", "Table"]);
+  });
+
   test("roots of the asked app: its own files first, then the most used; parts left out", () => {
     const targets = sweepTargets(
       [
