@@ -122,6 +122,39 @@ describe("IframeChannel", () => {
     channel.destroy();
   });
 
+  test("the board's zoom reaches every document the frame loads, once per change", async () => {
+    const iframe = new FakeIframe();
+    const channel = new IframeChannel(iframe as unknown as HTMLIFrameElement, {});
+    const received = (index: number) => {
+      const seen: ParentMessage[] = [];
+      const port = iframe.contentWindow.posted[index]?.port;
+      port?.addEventListener("message", (e) =>
+        seen.push((e as MessageEvent).data as ParentMessage),
+      );
+      port?.start();
+      return seen;
+    };
+    channel.setChromeScale(0.2);
+    channel.attach();
+    const first = received(0);
+    iframe.contentWindow.reply({ type: "ready" });
+    await tick();
+    channel.setChromeScale(0.2);
+    channel.setChromeScale(0.5);
+    await tick();
+    expect(first).toEqual([
+      { type: "setChromeScale", scale: 0.2 },
+      { type: "setChromeScale", scale: 0.5 },
+    ]);
+    // A reload is a fresh runtime with rings sized for no zoom at all.
+    channel.attach();
+    const second = received(1);
+    iframe.contentWindow.reply({ type: "ready" });
+    await tick();
+    expect(second).toEqual([{ type: "setChromeScale", scale: 0.5 }]);
+    channel.destroy();
+  });
+
   test("messages buffered between attach() and ready survive the wait", async () => {
     const iframe = new FakeIframe();
     const seen: ParentMessage[] = [];

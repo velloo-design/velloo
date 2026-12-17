@@ -63,6 +63,14 @@ export interface ChannelHandlers {
 const INIT_RETRY_MS = 150;
 const INIT_MAX_ATTEMPTS = 20;
 
+/**
+ * How long a board's zoom has to hold still before its frames hear of it. The
+ * ring widths follow the zoom, and posting to every frame on each wheel tick of
+ * a board of hundreds is what made zooming stall; the ring is briefly off-size
+ * mid-gesture instead.
+ */
+export const CHROME_SCALE_SETTLE_MS = 120;
+
 export class IframeChannel {
   private port: MessagePort | null = null;
   private buffered: ParentMessage[] = [];
@@ -70,6 +78,7 @@ export class IframeChannel {
   private destroyed = false;
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private attempts = 0;
+  private chromeScale: number | null = null;
 
   constructor(
     private readonly iframe: HTMLIFrameElement,
@@ -160,6 +169,10 @@ export class IframeChannel {
       this.cancelRetry();
       for (const queued of this.buffered) this.port?.postMessage(queued);
       this.buffered = [];
+      // A fresh document starts with rings sized for no zoom at all.
+      if (this.chromeScale !== null) {
+        this.port?.postMessage({ type: "setChromeScale", scale: this.chromeScale });
+      }
       this.handlers.onReady?.({ renderError: msg.renderError ?? null });
       return;
     }
@@ -190,6 +203,18 @@ export class IframeChannel {
       return;
     }
     this.port.postMessage(msg);
+  }
+
+  /**
+   * The board zoom the frame is shown at, so the runtime's rings stay one width
+   * on screen: the iframe is scaled with the board, and a fixed 1px hover ring
+   * is a fifth of a pixel at 20%. Kept, and sent again to every document the
+   * frame loads after this.
+   */
+  setChromeScale(scale: number): void {
+    if (scale === this.chromeScale) return;
+    this.chromeScale = scale;
+    if (this.ready && this.port) this.port.postMessage({ type: "setChromeScale", scale });
   }
 
   destroy(): void {

@@ -62,7 +62,7 @@ export function createLiveFrames(budget: number) {
   };
 }
 
-type LiveFrames = ReturnType<typeof createLiveFrames>;
+export type LiveFrames = ReturnType<typeof createLiveFrames>;
 
 const boardLiveFrames = createLiveFrames(LIVE_FRAME_BUDGET);
 

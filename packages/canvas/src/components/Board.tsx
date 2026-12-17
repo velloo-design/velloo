@@ -7,9 +7,9 @@ import { useCanvas } from "../store.ts";
 import { useViewportPresets } from "../viewport-presets.ts";
 import { CommentPinsLayer } from "./CommentPinsLayer.tsx";
 import { FlowLayer } from "./FlowLayer.tsx";
+import { boardLoads } from "./Frame/board-loads.ts";
 import { FrameDialogs } from "./Frame/FrameDialogs.tsx";
-import { OVERVIEW_ZOOM } from "./Frame/FrameStandIn.tsx";
-import { refocusLoads, setLoadCenter, setLoadPointer } from "./Frame/load-queue.ts";
+import { OVERVIEW_ZOOM, useLoadFocus } from "./Frame/load-queue.ts";
 import { Frame } from "./Frame.tsx";
 import { NodeHud } from "./hud/NodeHud.tsx";
 import { SelectionLayer } from "./hud/SelectionLayer.tsx";
@@ -177,47 +177,12 @@ export function Board({ board }: BoardProps) {
     });
   }, []);
 
-  // Frames load nearest the pointer first, or the middle of the view when the
-  // pointer is off the board. Over a loaded page the board never sees the
-  // pointer; a pinch there reports its anchor instead (useFrameChannel).
-  // biome-ignore lint/correctness/useExhaustiveDependencies: clientToBoard reads only the ref and the store
-  useEffect(() => {
-    const el = wrapperRef.current;
-    if (!el) return;
-    setLoadCenter(() => {
-      const rect = el.getBoundingClientRect();
-      return clientToBoard(rect.left + rect.width / 2, rect.top + rect.height / 2);
-    });
-    let raf = 0;
-    const onMove = (e: PointerEvent) => {
-      if (raf) return;
-      const { clientX, clientY } = e;
-      raf = requestAnimationFrame(() => {
-        raf = 0;
-        setLoadPointer(clientToBoard(clientX, clientY));
-      });
-    };
-    const onLeave = () => {
-      cancelAnimationFrame(raf);
-      raf = 0;
-      setLoadPointer(null);
-    };
-    el.addEventListener("pointermove", onMove);
-    el.addEventListener("pointerleave", onLeave);
-    return () => {
-      cancelAnimationFrame(raf);
-      el.removeEventListener("pointermove", onMove);
-      el.removeEventListener("pointerleave", onLeave);
-      setLoadPointer(null);
-    };
-  }, []);
-
   // Crossing into an overview stops new loads but the nearest few; crossing out
   // lets the rest load, nearest first.
   const overview = useCanvas((s) => s.canvasZoom < OVERVIEW_ZOOM);
   useEffect(() => {
     void overview;
-    refocusLoads();
+    boardLoads.refocus();
   }, [overview]);
 
   /** Translate a client-space pointer event to world (board) coords. */
@@ -235,6 +200,11 @@ export function Board({ board }: BoardProps) {
       y: (clientY - rect.top - pan.y) / zoom,
     };
   };
+
+  // Frames load nearest the pointer first, or the middle of the view when the
+  // pointer is off the board; a pinch over a loaded page reports its anchor
+  // instead (useFrameChannel).
+  useLoadFocus(wrapperRef, clientToBoard, boardLoads);
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;

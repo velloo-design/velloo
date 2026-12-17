@@ -5,20 +5,20 @@ import type { IframeChannel } from "../iframe-channel.ts";
 import { useRenderOrigin } from "../render-origin.ts";
 import { useCanvas } from "../store.ts";
 import { useAnchoredPaths } from "./Frame/anchored-paths.ts";
+import { boardLoads } from "./Frame/board-loads.ts";
 import { FlowHandle } from "./Frame/FlowHandle.tsx";
 import { FrameHeader, isCompactChrome } from "./Frame/FrameHeader.tsx";
-import { FrameStandIn, OVERVIEW_ZOOM } from "./Frame/FrameStandIn.tsx";
+import { FrameStandIn } from "./Frame/FrameStandIn.tsx";
 import { FrameViewportPresets } from "./Frame/FrameViewportPresets.tsx";
+import { frameWaiting, useFrameLoad } from "./Frame/frame-load.ts";
 import { pictureUrl, useFramePicture } from "./Frame/frame-pictures.ts";
-import { useLiveFrame } from "./Frame/live-frames.ts";
-import { useLoadedReport, useLoadTurn } from "./Frame/load-queue.ts";
+import { OVERVIEW_ZOOM, useLoadedReport } from "./Frame/load-queue.ts";
 import { useChannelSync } from "./Frame/useChannelSync.ts";
 import { type ScrollPos, useDoubleBuffer } from "./Frame/useDoubleBuffer.ts";
 import { useFrameActions } from "./Frame/useFrameActions.ts";
 import { useFrameChannel } from "./Frame/useFrameChannel.ts";
 import { useFrameInteractions } from "./Frame/useFrameInteractions.ts";
 import { useIframeOverrides } from "./Frame/useIframeOverrides.ts";
-import { useNearViewport } from "./Frame/useNearViewport.ts";
 import { useSketchbookActions } from "./Frame/useSketchbookActions.ts";
 import { Loading } from "./Loading.tsx";
 import { PendingRender } from "./PendingRender.tsx";
@@ -73,12 +73,17 @@ export const Frame = memo(function Frame({
   // document up once enough others have been near since (live-frames.ts).
   // A boolean, not the zoom, as with compactChrome below.
   const overview = useCanvas((s) => s.canvasZoom < OVERVIEW_ZOOM);
-  const inView = useNearViewport(frameRootRef);
-  // A near frame loads in its turn, nearest the pointer first (load-queue.ts).
   const screen = useCanvas((s) => s.screens[frame.screen]);
-  // A frame still waiting on its screen can't draw, so it takes no turn.
-  const turn = useLoadTurn(frame.id, frame, inView && screen !== undefined);
-  const near = useLiveFrame(frame.id, inView && turn);
+  // A near frame loads in its turn, nearest the pointer first (load-queue.ts);
+  // one still waiting on its screen can't draw, so it takes no turn.
+  const load = useFrameLoad({
+    id: frame.id,
+    box: frame,
+    root: frameRootRef,
+    ready: screen !== undefined,
+    loads: boardLoads,
+  });
+  const { inView, live: near } = load;
   // No render origin yet (or the daemon is between ports): no document at all,
   // never one on the canvas's own origin. The frame shows as pending.
   const renderOrigin = useRenderOrigin();
@@ -144,9 +149,9 @@ export const Frame = memo(function Frame({
   const picture = useFramePicture(
     overview && inView && !painted && renderOrigin !== null ? pictureUrl(src) : null,
   );
-  useLoadedReport(frame.id, painted);
+  useLoadedReport(frame.id, painted, boardLoads.queue);
   // On its way: loading now, or waiting its turn at a zoom where it will load.
-  const loading = !painted && (renderOrigin === null || live || (inView && !overview));
+  const loading = renderOrigin === null ? !painted : frameWaiting(load, painted, overview);
 
   // Measure the frame chrome instead of hardcoding its layout: the iframe's
   // offset from the frame origin (header row above) feeds annotation

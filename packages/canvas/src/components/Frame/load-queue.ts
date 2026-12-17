@@ -1,6 +1,4 @@
-import { useEffect, useSyncExternalStore } from "react";
-import { useCanvas } from "../../store.ts";
-import { OVERVIEW_ZOOM } from "./FrameStandIn.tsx";
+import { type RefObject, useEffect, useRef, useSyncExternalStore } from "react";
 
 /**
  * Which frames may start loading their page now. Zooming in past the overview
@@ -12,6 +10,15 @@ import { OVERVIEW_ZOOM } from "./FrameStandIn.tsx";
  * At an overview no frame loads but the few nearest the pointer, so the one a
  * person is about to zoom into is ready when they do.
  */
+
+/**
+ * Below this zoom a frame that has no document yet doesn't start one, but the
+ * few nearest the pointer: the whole board is in view, every frame is near, and
+ * a page per frame is what made an overview of a large board crawl. A frame
+ * already showing its page keeps it within the budget of recently seen ones
+ * (live-frames.ts).
+ */
+export const OVERVIEW_ZOOM = 0.3;
 
 /** Pages loading at once; under the browser's six connections, leaving room for pictures. */
 const AT_ONCE = 4;
@@ -137,39 +144,44 @@ export function createLoadQueue(view: () => LoadView, atOnce = AT_ONCE, warm = W
   };
 }
 
-/** Where the pointer is on the board, in board coordinates; null when it is off it. */
-let pointer: { x: number; y: number } | null = null;
-/** The middle of the board's visible area, in board coordinates. */
-let center: () => { x: number; y: number } | null = () => null;
-
-const boardQueue = createLoadQueue(() => ({
-  focus: pointer ?? center(),
-  overview: useCanvas.getState().canvasZoom < OVERVIEW_ZOOM,
-}));
-
-/** The board's pointer moved, or a pinch over a frame's page anchored somewhere. */
-export function setLoadPointer(p: { x: number; y: number } | null): void {
-  pointer = p;
-  boardQueue.refocus();
+/** One board's loads: the queue, and where on the board to load outward from. */
+export interface BoardLoads {
+  queue: LoadQueue;
+  /** The pointer moved over the board, or a pinch over a frame's page anchored somewhere; null when it left. */
+  setPointer(p: { x: number; y: number } | null): void;
+  /** How to find the middle of the view, for when the pointer is off the board. */
+  setCenter(find: () => { x: number; y: number } | null): void;
+  /** The board zoomed into or out of an overview. */
+  refocus(): void;
 }
 
-/** How to find the middle of the view, for when the pointer is off the board. */
-export function setLoadCenter(find: () => { x: number; y: number } | null): void {
-  center = find;
-}
-
-/** The board zoomed into or out of an overview. */
-export function refocusLoads(): void {
-  boardQueue.refocus();
+/**
+ * A board's loads, nearest the pointer first, else the middle of the view.
+ * `overview` says whether the board is zoomed out past where pages load; a
+ * board with nothing else to show there (no pictures) can answer false always.
+ */
+export function createBoardLoads(overview: () => boolean, atOnce = AT_ONCE): BoardLoads {
+  let pointer: { x: number; y: number } | null = null;
+  let center: () => { x: number; y: number } | null = () => null;
+  const queue = createLoadQueue(
+    () => ({ focus: pointer ?? center(), overview: overview() }),
+    atOnce,
+  );
+  return {
+    queue,
+    setPointer(p) {
+      pointer = p;
+      queue.refocus();
+    },
+    setCenter(find) {
+      center = find;
+    },
+    refocus: () => queue.refocus(),
+  };
 }
 
 /** Whether this frame, near the view or not, may hold a page now. */
-export function useLoadTurn(
-  id: string,
-  box: Box,
-  near: boolean,
-  queue: LoadQueue = boardQueue,
-): boolean {
+export function useLoadTurn(id: string, box: Box, near: boolean, queue: LoadQueue): boolean {
   const { x, y, w, h } = box;
   useEffect(() => queue.update(id, { x, y, w, h }, near), [queue, id, x, y, w, h, near]);
   useEffect(() => () => queue.remove(id), [queue, id]);
@@ -177,6 +189,50 @@ export function useLoadTurn(
 }
 
 /** Tell the queue when the frame's page has drawn, freeing its turn for the next. */
-export function useLoadedReport(id: string, painted: boolean, queue: LoadQueue = boardQueue): void {
+export function useLoadedReport(id: string, painted: boolean, queue: LoadQueue): void {
   useEffect(() => queue.setLoaded(id, painted), [queue, id, painted]);
+}
+
+/**
+ * Follow the pointer over a board, so frames load nearest it first; off the
+ * board, the middle of its view. Over a loaded page the board never sees the
+ * pointer: a pinch there reports its anchor through `setPointer` instead.
+ */
+export function useLoadFocus(
+  wrapper: RefObject<HTMLElement | null>,
+  toBoard: (clientX: number, clientY: number) => { x: number; y: number } | null,
+  loads: BoardLoads,
+): void {
+  const toBoardRef = useRef(toBoard);
+  toBoardRef.current = toBoard;
+  useEffect(() => {
+    const el = wrapper.current;
+    if (!el) return;
+    loads.setCenter(() => {
+      const rect = el.getBoundingClientRect();
+      return toBoardRef.current(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    });
+    let raf = 0;
+    const onMove = (e: PointerEvent) => {
+      if (raf) return;
+      const { clientX, clientY } = e;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        loads.setPointer(toBoardRef.current(clientX, clientY));
+      });
+    };
+    const onLeave = () => {
+      cancelAnimationFrame(raf);
+      raf = 0;
+      loads.setPointer(null);
+    };
+    el.addEventListener("pointermove", onMove);
+    el.addEventListener("pointerleave", onLeave);
+    return () => {
+      cancelAnimationFrame(raf);
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerleave", onLeave);
+      loads.setPointer(null);
+    };
+  }, [wrapper, loads]);
 }
