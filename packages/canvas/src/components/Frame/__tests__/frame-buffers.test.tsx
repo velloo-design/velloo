@@ -63,6 +63,7 @@ beforeEach(() => {
     screenVersions: { home: 0 },
     themeVersion: 0,
     wsConnected: true,
+    canvasZoom: 1,
     selection: null,
     hover: null,
     reveal: null,
@@ -81,6 +82,32 @@ afterEach(async () => {
 });
 
 domSuite("double-buffered iframes", () => {
+  test("a document takes the pointer only once it has drawn", async () => {
+    const { host } = await mountFrame();
+    const el = front(host) as HTMLIFrameElement;
+    // Velloo's runtime isn't in a page still loading, so a pan over it stalls.
+    expect(el.style.pointerEvents).toBe("none");
+    await load(el);
+    expect(el.style.pointerEvents).toBe("");
+  });
+
+  test("zoomed out to an overview, a frame starts no document and shows a stand-in", async () => {
+    useCanvas.setState({ canvasZoom: 0.2 });
+    const { host } = await mountFrame();
+    expect(iframes(host)).toHaveLength(0);
+    expect(host.querySelector("[data-frame-stand-in]")).not.toBeNull();
+    // Nothing is loading, so nothing says it is.
+    expect(host.querySelector('[role="status"]')).toBeNull();
+  });
+
+  test("a frame already showing its page keeps it when the board zooms out", async () => {
+    const { host } = await mountFrame();
+    await load(front(host) as HTMLIFrameElement);
+    await interact(() => useCanvas.setState({ canvasZoom: 0.2 }));
+    expect(iframes(host)).toHaveLength(1);
+    expect(host.querySelector("[data-frame-stand-in]")).toBeNull();
+  });
+
   test("mounts with one document, not two", async () => {
     const { host } = await mountFrame();
     expect(iframes(host)).toHaveLength(1);

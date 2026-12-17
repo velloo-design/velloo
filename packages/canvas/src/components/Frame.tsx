@@ -7,6 +7,7 @@ import { useCanvas } from "../store.ts";
 import { useAnchoredPaths } from "./Frame/anchored-paths.ts";
 import { FlowHandle } from "./Frame/FlowHandle.tsx";
 import { FrameHeader, isCompactChrome } from "./Frame/FrameHeader.tsx";
+import { FrameStandIn, OVERVIEW_ZOOM } from "./Frame/FrameStandIn.tsx";
 import { FrameViewportPresets } from "./Frame/FrameViewportPresets.tsx";
 import { useLiveFrame } from "./Frame/live-frames.ts";
 import { useChannelSync } from "./Frame/useChannelSync.ts";
@@ -68,7 +69,9 @@ export const Frame = memo(function Frame({
   const frameRootRef = useRef<HTMLDivElement>(null);
   // Far frames wait to load until a pan brings them near, and give their
   // document up once enough others have been near since (live-frames.ts).
-  const near = useLiveFrame(frame.id, useNearViewport(frameRootRef));
+  // A boolean, not the zoom, as with compactChrome below.
+  const overview = useCanvas((s) => s.canvasZoom < OVERVIEW_ZOOM);
+  const near = useLiveFrame(frame.id, useNearViewport(frameRootRef), overview);
   // No render origin yet (or the daemon is between ports): no document at all,
   // never one on the canvas's own origin. The frame shows as pending.
   const renderOrigin = useRenderOrigin();
@@ -306,7 +309,12 @@ export const Frame = memo(function Frame({
                 />
               ),
             )}
-            {painted ? null : <PendingRender counterZoom />}
+            {/* Pending while the daemon has no render origin: a page is coming. */}
+            {renderOrigin !== null && !near ? (
+              <FrameStandIn />
+            ) : painted ? null : (
+              <PendingRender counterZoom />
+            )}
             {/*
               Resize handles. Faint dashed edge by default; firms up on
               hover but stays accent/40 rather than full accent so the

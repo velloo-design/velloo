@@ -66,15 +66,22 @@ type LiveFrames = ReturnType<typeof createLiveFrames>;
 
 const boardLiveFrames = createLiveFrames(LIVE_FRAME_BUDGET);
 
-/** Whether this frame should hold a document, given whether it is near now. */
+/**
+ * Whether this frame should hold a document, given whether it is near now.
+ * With `holdNew`, a near frame keeps a document it already has but starts none:
+ * at an overview zoom every frame on the board is near, and loading them all
+ * is the cost the budget exists to avoid.
+ */
 export function useLiveFrame(
   id: string,
   near: boolean,
+  holdNew = false,
   frames: LiveFrames = boardLiveFrames,
 ): boolean {
-  useEffect(() => frames.set(id, near), [frames, id, near]);
-  useEffect(() => () => frames.remove(id), [frames, id]);
   const live = useSyncExternalStore(frames.subscribe, () => frames.isLive(id));
+  const wanted = near && (!holdNew || live);
+  useEffect(() => frames.set(id, wanted), [frames, id, wanted]);
+  useEffect(() => () => frames.remove(id), [frames, id]);
   // Near is live on the render it turns near, not one effect later.
-  return near || live;
+  return wanted || live;
 }
