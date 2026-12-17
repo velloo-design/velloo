@@ -75,13 +75,14 @@ export const Frame = memo(function Frame({
   const overview = useCanvas((s) => s.canvasZoom < OVERVIEW_ZOOM);
   const inView = useNearViewport(frameRootRef);
   // A near frame loads in its turn, nearest the pointer first (load-queue.ts).
-  const turn = useLoadTurn(frame.id, frame, inView);
+  const screen = useCanvas((s) => s.screens[frame.screen]);
+  // A frame still waiting on its screen can't draw, so it takes no turn.
+  const turn = useLoadTurn(frame.id, frame, inView && screen !== undefined);
   const near = useLiveFrame(frame.id, inView && turn);
   // No render origin yet (or the daemon is between ports): no document at all,
   // never one on the canvas's own origin. The frame shows as pending.
   const renderOrigin = useRenderOrigin();
   const live = near && renderOrigin !== null;
-  const screen = useCanvas((s) => s.screens[frame.screen]);
   const boardTheme = useCanvas((s) => s.boards[boardId]?.theme);
   // Per-screen version for the iframe cache-buster — editing another screen
   // must not reload this frame's iframe (only its own screen's edits should).

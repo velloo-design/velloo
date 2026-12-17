@@ -442,8 +442,7 @@ export function createRenderRouter(
    * A small picture of a screen as a frame shows it, for a board zoomed out
    * too far for a live page in every frame. 404 where none can be taken — no
    * headless browser installed, or a render that fails — and the canvas keeps
-   * its plain stand-in. The query is the frame's own render URL's, whose
-   * version parameter changes with the screen, so a picture can be kept.
+   * its plain stand-in. The query is the frame's own render URL's.
    */
   r.get("/picture/:screenId", async (c) => {
     const ctx = ctxFor();
@@ -461,10 +460,12 @@ export function createRenderRouter(
       viewport,
     );
     if (!jpeg) return c.json({ error: "no picture" }, 404);
-    return c.body(new Uint8Array(jpeg), 200, {
-      "Content-Type": "image/jpeg",
-      "Cache-Control": "private, max-age=86400",
-    });
+    // Revalidated every time: the URL's version counter starts over with each
+    // canvas session, so the same URL can name an older picture of the screen.
+    const etag = `"${Bun.hash(jpeg).toString(36)}"`;
+    const headers = { ETag: etag, "Cache-Control": "private, no-cache" };
+    if (c.req.header("If-None-Match") === etag) return c.body(null, 304, headers);
+    return c.body(new Uint8Array(jpeg), 200, { ...headers, "Content-Type": "image/jpeg" });
   });
 
   r.get("/:screenId", async (c) => {

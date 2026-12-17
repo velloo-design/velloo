@@ -18,6 +18,12 @@ export type TakePicture = (
 const KEEP = 600;
 /** The browser pool takes three captures at once; leave one for everything else. */
 const AT_ONCE = 2;
+/**
+ * How long a screen that couldn't be pictured goes unasked. Long enough that a
+ * board of frames doesn't retry it in a burst; short enough that a capture that
+ * timed out under load, or a browser installed since, gets another go.
+ */
+const RETRY_MS = 60_000;
 
 export interface FramePictures {
   picture(
@@ -50,14 +56,22 @@ function pictureKey(
       viewport.w,
       viewport.h,
       f.customCss,
+      f.config,
       [...f.snippets.values()],
     ]),
   ).toString(36);
 }
 
-export function createFramePictures(take: TakePicture, keep = KEEP): FramePictures {
+export function createFramePictures(
+  take: TakePicture,
+  keep = KEEP,
+  retryMs = RETRY_MS,
+  now: () => number = Date.now,
+): FramePictures {
   /** Oldest first: a Map keeps insertion order, and a hit moves to the end. */
-  const kept = new Map<string, Buffer | null>();
+  const kept = new Map<string, Buffer>();
+  /** When each screen that couldn't be pictured may be asked about again. */
+  const failed = new Map<string, number>();
   const pending = new Map<string, Promise<Buffer | null>>();
   let running = 0;
   const queue: (() => void)[] = [];
@@ -76,18 +90,25 @@ export function createFramePictures(take: TakePicture, keep = KEEP): FramePictur
   return {
     picture(ctx, screen, theme, dark, viewport) {
       const key = pictureKey(ctx, screen, theme, dark, viewport);
-      if (kept.has(key)) {
-        const hit = kept.get(key) ?? null;
+      const hit = kept.get(key);
+      if (hit) {
         kept.delete(key);
         kept.set(key, hit);
         return Promise.resolve(hit);
       }
+      // A screen that can't be pictured is left alone for a while: asking
+      // again at once would only fail again, a few hundred times.
+      const retryAt = failed.get(key);
+      if (retryAt !== undefined && now() < retryAt) return Promise.resolve(null);
       const inFlight = pending.get(key);
       if (inFlight) return inFlight;
-      // A screen that can't be pictured is remembered as such until it
-      // changes: asking again would only fail again, a few hundred times.
       const taken = run(() => take(screen, theme, dark, viewport)).then((jpeg) => {
         pending.delete(key);
+        if (jpeg === null) {
+          failed.set(key, now() + retryMs);
+          return null;
+        }
+        failed.delete(key);
         kept.set(key, jpeg);
         while (kept.size > keep) {
           const oldest = kept.keys().next().value;

@@ -1,10 +1,11 @@
 import { LoadingMark } from "../Loading.tsx";
 
 /**
- * Below this zoom a frame that has no document yet doesn't start one: the
- * whole board is in view, every frame is near, and a page per frame is what
- * made an overview of a large board crawl. A frame already showing its page
- * keeps it.
+ * Below this zoom a frame that has no document yet doesn't start one, but the
+ * few nearest the pointer (load-queue.ts): the whole board is in view, every
+ * frame is near, and a page per frame is what made an overview of a large
+ * board crawl. A frame already showing its page keeps it within the budget of
+ * recently seen ones (live-frames.ts).
  */
 export const OVERVIEW_ZOOM = 0.3;
 

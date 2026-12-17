@@ -24,11 +24,13 @@ describe("board gesture", () => {
     const seen: boolean[] = [];
     const off = onBoardGesture((active) => seen.push(active));
     try {
-      noteBoardGesture();
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      noteBoardGesture();
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      // Gaps far inside the quiet window, so a busy test run can't stretch one past it.
+      for (let i = 0; i < 4; i++) {
+        noteBoardGesture();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
       expect(boardGesturing()).toBe(true);
+      expect(seen).toEqual([true]);
       await settle();
       expect(seen).toEqual([true, false]);
     } finally {

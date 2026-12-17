@@ -13,8 +13,12 @@ interface Job {
   cancelled: boolean;
 }
 
-/** Whether each picture URL loaded. A URL names one picture: its query carries the screen's version. */
-const known = new Map<string, boolean>();
+/**
+ * The picture URLs that loaded. Failures aren't kept: the daemon says itself
+ * how long it leaves a screen it couldn't picture, and a frame asks again only
+ * when it comes back into view.
+ */
+const loadedUrls = new Set<string>();
 const waiting: Job[] = [];
 let running = 0;
 
@@ -26,7 +30,7 @@ function pump(): void {
     const img = new Image();
     const finish = (ok: boolean) => {
       running--;
-      known.set(job.url, ok);
+      if (ok) loadedUrls.add(job.url);
       if (!job.cancelled) job.done(ok);
       pump();
     };
@@ -37,9 +41,8 @@ function pump(): void {
 }
 
 function loadPicture(url: string, done: (ok: boolean) => void): () => void {
-  const settled = known.get(url);
-  if (settled !== undefined) {
-    done(settled);
+  if (loadedUrls.has(url)) {
+    done(true);
     return () => {};
   }
   const job: Job = { url, done, cancelled: false };
@@ -63,7 +66,7 @@ export function pictureUrl(renderSrc: string): string {
  */
 export function useFramePicture(url: string | null): string | null {
   const [loaded, setLoaded] = useState<string | null>(() =>
-    url !== null && known.get(url) === true ? url : null,
+    url !== null && loadedUrls.has(url) ? url : null,
   );
   useEffect(() => {
     if (url === null || typeof Image === "undefined") return;

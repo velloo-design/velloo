@@ -114,6 +114,22 @@ domSuite("double-buffered iframes", () => {
     setLoadPointer(null);
   });
 
+  test("frames whose screen never arrives don't hold the loading turns of the rest", async () => {
+    const mountAt = async (f: FrameT) => {
+      const view = await mount(
+        <Frame boardId="main" frame={f} frames={[f]} presets={[]} sharedCount={0} />,
+      );
+      views.push(view);
+      return view.host;
+    };
+    for (let i = 0; i < 4; i++) {
+      await mountAt({ ...frame, id: `missing${i}`, screen: `gone${i}`, x: i * 10 } as FrameT);
+    }
+    const host = await mountAt({ ...frame, id: "real", x: 5000 } as FrameT);
+    await interact(() => {});
+    expect(iframes(host)).toHaveLength(1);
+  });
+
   test("a picture over a page on its way dims under the loading mark; a still one doesn't", async () => {
     const loading = await mount(<FrameStandIn picture="/p.jpg" loading />);
     views.push(loading);

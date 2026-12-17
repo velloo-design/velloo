@@ -89,14 +89,22 @@ test("no more than two are taken at once, leaving the browser room for everythin
   expect(most()).toBe(2);
 });
 
-test("a picture that can't be taken is not tried again until the screen changes", async () => {
+test("a picture that can't be taken is left alone for a while, then tried again", async () => {
   const { ctx, folder } = await open();
   const home = folder.screens.get("home") as Screen;
-  const { take, taken } = counting(() => null);
-  const pictures = createFramePictures(take);
+  let clock = 0;
+  let browser = false;
+  const { take, taken } = counting(() => (browser ? Buffer.from("jpeg") : null));
+  const pictures = createFramePictures(take, 10, 60_000, () => clock);
   expect(await pictures.picture(ctx, home, folder.theme, false, viewport)).toBeNull();
   expect(await pictures.picture(ctx, home, folder.theme, false, viewport)).toBeNull();
   expect(taken).toHaveLength(1);
+
+  // The browser installed since, or the pool no longer busy: the next ask after the wait works.
+  browser = true;
+  clock = 60_001;
+  expect(await pictures.picture(ctx, home, folder.theme, false, viewport)).not.toBeNull();
+  expect(taken).toHaveLength(2);
 });
 
 test("past its limit the least recently shown picture goes first", async () => {
@@ -147,4 +155,15 @@ test("the route answers 404 where the daemon can take no pictures, and a JPEG wh
   expect(res.status).toBe(200);
   expect(res.headers.get("content-type")).toBe("image/jpeg");
   expect(seen).toEqual([{ dark: true, viewport: { w: 400, h: 300 }, theme: ctx.folder.theme }]);
+
+  // Its URL's version counter starts over with each canvas session, so the
+  // browser asks every time and an unchanged picture costs a 304.
+  expect(res.headers.get("cache-control")).toContain("no-cache");
+  const etag = res.headers.get("etag") as string;
+  const again = await app.fetch(
+    new Request("http://localhost/api/render/picture/home?w=400&h=300&mode=dark", {
+      headers: { "If-None-Match": etag },
+    }),
+  );
+  expect(again.status).toBe(304);
 });
