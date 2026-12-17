@@ -100,6 +100,13 @@ export async function closePooledBrowser(): Promise<void> {
   await browser?.close().catch(() => undefined);
 }
 
+/** Forget the pooled browser and close it, without waiting on a process that may not answer. */
+function dropPooledBrowser(): void {
+  const gone = pooledBrowser;
+  pooledBrowser = null;
+  void gone?.close().catch(() => undefined);
+}
+
 async function pooledChromium(): Promise<Browser> {
   if (pooledBrowser?.isConnected()) return pooledBrowser;
   // Coalesce concurrent first-launches so a burst doesn't spawn N browsers.
@@ -109,6 +116,8 @@ async function pooledChromium(): Promise<Browser> {
         pooledBrowser = b;
         b.on("disconnected", () => {
           if (pooledBrowser === b) pooledBrowser = null;
+          // A dropped connection can leave the process running (see withContext).
+          void b.close().catch(() => undefined);
         });
         return b;
       })
@@ -141,7 +150,11 @@ export async function withContext<T>(
     return await runInContext(options, fn);
   } catch (err) {
     if (!isBrowserGone(err)) throw err;
-    pooledBrowser = null; // force a relaunch, then a single retry
+    // Force a relaunch, then a single retry. The process the connection was to
+    // may still be running — Chromium drops a client it can't keep up with and
+    // carries on — so it is closed too, or it holds a one-shot command open
+    // after its work is done.
+    dropPooledBrowser();
     return await runInContext(options, fn);
   } finally {
     release();

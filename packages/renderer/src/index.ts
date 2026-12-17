@@ -4,6 +4,7 @@ export {
   type BoardCompositeFrame,
   type BoardCompositeOptions,
   buildBoardComposite,
+  compositeFits,
 } from "./board-composite.ts";
 export {
   BrowserMissingError,
