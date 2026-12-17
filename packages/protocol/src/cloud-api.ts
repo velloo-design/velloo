@@ -63,6 +63,30 @@ export const AuthConfigResponseSchema = z.object({
 });
 export type AuthConfig = z.infer<typeof AuthConfigResponseSchema>;
 
+const limit = z.number().int().positive().optional().catch(undefined);
+
+/**
+ * `GET /v1/publish/limits` — what one publish may hold, for the caller's plan,
+ * as the cloud enforces it on upload. The CLI holds no number of its own: it
+ * checks a bundle against these before it captures and again before it
+ * uploads, and a limit the cloud doesn't state it leaves to the cloud.
+ */
+export const PublishLimitsResponseSchema = z.object({
+  /** Files in one bundle. */
+  maxFiles: limit,
+  /** Bytes in one file. */
+  maxFileBytes: limit,
+  /** Bytes in the whole bundle, on the caller's plan. */
+  maxPublishBytes: limit,
+  /** Screenshots in one bundle, cover included. */
+  maxScreenshots: limit,
+  /** Bytes in one screenshot. */
+  maxScreenshotBytes: limit,
+  /** Values in one JSON file, `design.json` included. */
+  maxJsonNodes: limit,
+});
+export type PublishLimits = z.infer<typeof PublishLimitsResponseSchema>;
+
 /** `GET /health` — a cloud without the endpoint 404s, which never reaches here. */
 export const HealthResponseSchema = z.object({
   ok: z.boolean().optional(),

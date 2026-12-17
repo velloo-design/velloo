@@ -29,7 +29,7 @@ type StubServer = Server<undefined>;
 
 /**
  * Publish → screenshots wiring, end to end: the real command against a stub
- * cloud, real chromium rasterizing. Asserts the multipart carries the PNGs at
+ * cloud, real chromium rasterizing. Asserts the multipart carries the JPEGs at
  * their bundle-relative paths and design.json indexes them.
  * The capture-time limit logic is unit-tested browser-less in
  * publish-screenshots.test.ts; this covers only the wiring, so one screen +
@@ -189,15 +189,13 @@ async function git(cwd: string, args: string[]): Promise<string> {
   return stdout.trim();
 }
 
-// PNG magic bytes — the uploads are real rasters, not placeholders.
-function isPng(bytes: Uint8Array | undefined): boolean {
-  return (
-    !!bytes && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
-  );
+// JPEG magic bytes — the uploads are real rasters, not placeholders.
+function isJpeg(bytes: Uint8Array | undefined): boolean {
+  return !!bytes && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
 }
 
 test.skipIf(!hasChromium)(
-  "publish captures screen + board + cover PNGs and indexes them in design.json",
+  "publish captures screen + board + cover JPEGs and indexes them in design.json",
   async () => {
     const design = join(tmp, "velloo");
     await scaffold(design);
@@ -205,13 +203,13 @@ test.skipIf(!hasChromium)(
     if (exitCode !== 0) throw new Error(`publish failed (${exitCode}): ${stderr}`);
 
     expect(captured.design?.screenshots).toEqual({
-      cover: "screenshots/cover.png",
-      screens: { home: "screenshots/home.png" },
-      boards: { main: "screenshots/main.png" },
+      cover: "screenshots/cover.jpg",
+      screens: { home: "screenshots/home.jpg" },
+      boards: { main: "screenshots/main.jpg" },
     });
-    expect(isPng(captured.files.get("screenshots/home.png"))).toBe(true);
-    expect(isPng(captured.files.get("screenshots/main.png"))).toBe(true);
-    expect(isPng(captured.files.get("screenshots/cover.png"))).toBe(true);
+    expect(isJpeg(captured.files.get("screenshots/home.jpg"))).toBe(true);
+    expect(isJpeg(captured.files.get("screenshots/main.jpg"))).toBe(true);
+    expect(isJpeg(captured.files.get("screenshots/cover.jpg"))).toBe(true);
     expect(stderr).toContain("compiling styles");
     expect(stderr).toContain("capturing previews 2/2");
     expect(stderr).not.toContain("capturing previews 1/2");
@@ -262,15 +260,15 @@ test.skipIf(!hasChromium)(
     if (exitCode !== 0) throw new Error(`publish failed (${exitCode}): ${stderr}`);
 
     expect(captured.design?.screenshots).toEqual({
-      cover: "screenshots/cover.png",
-      screens: { home: "screenshots/home.png" },
-      boards: { main: "screenshots/main.png" },
+      cover: "screenshots/cover.jpg",
+      screens: { home: "screenshots/home.jpg" },
+      boards: { main: "screenshots/main.jpg" },
     });
     const designJson = JSON.parse(new TextDecoder().decode(captured.files.get("design.json"))) as {
       screens: Array<{ id: string }>;
     };
     expect(designJson.screens.map((screen) => screen.id).sort()).toEqual(["home", "pricing"]);
-    expect(captured.files.has("screenshots/pricing.png")).toBe(false);
-    expect(captured.files.has("screenshots/sales.png")).toBe(false);
+    expect(captured.files.has("screenshots/pricing.jpg")).toBe(false);
+    expect(captured.files.has("screenshots/sales.jpg")).toBe(false);
   },
 );

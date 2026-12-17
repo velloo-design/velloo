@@ -61,10 +61,10 @@ describe("the publish bundle", () => {
     expect(parsed.boards[0]?.edges).toEqual(edges);
   });
 
-  test("is format 2: a viewer that can't draw text nodes or frozen screens must refuse it", () => {
-    expect(DESIGN_BUNDLE_FORMAT).toBe(2);
+  test("is format 3: a viewer that can't read shared frozen shells and bodies must refuse it", () => {
+    expect(DESIGN_BUNDLE_FORMAT).toBe(3);
     // The cloud reads the stamp through its own projection, and compares.
-    expect(bundleFormatOf(DesignBundleMetaSchema.parse(bundle))).toBe(2);
+    expect(bundleFormatOf(DesignBundleMetaSchema.parse(bundle))).toBe(3);
     expect(DesignBundleSchema.safeParse({ ...bundle, formatVersion: 1 }).success).toBe(false);
   });
 
@@ -74,9 +74,17 @@ describe("the publish bundle", () => {
       appStylesheets: { home: "app-1k2j3.css" },
       frozenScreens: {
         home: {
-          [frozenVariantKey("default", "light")]: "frozen/abc123.json",
-          [frozenVariantKey("default", "dark")]: "frozen/abc123.json",
+          [frozenVariantKey("default", "light")]: {
+            shell: "frozen/s1.json",
+            body: "frozen/b1.json",
+          },
+          [frozenVariantKey("default", "dark")]: {
+            shell: "frozen/s2.json",
+            body: "frozen/b1.json",
+          },
         },
+        // A format-2 bundle's one whole document per variant still reads.
+        about: { [frozenVariantKey("default", "light")]: "frozen/abc123.json" },
       },
     });
     expect(parsed.success).toBe(true);
@@ -110,8 +118,14 @@ describe("the publish bundle", () => {
       expect(DesignBundleSchema.safeParse({ ...bundle, appStylesheets }).success).toBe(false);
     }
     for (const path of ["frozen/../design.json", "/frozen/a.json", "frozen/a.html"]) {
-      const frozenScreens = { home: { "default/light": path } };
-      expect(DesignBundleSchema.safeParse({ ...bundle, frozenScreens }).success).toBe(false);
+      for (const variant of [
+        path,
+        { shell: path, body: "frozen/b.json" },
+        { shell: "frozen/s.json", body: path },
+      ]) {
+        const frozenScreens = { home: { "default/light": variant } };
+        expect(DesignBundleSchema.safeParse({ ...bundle, frozenScreens }).success).toBe(false);
+      }
     }
   });
 

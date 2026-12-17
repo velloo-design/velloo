@@ -8,8 +8,11 @@
 import {
   type AuthConfig,
   AuthConfigResponseSchema,
+  cloudFetch,
   cloudJson,
   HealthResponseSchema,
+  type PublishLimits,
+  PublishLimitsResponseSchema,
 } from "@velloo/protocol";
 
 declare const __VELLOO_DEFAULT_CLOUD_URL__: string;
@@ -139,4 +142,18 @@ export async function checkCloudHealth(baseUrl: string): Promise<CloudHealth> {
     status: "unhealthy",
     detail: `the cloud's ${what} is unavailable — publishes and share links are down; try again later.`,
   };
+}
+
+/**
+ * What one publish may hold on this account's plan, as the cloud states it.
+ * Empty when the cloud says nothing — an older one, or a stand-in — and then
+ * the cloud's own checks on upload are the only ones.
+ */
+export async function fetchPublishLimits(baseUrl: string, token: string): Promise<PublishLimits> {
+  const limits = await cloudFetch(`${baseUrl}/v1/publish/limits`, PublishLimitsResponseSchema, {
+    operation: "reading publish limits",
+    token,
+    timeoutMs: CONFIG_TIMEOUT_MS,
+  });
+  return limits.ok ? limits.value : {};
 }
