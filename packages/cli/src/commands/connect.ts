@@ -1,10 +1,10 @@
 import { resolve } from "node:path";
 import { chromiumExecutable, chromiumInstallCmd } from "@velloo/renderer";
-import { shellArg } from "@velloo/renderer/velloo-command";
 import { localDesignOf } from "@velloo/server";
 import { defineCommand } from "citty";
 import pc from "picocolors";
 import { AGENTS, ampWorkspaceRoot } from "../connect/agents.ts";
+import { formatDesignArg } from "../connect/design-arg.ts";
 import {
   AGENT_IDS,
   askAgentWiring,
@@ -187,7 +187,7 @@ export default defineCommand({
     if (result.cursorRules?.installed && result.cursorRules.path) {
       console.log(`    rule     ${pc.cyan(result.cursorRules.path)}`);
     }
-    const designArg = args.design ? ` ${shellArg(args.design)}` : "";
+    const designArg = formatDesignArg(args.design);
     console.log("");
     console.log(pc.bold("  Next"));
     if (result.transport === "http") {

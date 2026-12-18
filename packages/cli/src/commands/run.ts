@@ -1,8 +1,8 @@
 import { basename, join } from "node:path";
-import { shellArg } from "@velloo/renderer/velloo-command";
 import { recordedDesignName } from "@velloo/server";
 import { defineCommand } from "citty";
 import pc from "picocolors";
+import { formatDesignArg } from "../connect/design-arg.ts";
 import {
   type DaemonRecord,
   daemonRoot,
@@ -132,7 +132,7 @@ export default defineCommand({
       throw error;
     }
 
-    const designArg = args.design ? ` ${shellArg(args.design)}` : "";
+    const designArg = formatDesignArg(args.design);
     const first = running[0] as {
       target: RunTarget;
       rec: Awaited<ReturnType<typeof ensureDaemon>>;

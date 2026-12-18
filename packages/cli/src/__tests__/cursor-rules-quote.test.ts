@@ -1,7 +1,8 @@
-import { afterAll, describe, expect, test } from "bun:test";
-import { readFile, rm } from "node:fs/promises";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { shellArg } from "@velloo/renderer/velloo-command";
 import { installCursorRules } from "../connect/cursor-rules.ts";
 
 /**
@@ -10,9 +11,13 @@ import { installCursorRules } from "../connect/cursor-rules.ts";
  * embed the same `velloo connect` / `velloo run` commands.
  */
 
-const projectRoot = join(tmpdir(), "velloo-cursor-rules-quote-test");
+let projectRoot = "";
 
-afterAll(async () => {
+beforeEach(async () => {
+  projectRoot = await mkdtemp(join(tmpdir(), "velloo-cursor-rules-quote-"));
+});
+
+afterEach(async () => {
   await rm(projectRoot, { recursive: true, force: true });
 });
 
@@ -21,8 +26,8 @@ describe("installCursorRules", () => {
     const result = await installCursorRules(projectRoot, join(projectRoot, "My Designs", "web"));
     expect(result.installed).toBe(true);
     const body = await readFile(result.path ?? "", "utf8");
-    expect(body).toContain("velloo connect 'My Designs/web'");
-    expect(body).toContain("velloo run 'My Designs/web'");
+    expect(body).toContain(`velloo connect ${shellArg("My Designs/web")}`);
+    expect(body).toContain(`velloo run ${shellArg("My Designs/web")}`);
   });
 
   test("leaves a plain design name unquoted", async () => {
@@ -30,6 +35,6 @@ describe("installCursorRules", () => {
     const body = await readFile(result.path ?? "", "utf8");
     expect(body).toContain("velloo connect web");
     expect(body).toContain("velloo run web");
-    expect(body).not.toContain("velloo connect 'web'");
+    expect(body).not.toMatch(/velloo connect ['"]web['"]/);
   });
 });
