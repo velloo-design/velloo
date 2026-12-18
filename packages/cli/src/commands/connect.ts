@@ -1,5 +1,6 @@
 import { resolve } from "node:path";
 import { chromiumExecutable, chromiumInstallCmd } from "@velloo/renderer";
+import { shellArg } from "@velloo/renderer/velloo-command";
 import { localDesignOf } from "@velloo/server";
 import { defineCommand } from "citty";
 import pc from "picocolors";
@@ -186,7 +187,7 @@ export default defineCommand({
     if (result.cursorRules?.installed && result.cursorRules.path) {
       console.log(`    rule     ${pc.cyan(result.cursorRules.path)}`);
     }
-    const designArg = args.design ? ` ${args.design}` : "";
+    const designArg = args.design ? ` ${shellArg(args.design)}` : "";
     console.log("");
     console.log(pc.bold("  Next"));
     if (result.transport === "http") {

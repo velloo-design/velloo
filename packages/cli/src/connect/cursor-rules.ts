@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { shellArg } from "@velloo/renderer/velloo-command";
 import { designArgumentFor } from "./project-root.ts";
 
 export interface CursorRulesResult {
@@ -19,7 +20,7 @@ export async function installCursorRules(
   designFolder: string,
 ): Promise<CursorRulesResult> {
   const pinned = await designArgumentFor(projectRoot, designFolder);
-  const arg = pinned ? ` ${pinned}` : "";
+  const arg = pinned ? ` ${shellArg(pinned)}` : "";
   const body = `---
 description: Drive UI design through the Velloo MCP server (a local design canvas backed by this project's shadcn components).
 alwaysApply: false
