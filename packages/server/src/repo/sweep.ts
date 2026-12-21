@@ -2,7 +2,6 @@ import type { PropDescriptor, StyleChannel } from "@velloo/provider";
 import type { ComponentNode, Node, Screen } from "@velloo/schema";
 import { isChartLibrary } from "../theme/chart-libs.ts";
 import type { RepoCatalogEntry } from "./catalog.ts";
-import { isChakraPart } from "./recipes/chakra.ts";
 
 /**
  * The sweep: every component the app gives a design, mounted in one render
@@ -138,15 +137,10 @@ export function sweepTargets(
   // A chart library's `XAxis` or `Bar` draws nothing outside a chart, and a
   // devtools panel nothing until it is opened: mounted alone they are a row of
   // "blank" findings every reader has to explain away. The app's own chart
-  // components, which hold them, are swept like any other. A library's part
-  // whose name doesn't say its root (Chakra's `Th`) is left out the same way.
+  // components, which hold them, are swept like any other.
   const standalone = (entry: RepoCatalogEntry) =>
     entry.source !== "package" ||
-    !(
-      isChartLibrary(entry.packageName ?? "") ||
-      /Devtools$/.test(entry.name) ||
-      isChakraPart(entry.packageName ?? "", entry.identity.exportName)
-    );
+    !(isChartLibrary(entry.packageName ?? "") || /Devtools$/.test(entry.name));
   return blocks
     .filter(
       (entry) =>
@@ -325,11 +319,28 @@ export interface SweepVerdict {
   checked: number;
   ok: string[];
   problems: SweepFinding[];
-  /** Went without props it needs — a verdict on the props, not the component. */
+  /** Went without props or the parent it needs — a verdict on the mount, not the component. */
   inconclusive: SweepFinding[];
 }
 
 const HEALTHY = new Set(["exact", "adapted"]);
+
+/**
+ * The component an error says has to be above the one that threw: Chakra's
+ * "wrap the components in "<Table />"", Radix's "must be used within `Dialog`",
+ * Headless UI's "missing a parent <Menu />". A part's name doesn't always say
+ * what it belongs to (`Th`), and a list of them would need one per library.
+ * A provider or a router is the preview entry's to supply, so an error naming
+ * one stays a finding.
+ */
+export function parentNamedBy(note: string | undefined): string | undefined {
+  const named = note?.match(
+    /(?:\bwrap\b.{0,80}?\bin|\b(?:within|inside)(?: of)?|\bmissing a parent)\s+(?:an?\s+|the\s+)?["'`]?<?([A-Z]\w*(?:\.\w+)*)/i,
+  )?.[1];
+  if (!named || !/^[A-Z]/.test(named)) return undefined;
+  return /(?:Provider|Router|Context)$/.test(named) ? undefined : named;
+}
+
 const THIN_PX = 4;
 
 interface Drawn {
@@ -412,6 +423,15 @@ export function judgeSweep(
         : []),
     ].join(" and ");
     if (!HEALTHY.has(status)) {
+      const parent = parentNamedBy(diagnostic?.note);
+      if (parent) {
+        verdict.inconclusive.push({
+          id: target.id,
+          status,
+          detail: `A part of \`${parent}\`, mounted without it. Check it on a screen that composes it inside \`${parent}\`.`,
+        });
+        continue;
+      }
       // Whatever the mount guessed the cause was, a component that went without
       // props it needs has not been tested yet. One that only lacked real
       // children is untested when it simply threw — a named cause (a missing

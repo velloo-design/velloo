@@ -155,7 +155,8 @@ still yours to explain.
 - `inconclusive` went without props it needs — code its call site passes
   (`rows={data}`), or a required prop no call site gave as data. It says
   nothing about the preview entry; it is checked when a screen places it with
-  those props.
+  those props. A part mounted without its parent (`Th` outside `Table`) is here
+  too, with the parent named: check it on a screen that composes the two.
 
 Fix causes, not components. Several `variantsIdentical` or `unstyled` at once
 are one thing: a stylesheet the preview entry doesn't load, or theme colours

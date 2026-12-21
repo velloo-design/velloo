@@ -6,6 +6,7 @@ import {
   callSiteProps,
   type DrawnNode,
   judgeSweep,
+  parentNamedBy,
   planSweep,
   repoSweepTarget,
   type SweepTarget,
@@ -69,20 +70,6 @@ function drawn(
 }
 
 describe("sweepTargets", () => {
-  test("a Chakra part that throws outside its parent is left out; its roots stay", () => {
-    const chakra = (name: string) =>
-      entry(name, { source: "package", packageName: "@chakra-ui/react" });
-    const targets = sweepTargets(
-      [
-        ...["Table", "Th", "Td", "Stat", "StatArrow", "StatLabel", "StatGroup"].map(chakra),
-        // The same name from the app's own files is the app's component.
-        entry("Step"),
-      ],
-      undefined,
-    );
-    expect(targets.map((t) => t.name).sort()).toEqual(["Stat", "StatGroup", "Step", "Table"]);
-  });
-
   test("roots of the asked app: its own files first, then the most used; parts left out", () => {
     const targets = sweepTargets(
       [
@@ -210,6 +197,34 @@ describe("planSweep", () => {
   });
 });
 
+describe("parentNamedBy", () => {
+  test.each([
+    [
+      `useTableStyles returned is 'undefined'. Seems you forgot to wrap the components in "<Table />" `,
+      "Table",
+    ],
+    ["`DialogTitle` must be used within `Dialog`", "Dialog"],
+    ["`Tabs.List` must be used within `Tabs.Root`.", "Tabs.Root"],
+    ["<Menu.Items /> is missing a parent <Menu /> component.", "Menu"],
+    ["Step must be used inside of a Stepper.", "Stepper"],
+  ])("%s", (note, parent) => {
+    expect(parentNamedBy(note)).toBe(parent);
+  });
+
+  test.each([
+    // The preview entry has to supply these, so they are findings.
+    ["useSidebar must be used within a SidebarProvider."],
+    ["Seems you forgot to wrap your app in `<ChakraProvider />`"],
+    ["useLocation() may be used only inside a <Router> component."],
+    // These name no component.
+    ["Hooks can only be called inside of the body of a function component."],
+    ["Cannot read properties of undefined (reading 'map')"],
+    [undefined],
+  ])("no parent in: %s", (note) => {
+    expect(parentNamedBy(note)).toBeUndefined();
+  });
+});
+
 describe("judgeSweep", () => {
   const chip = entry("StatusChip", { props: [tone], acceptsChildren: true });
   const exact = [{ id: chip.key, status: "exact" }];
@@ -322,6 +337,28 @@ describe("judgeSweep", () => {
     expect(verdict.inconclusive.map((f) => f.id)).toEqual(["Chart", "NavUser", "Devtools"]);
     expect(verdict.inconclusive[0]?.detail).toContain("`data`");
     expect(verdict.inconclusive[1]?.detail).toContain("`user`");
+  });
+
+  test("a part that threw for want of its parent is inconclusive; one missing a provider is a problem", () => {
+    const part = entry("Th", { source: "package", packageName: "@chakra-ui/react" });
+    const link = entry("NavLink", { source: "package", packageName: "react-router-dom" });
+    const threw = (key: string, note: string) => ({
+      id: key,
+      status: "fallback",
+      code: "missing-provider",
+      note,
+    });
+    const verdict = judgeSweep(
+      plan([part, link]),
+      [],
+      [
+        threw(part.key, `Seems you forgot to wrap the components in "<Table />" `),
+        threw(link.key, "useLocation() may be used only inside a <Router> component."),
+      ],
+    );
+    expect(verdict.inconclusive.map((f) => f.id)).toEqual([part.id]);
+    expect(verdict.inconclusive[0]?.detail).toContain("inside `Table`");
+    expect(verdict.problems.map((f) => f.id)).toEqual([link.id]);
   });
 
   test("a text placeholder for children is not a test of the component", () => {

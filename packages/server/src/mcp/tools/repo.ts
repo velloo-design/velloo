@@ -263,7 +263,7 @@ export function registerRepoTools(
     "check_components",
     {
       description:
-        "Mount every component the app gives this design at the props its call sites pass, and say which to trust: `ok`, `problems` (a status, code and remedy, or a flag with its `detail`) and `inconclusive` (went without props it needs). Returns contact sheets, twenty components each. Run it once the theme is imported and `preview_status` is valid, and after changing either; `ids` re-checks a few at full size.",
+        "Mount every component the app gives this design at the props its call sites pass, and say which to trust: `ok`, `problems` (a status, code and remedy, or a flag with its `detail`) and `inconclusive` (went without props or the parent it needs). Returns contact sheets, twenty components each. Run it once the theme is imported and `preview_status` is valid, and after changing either; `ids` re-checks a few at full size.",
       inputSchema: {
         app: APP_ARG,
         ids: z.array(z.string().min(1)).min(1).optional().describe("Default: all"),
