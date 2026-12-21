@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { CreateSketchbookBody, ReferencePatch, SketchbookSummary } from "@velloo/protocol";
+import { EMPTY_SKETCHBOOK } from "@velloo/schema";
 import type { StartKind, StartRequest } from "../components/start-kinds.ts";
 import { $, $$, domSuite, interact, mount, settle, text, typeInto } from "./dom.ts";
 
@@ -439,7 +440,7 @@ domSuite("sketchbook entry points", () => {
     expect($('[data-start-kind="page"]')).toBeNull();
   });
 
-  test("the Agent tab offers one Sketchbook entry with the starts beneath it, titles only", async () => {
+  test("the Agent tab offers the Sketchbook with two starts, and its name and More lead home", async () => {
     useCanvas.setState({ view: "boards" });
     views.push(await mount(<SketchbookNudge />));
     await settle(10);
@@ -448,13 +449,36 @@ domSuite("sketchbook entry points", () => {
     expect([...entry.querySelectorAll("[data-sketchbook-flow]")].map((el) => text(el))).toEqual([
       "Redesign a page",
       "Design something new",
-      "Redesign a component",
-      "Capture a page",
-      "Explore palettes & type",
     ]);
     await interact(() =>
       (entry.querySelector('[data-sketchbook-flow="page"]') as HTMLElement).click(),
     );
     expect(started).toEqual([{ kind: "page" }]);
+    await interact(() =>
+      (entry.querySelector('[data-sketchbook-nudge="home"]') as HTMLElement).click(),
+    );
+    await interact(() =>
+      (entry.querySelector('[data-sketchbook-nudge="more"]') as HTMLElement).click(),
+    );
+    expect(opened).toEqual([null, null]);
+  });
+});
+
+domSuite("a broken sketchbook file", () => {
+  test("shows the problem in place of the steps", async () => {
+    useCanvas.setState({
+      sketchbookId: "sb",
+      sketchbook: {
+        id: "sb",
+        sketchbook: EMPTY_SKETCHBOOK,
+        pending: [],
+        failures: [],
+        promptChars: {},
+        problem: "sketchbooks/sb.json isn't valid JSON; fix or delete the file.",
+      },
+    });
+    const view = await mount(<SketchbookView />);
+    views.push(view);
+    expect(text($("[role=alert]"))).toContain("isn't valid JSON; fix or delete the file.");
   });
 });

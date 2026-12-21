@@ -1,10 +1,12 @@
 import type { Frame as FrameT } from "@velloo/schema";
 import { type RefObject, useEffect, useRef } from "react";
 import { wheelZoomFactor, zoomAtPoint } from "../../board-geometry.ts";
+import { boardGesturing, noteBoardGesture } from "../../board-gesture.ts";
 import { IframeChannel } from "../../iframe-channel.ts";
 import { nodeLocator } from "../../path.ts";
 import { selectedNode } from "../../store/selection.ts";
 import { useCanvas } from "../../store.ts";
+import { boardLoads } from "./board-loads.ts";
 import type { ScrollPos } from "./useDoubleBuffer.ts";
 
 interface Options {
@@ -42,6 +44,12 @@ export function useFrameChannel({
   const setSelectionComputed = useCanvas((s) => s.setSelectionComputed);
   const clearNodeRects = useCanvas((s) => s.clearNodeRects);
   const reportRenderError = useCanvas((s) => s.reportRenderError);
+
+  // Read by the channel's teardown, after the render that ended it.
+  const hasScreenRef = useRef(hasScreen);
+  hasScreenRef.current = hasScreen;
+  // What the teardown keeps for an evicted frame goes when the frame does.
+  useEffect(() => () => clearNodeRects(frame.id), [frame.id, clearNodeRects]);
 
   useEffect(() => {
     void hasScreen; // re-run once the screen loads so a late-mounted iframe attaches
@@ -106,6 +114,8 @@ export function useFrameChannel({
         setSelection({ screenId: frame.screen, path });
       },
       onHover(path, snippetPath) {
+        // The board moving under the cursor is not the cursor moving.
+        if (boardGesturing()) return;
         const focus = useCanvas.getState().snippetFocus;
         if (path === null) setHover(null);
         else if (focus !== null) {
@@ -189,7 +199,6 @@ export function useFrameChannel({
         if (anchored.length > 0 || snippets.length > 0) {
           channel.send({ type: "requestRects", paths: anchored, snippetPaths: snippets });
         }
-        channel.send({ type: "setChromeScale", scale: useCanvas.getState().canvasZoom });
         if (s.selection?.screenId === frame.screen) {
           channel.send({ type: "requestComputed", path: s.selection.path });
         }
@@ -201,6 +210,7 @@ export function useFrameChannel({
       // translate them to board-wrapper coords using the iframe's
       // bounding rect so zoom anchors on the cursor instead of (0,0).
       onParentZoom(deltaY, clientX, clientY) {
+        noteBoardGesture();
         const state = useCanvas.getState();
         const factor = wheelZoomFactor(deltaY);
         const wrapper = iframe.closest<HTMLDivElement>('[data-velloo-board="true"]');
@@ -219,6 +229,11 @@ export function useFrameChannel({
           iframe.clientHeight > 0 ? iframeRect.height / iframe.clientHeight : state.canvasZoom;
         const anchorX = iframeRect.left - wrapperRect.left + clientX * scaleX;
         const anchorY = iframeRect.top - wrapperRect.top + clientY * scaleY;
+        // What the pinch is over is what to load first.
+        boardLoads.setPointer({
+          x: (anchorX - state.pan.x) / state.canvasZoom,
+          y: (anchorY - state.pan.y) / state.canvasZoom,
+        });
         const next = zoomAtPoint(anchorX, anchorY, factor, {
           zoom: state.canvasZoom,
           pan: state.pan,
@@ -231,10 +246,12 @@ export function useFrameChannel({
       // the parent board's own onWheel handler so panning feels the
       // same whether the cursor sits over a frame or the grid.
       onParentPan(deltaX, deltaY) {
+        noteBoardGesture();
         const state = useCanvas.getState();
         state.setPan({ x: state.pan.x - deltaX, y: state.pan.y - deltaY });
       },
     });
+    channel.setChromeScale(useCanvas.getState().canvasZoom);
     channelRef.current = channel;
     // A freshly promoted back buffer or a hot-reload remount is already loaded;
     // the document is on another origin, so whether it is can't be read — the
@@ -244,7 +261,10 @@ export function useFrameChannel({
     return () => {
       channel.destroy();
       channelRef.current = null;
-      clearNodeRects(frame.id);
+      // A frame that gave its document up keeps its last measurements: the
+      // pins and notes anchored on its nodes stay put until it loads again,
+      // and the reload replaces them. A swap or an unmount still clears.
+      if (hasScreenRef.current) clearNodeRects(frame.id);
     };
     // hasScreen: a frame added to an open board first mounts as the "Loading…"
     // placeholder (iframe null); re-run once the screen loads so the channel

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import type { Frame as FrameT } from "@velloo/schema";
-import { domSuite, interact, mount } from "../../../__tests__/dom.ts";
+import { domSuite, interact, mount, TEST_RENDER_ORIGIN } from "../../../__tests__/dom.ts";
 import { type FakeServer, screenFixture, serveFolder } from "../../../__tests__/fake-server.ts";
 
 /**
@@ -18,6 +18,9 @@ mock.module("../../../toast.ts", () => ({
 
 const { Frame } = await import("../../Frame.tsx");
 const { useCanvas } = await import("../../../store.ts");
+const { setRenderOrigin } = await import("../../../render-origin.ts");
+const { boardLoads } = await import("../board-loads.ts");
+const { FrameStandIn } = await import("../FrameStandIn.tsx");
 
 const frame: FrameT = { id: "f1", screen: "home", x: 0, y: 0, w: 400, h: 300 } as FrameT;
 
@@ -62,6 +65,7 @@ beforeEach(() => {
     screenVersions: { home: 0 },
     themeVersion: 0,
     wsConnected: true,
+    canvasZoom: 1,
     selection: null,
     hover: null,
     reveal: null,
@@ -74,11 +78,77 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
+  setRenderOrigin(TEST_RENDER_ORIGIN);
   for (const view of views.splice(0)) await view.unmount();
   server.restore();
 });
 
 domSuite("double-buffered iframes", () => {
+  test("a document takes the pointer only once it has drawn", async () => {
+    const { host } = await mountFrame();
+    const el = front(host) as HTMLIFrameElement;
+    // Velloo's runtime isn't in a page still loading, so a pan over it stalls.
+    expect(el.style.pointerEvents).toBe("none");
+    await load(el);
+    expect(el.style.pointerEvents).toBe("");
+  });
+
+  test("zoomed out, only the frames nearest the pointer load; the rest wait without animating", async () => {
+    useCanvas.setState({ canvasZoom: 0.2 });
+    boardLoads.setPointer({ x: 0, y: 0 });
+    const hosts: HTMLElement[] = [];
+    for (let i = 0; i < 4; i++) {
+      const f = { ...frame, id: `f${i}`, x: i * 1000 } as FrameT;
+      const view = await mount(
+        <Frame boardId="main" frame={f} frames={[f]} presets={[]} sharedCount={0} />,
+      );
+      views.push(view);
+      hosts.push(view.host);
+    }
+    await interact(() => {});
+    expect(hosts.map((h) => iframes(h).length)).toEqual([1, 1, 1, 0]);
+    const far = hosts[3] as HTMLElement;
+    expect(far.querySelector("[data-frame-stand-in]")).not.toBeNull();
+    // Nothing is loading there, so nothing says it is.
+    expect(far.querySelector('[role="status"]')).toBeNull();
+    boardLoads.setPointer(null);
+  });
+
+  test("frames whose screen never arrives don't hold the loading turns of the rest", async () => {
+    const mountAt = async (f: FrameT) => {
+      const view = await mount(
+        <Frame boardId="main" frame={f} frames={[f]} presets={[]} sharedCount={0} />,
+      );
+      views.push(view);
+      return view.host;
+    };
+    for (let i = 0; i < 4; i++) {
+      await mountAt({ ...frame, id: `missing${i}`, screen: `gone${i}`, x: i * 10 } as FrameT);
+    }
+    const host = await mountAt({ ...frame, id: "real", x: 5000 } as FrameT);
+    await interact(() => {});
+    expect(iframes(host)).toHaveLength(1);
+  });
+
+  test("a picture over a page on its way dims under the loading mark; a still one doesn't", async () => {
+    const loading = await mount(<FrameStandIn picture="/p.jpg" loading />);
+    views.push(loading);
+    expect(loading.host.querySelector('[role="status"]')).not.toBeNull();
+    expect(loading.host.querySelector("img")?.className).toContain("grayscale");
+    const still = await mount(<FrameStandIn picture="/p.jpg" />);
+    views.push(still);
+    expect(still.host.querySelector('[role="status"]')).toBeNull();
+    expect(still.host.querySelector("img")?.className).not.toContain("grayscale");
+  });
+
+  test("a frame already showing its page keeps it when the board zooms out", async () => {
+    const { host } = await mountFrame();
+    await load(front(host) as HTMLIFrameElement);
+    await interact(() => useCanvas.setState({ canvasZoom: 0.2 }));
+    expect(iframes(host)).toHaveLength(1);
+    expect(host.querySelector("[data-frame-stand-in]")).toBeNull();
+  });
+
   test("mounts with one document, not two", async () => {
     const { host } = await mountFrame();
     expect(iframes(host)).toHaveLength(1);
@@ -166,5 +236,46 @@ domSuite("measured frame chrome", () => {
     views.pop();
     await view.unmount();
     expect(useCanvas.getState().frameInsets.f1).toBeUndefined();
+  });
+  // A frame gives its document up when it is far from the view, or while the
+  // daemon is between ports; both are `live` going false.
+  const giveUp = () => interact(() => setRenderOrigin(null));
+  const comeBack = () => interact(() => setRenderOrigin(TEST_RENDER_ORIGIN));
+  const pending = (host: HTMLElement) => host.querySelector('[role="status"]');
+
+  test("a frame that gave its document up covers the reload until it lands", async () => {
+    const { host } = await mountFrame();
+    await load(front(host) as HTMLIFrameElement);
+    expect(pending(host)).toBeNull();
+    await giveUp();
+    expect(iframes(host)).toHaveLength(0);
+    await comeBack();
+    expect(iframes(host)).toHaveLength(1);
+    expect(pending(host)).not.toBeNull();
+    await load(front(host) as HTMLIFrameElement);
+    expect(pending(host)).toBeNull();
+  });
+
+  test("an edit while the frame is away loads one document when it comes back", async () => {
+    const { host } = await mountFrame();
+    await load(front(host) as HTMLIFrameElement);
+    const before = frontSrc(host);
+    await giveUp();
+    await interact(() => useCanvas.setState({ screenVersions: { home: 1 } }));
+    await comeBack();
+    expect(iframes(host)).toHaveLength(1);
+    expect(frontSrc(host)).not.toBe(before as string);
+    expect(frontSrc(host)).toContain("v=1.");
+  });
+
+  test("a reload in flight when the frame went away is the one it comes back to", async () => {
+    const { host } = await mountFrame();
+    await load(front(host) as HTMLIFrameElement);
+    await interact(() => useCanvas.setState({ screenVersions: { home: 1 } }));
+    const inFlight = back(host)?.getAttribute("src") as string;
+    await giveUp();
+    await comeBack();
+    expect(iframes(host)).toHaveLength(1);
+    expect(frontSrc(host)).toBe(inFlight);
   });
 });

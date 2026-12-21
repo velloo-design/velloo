@@ -1,4 +1,4 @@
-import type { AgentAnswers, AgentApprovalRequest, AgentQuestion } from "@velloo/protocol/agent";
+import type { AgentAnswers, AgentQuestion } from "@velloo/protocol/agent";
 import { Check, MessageCircleQuestion } from "lucide-react";
 import { type FormEvent, type KeyboardEvent, useId, useState } from "react";
 import { cn } from "@/lib/utils";
@@ -27,29 +27,37 @@ function answerOf(question: AgentQuestion, reply: Reply): string[] {
  * question has an answer; Esc skips them all.
  */
 export function QuestionCard({
-  request,
+  id,
+  questions,
   providerLabel,
   onAnswer,
   onSkip,
 }: {
-  request: AgentApprovalRequest & { questions: AgentQuestion[] };
+  /** What the card is answering: an approval's id, or the message that asked. */
+  id: string;
+  questions: AgentQuestion[];
   providerLabel: string;
-  onAnswer: (answers: AgentAnswers) => void;
+  /** Resolving to false means the answers weren't taken, so the card stays to try again. */
+  onAnswer: (answers: AgentAnswers) => Promise<boolean>;
   onSkip: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [replies, setReplies] = useState<Record<string, Reply>>({});
-  const titleId = `approval-${request.id}`;
+  const titleId = `approval-${id}`;
   const reply = (q: AgentQuestion): Reply => replies[q.id] ?? { picked: [], own: "" };
   const set = (q: AgentQuestion, next: Partial<Reply>) =>
     setReplies((all) => ({ ...all, [q.id]: { ...reply(q), ...next } }));
-  const complete = request.questions.every((q) => answerOf(q, reply(q)).length > 0);
+  const complete = questions.every((q) => answerOf(q, reply(q)).length > 0);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (busy || !complete) return;
     setBusy(true);
-    onAnswer(Object.fromEntries(request.questions.map((q) => [q.id, answerOf(q, reply(q))])));
+    void onAnswer(Object.fromEntries(questions.map((q) => [q.id, answerOf(q, reply(q))]))).then(
+      (taken) => {
+        if (!taken) setBusy(false);
+      },
+    );
   };
   const skip = () => {
     if (busy) return;
@@ -84,7 +92,7 @@ export function QuestionCard({
         <form className="flex min-h-0 flex-col gap-3" onSubmit={submit} onKeyDown={onKeyDown}>
           {/* A long list scrolls on its own, so Answer and Skip stay in view. */}
           <div className="-mx-1 flex max-h-[45vh] min-h-24 shrink flex-col gap-4 overflow-y-auto px-1 py-0.5">
-            {request.questions.map((q) => (
+            {questions.map((q) => (
               <QuestionField
                 key={q.id}
                 question={q}

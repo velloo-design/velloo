@@ -26,7 +26,7 @@ import type { Root } from "react-dom/client";
  */
 
 /** Where frames load from in tests; fake-server's `/api/render-origin` agrees. */
-const TEST_RENDER_ORIGIN = "http://127.0.0.1:7400";
+export const TEST_RENDER_ORIGIN = "http://127.0.0.1:7400";
 
 /**
  * Per-file globals? `--parallel` sets a worker id. `--isolate` on its own also

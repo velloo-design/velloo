@@ -8,6 +8,7 @@ import { LiveBundler, liveExtensions } from "../live/component-bundler.ts";
 import { collapsedImages } from "../mcp/tools/screenshot-helpers.ts";
 import { TailwindJit } from "../styles/tailwind-jit.ts";
 import { testContext } from "../testing/design-folder.ts";
+import { inlineLinkedSheet } from "./linked-sheet.fixture.ts";
 
 /**
  * An `Image` fills its wrapper unless `fill: false`, so one whose wrapper has
@@ -68,7 +69,7 @@ describe.skipIf(!RUN)("blank images (Playwright)", () => {
       }),
     );
     const capture = await captureScreenshot({
-      html: await res.text(),
+      html: await inlineLinkedSheet(app, await res.text()),
       viewport: { w: 800, h: 600 },
       fullPage: true,
     });

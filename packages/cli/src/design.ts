@@ -3,6 +3,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { isCancel, multiselect, select } from "@clack/prompts";
+import { shellArg } from "@velloo/renderer/velloo-command";
 import { BoardSchema, isArchived, ScreenSchema } from "@velloo/schema";
 import {
   type DesignEntry,
@@ -122,7 +123,7 @@ async function designFolder(
   if (repo && design.outsideRepo) {
     const entry = relative(repo.dir, design.root);
     abort(
-      `design ${JSON.stringify(design.name)} in ${repo.path} points outside the repository (${entry}), which velloo.json cannot authorize. Pass the design path explicitly, or run \`velloo design bind ${design.root}\` here to keep it as a local design on this machine.`,
+      `design ${JSON.stringify(design.name)} in ${repo.path} points outside the repository (${entry}), which velloo.json cannot authorize. Pass the design path explicitly, or run \`velloo design bind ${shellArg(design.root)}\` here to keep it as a local design on this machine.`,
     );
   }
   if (!design.exists) {

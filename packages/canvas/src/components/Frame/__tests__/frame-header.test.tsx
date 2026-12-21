@@ -16,7 +16,7 @@ mock.module("../../../toast.ts", () => ({
   toastError: () => "toast",
 }));
 
-const { FrameHeader } = await import("../FrameHeader.tsx");
+const { FrameHeader, isCompactChrome } = await import("../FrameHeader.tsx");
 const { FrameViewportPresets } = await import("../FrameViewportPresets.tsx");
 
 const noop = () => {};
@@ -39,7 +39,7 @@ function header(
       canvasDefault="light"
       scheme={scheme}
       fit={fit}
-      chromeWidth={chromeWidth}
+      compact={isCompactChrome(chromeWidth, 1)}
       onPointerDownGrip={noop}
       onRemove={noop}
       onExport={noop}

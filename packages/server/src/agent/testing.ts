@@ -127,7 +127,7 @@ export class FakeAgentAdapter implements AgentAdapter {
       };
     }
     if (this.capabilities.followUp === "steer") {
-      conn.steer = async (_turnId, text) => {
+      conn.steer = async (_turnId, text, _itemId) => {
         this.steered.push(text);
       };
     }

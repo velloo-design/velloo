@@ -355,7 +355,11 @@ describe("GET /api/render/specimen", () => {
     expect(html).toContain('data-slot="button"');
     // The tree exists only in memory, so no file told the JIT about its
     // classes: a rule for one only the specimen uses proves they were handed over.
-    expect(html).toMatch(/\.grid-cols-6\s*\{/);
+    const href = html.match(
+      /<link rel="stylesheet" href="(\/api\/render\/stylesheet\/[^"]+)"/,
+    )?.[1];
+    expect(href).toBeDefined();
+    expect(await (await get(href as string)).text()).toMatch(/\.grid-cols-6\s*\{/);
     // Nothing about asking for it changes the design.
     expect(t.ctx.folder.screens.size).toBe(0);
     expect(t.events).toEqual([]);

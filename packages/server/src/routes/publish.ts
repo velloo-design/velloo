@@ -1,5 +1,6 @@
 import { type Context, Hono } from "hono";
 import { asSignInRequired } from "../cloud.ts";
+import type { PublishRequests } from "../publish-request.ts";
 import type { PublishRunner } from "../publish-run.ts";
 
 /**
@@ -11,7 +12,7 @@ import type { PublishRunner } from "../publish-run.ts";
  * Without a publisher (an embedder with no CLI behind it) every route reports
  * unavailable rather than pretending to publish.
  */
-export function createPublishRouter(runner?: PublishRunner): Hono {
+export function createPublishRouter(runner?: PublishRunner, requests?: PublishRequests): Hono {
   const app = new Hono();
 
   const noPublisher = "this server cannot publish — run the canvas through the velloo CLI";
@@ -86,6 +87,7 @@ export function createPublishRouter(runner?: PublishRunner): Hono {
       publicComments?: unknown;
       destination?: unknown;
       migrateThreadIds?: unknown;
+      requestId?: unknown;
     };
     const boardIds = Array.isArray(body.boardIds)
       ? body.boardIds.filter((id): id is string => typeof id === "string")
@@ -122,21 +124,37 @@ export function createPublishRouter(runner?: PublishRunner): Hono {
     const migrateThreadIds = Array.isArray(body.migrateThreadIds)
       ? body.migrateThreadIds.filter((id): id is string => typeof id === "string")
       : [];
-    const started = runner.start({
-      boardIds,
-      visibility,
-      destination,
-      ...(title ? { title } : {}),
-      ...(password ? { password } : {}),
-      ...(teamId ? { teamId } : {}),
-      ...(teamOnly ? { teamOnly } : {}),
-      ...(publicComments !== undefined ? { publicComments } : {}),
-      ...(migrateThreadIds.length > 0 ? { migrateThreadIds } : {}),
-    });
+    // Set when the person is answering an agent's request, which then follows the run.
+    const requestId = typeof body.requestId === "string" ? body.requestId : undefined;
+    const started = runner.start(
+      {
+        boardIds,
+        visibility,
+        destination,
+        ...(title ? { title } : {}),
+        ...(password ? { password } : {}),
+        ...(teamId ? { teamId } : {}),
+        ...(teamOnly ? { teamOnly } : {}),
+        ...(publicComments !== undefined ? { publicComments } : {}),
+        ...(migrateThreadIds.length > 0 ? { migrateThreadIds } : {}),
+      },
+      (state) => {
+        if (requestId) requests?.settle(requestId, boardIds, state);
+      },
+    );
     if (!started) {
       return c.json({ error: "a publish is already running for this folder" }, 409);
     }
+    if (requestId) requests?.begin(requestId);
     return c.json(started, 202);
+  });
+
+  /** The publish an agent asked for, which the dialog opens filled in from. */
+  app.get("/request", (c) => c.json({ request: requests?.current() ?? null }));
+
+  app.post("/request/:id/dismiss", (c) => {
+    requests?.dismiss(c.req.param("id"));
+    return c.json({ ok: true });
   });
 
   /**

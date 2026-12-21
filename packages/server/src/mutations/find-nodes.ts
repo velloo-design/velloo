@@ -11,7 +11,8 @@ import { getScreen } from "./lookup.ts";
  * themselves. Filters AND together.
  */
 export interface FindNodesArgs {
-  screenId: string;
+  /** Absent searches every screen, and each match then names its own. */
+  screenId?: string | undefined;
   /** Exact `$ref` (component id) match. */
   ref?: string | undefined;
   /** Exact `$snippet` (snippet instance) match. */
@@ -36,6 +37,8 @@ export interface FindNodesArgs {
 }
 
 interface FoundNode {
+  /** The screen it is on, when the search covered them all. */
+  screenId?: string | undefined;
   path: number[];
   kind: "component" | "snippet" | "param" | "text";
   /** `$ref` for components, `$snippet` for snippet instances. */
@@ -101,14 +104,14 @@ export async function findNodes(
   ctx: MutationContext,
   args: FindNodesArgs,
 ): Promise<Result<FindNodesResult, MutationError>> {
-  const screenR = getScreen(ctx, args.screenId);
-  if (!screenR.ok) return screenR;
+  const named = args.screenId === undefined ? undefined : getScreen(ctx, args.screenId);
+  if (named && !named.ok) return named;
   const limit = args.limit ?? 50;
 
   const matches: FoundNode[] = [];
   let total = 0;
 
-  function consider(node: Node, path: number[]): void {
+  function consider(node: Node, path: number[], screenId: string | undefined): void {
     const props = isComponentNode(node) ? (node.props ?? {}) : {};
     if (args.ref !== undefined && (!isComponentNode(node) || node.$ref !== args.ref)) return;
     if (
@@ -128,18 +131,21 @@ export async function findNodes(
       if (args.propValue !== undefined && props[args.prop] !== args.propValue) return;
     }
     total += 1;
-    if (matches.length < limit) matches.push(summarize(node, path));
+    if (matches.length < limit) {
+      matches.push({ ...(screenId !== undefined ? { screenId } : {}), ...summarize(node, path) });
+    }
   }
 
-  function walk(node: Node, path: number[]): void {
-    consider(node, path);
+  function walk(node: Node, path: number[], screenId?: string): void {
+    consider(node, path, screenId);
     if (isComponentNode(node) && node.children) {
       node.children.forEach((child, i) => {
-        walk(child, [...path, i]);
+        walk(child, [...path, i], screenId);
       });
     }
   }
 
-  walk(screenR.value.tree, []);
+  if (named) walk(named.value.tree, []);
+  else for (const screen of ctx.folder.screens.values()) walk(screen.tree, [], screen.id);
   return ok({ matches, total });
 }

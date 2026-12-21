@@ -1,4 +1,10 @@
-import { guestsAllowed, protectedSharesAllowed, teamOnlyAllowed } from "@velloo/protocol";
+import {
+  type FreePlan,
+  guestsAllowed,
+  protectedSharesAllowed,
+  storageSize,
+  teamOnlyAllowed,
+} from "@velloo/protocol";
 import type { CommentThreadView } from "@velloo/schema";
 import { Share2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -48,15 +54,26 @@ import {
 /** Progress polling: fast enough that per-screenshot counters actually animate. */
 const POLL_MS = 700;
 
+/** What a free account has room for, in the amounts this cloud states. */
+function freeAmounts(plan: FreePlan | undefined): string {
+  const { shareLinks, storageBytes } = plan ?? {};
+  const links = shareLinks
+    ? `${shareLinks} live share ${shareLinks === 1 ? "link" : "links"}`
+    : "live share links";
+  return storageBytes ? `${links} and ${storageSize(storageBytes)} of storage` : links;
+}
+
 export function PublishDialog() {
   const open = useCanvas((s) => s.publishOpen);
   const setOpen = useCanvas((s) => s.setPublishOpen);
-  const openSignIn = useCanvas((s) => s.openSignIn);
+  const signInToPublish = useCanvas((s) => s.signInToPublish);
   const openPublishedBoards = useCanvas((s) => s.setPublishedBoardsOpen);
   const openGuests = useCanvas((s) => s.openGuests);
   const settlePublish = useCanvas((s) => s.settlePublish);
   const design = useCanvas((s) => s.design);
   const scope = useCanvas((s) => s.publishScope);
+  const request = useCanvas((s) => s.publishRequest);
+  const freePlan = useCanvas((s) => s.authStatus?.freePlan);
   /**
    * A free plan publishes public links only. The form says so — visibility
    * read-only, the protected modes offered as an upgrade — rather than letting
@@ -76,14 +93,15 @@ export function PublishDialog() {
   const [targets, setTargets] = useState<PublishTargets | null>(null);
   const [run, setRun] = useState<PublishState>({ state: "idle" });
   const [title, setTitle] = useState("");
-  const [boardIds, setBoardIds] = useState<string[]>([]);
-  const [visibility, setVisibility] = useState<PublishVisibility>("public");
+  const [ticked, setTicked] = useState<string[]>([]);
+  /** Null until it is chosen here: an existing link then keeps its own. */
+  const [visibility, setVisibility] = useState<PublishVisibility | null>(null);
   /** Never persisted anywhere: typed here, sent once, forgotten on close. */
   const [password, setPassword] = useState("");
   /** Null until the teams load, and stays null when there's nothing to choose. */
   const [teamId, setTeamId] = useState<string | null>(null);
-  const [destinationSlug, setDestinationSlug] = useState("new");
-  const [destinationTouched, setDestinationTouched] = useState(false);
+  /** Null until it is chosen here: the link these boards already have, else a new one. */
+  const [chosenSlug, setChosenSlug] = useState<string | null>(null);
   const [publicComments, setPublicComments] = useState(false);
   /** An existing link keeps its own setting unless this was flipped here. */
   const [publicCommentsTouched, setPublicCommentsTouched] = useState(false);
@@ -95,6 +113,12 @@ export function PublishDialog() {
   const [bring, setBring] = useState<string[]>([]);
 
   const boards = design?.boards ?? [];
+  // Only what the form lists: a board archived or deleted since an agent asked
+  // for it would otherwise go out ticked where nobody can see it.
+  const boardIds = useMemo(
+    () => ticked.filter((id) => design?.boards.some((board) => board.id === id)),
+    [ticked, design?.boards],
+  );
 
   const startRun = useCallback(async (request: PublishRequest) => {
     setBusy(true);
@@ -109,20 +133,29 @@ export function PublishDialog() {
 
   // Fresh form on open, and adopt whatever the daemon is already doing — a
   // publish started before the dialog was closed is still running.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a newer request starts the form over
   useEffect(() => {
     if (!open) return;
-    setTitle(scope ? scope.name : design?.designName ? `${design.designName} designs` : "");
+    // An agent's request is read once, as it opens: its later states (the run it
+    // led to) must not wipe what the person has changed here since.
+    const asked = useCanvas.getState().publishRequest;
+    const only = scope ?? (asked?.boards.length === 1 ? asked.boards[0] : null);
+    setTitle(
+      asked?.title ?? only?.name ?? (design?.designName ? `${design.designName} designs` : ""),
+    );
     // A board menu and the toolbar name the open board; opened with no board
     // in view, nothing is ticked, so what leaves the canvas is always chosen.
-    setBoardIds(scope ? [scope.id] : []);
+    setTicked(asked ? asked.boards.map((board) => board.id) : scope ? [scope.id] : []);
     setBring([]);
-    setVisibility("public");
+    setVisibility(null);
     setPassword("");
     setPublicComments(false);
     setPublicCommentsTouched(false);
     setTeamId(null);
-    setDestinationSlug("new");
-    setDestinationTouched(false);
+    setChosenSlug(null);
+    // Publishing waits for this opening's own answer: the links may have
+    // changed since the last one, and without them every publish looks new.
+    setTargets(null);
     setBusy(false);
     setFailures(null);
 
@@ -154,7 +187,7 @@ export function PublishDialog() {
     return () => {
       cancelled = true;
     };
-  }, [open, design?.designName, scope]);
+  }, [open, design?.designName, scope, request?.id]);
 
   // A publish that something is waiting on (a cloud comment needs its board to
   // have a link) hands back the moment the run lands, rather than when the
@@ -176,6 +209,19 @@ export function PublishDialog() {
     return () => clearInterval(timer);
   }, [open, run.state]);
 
+  // Published from another tab: follow that run, or show how it ended, instead
+  // of offering a second one.
+  const answered =
+    request?.outcome.state === "publishing" || request?.outcome.state === "published";
+  const underWay = open && answered && run.state === "idle" && !busy;
+  useEffect(() => {
+    if (!underWay) return;
+    void publish
+      .status()
+      .then(setRun)
+      .catch(() => undefined);
+  }, [underWay]);
+
   const effectiveTeamId = teamId ?? targets?.effectiveTeamId ?? null;
   const currentSource = useMemo(
     () => ({
@@ -190,7 +236,10 @@ export function PublishDialog() {
     const latest = canvasLatestMatchingSlot(targets?.slots ?? [], currentSource);
     return latest ? [latest] : [];
   }, [targets?.slots, currentSource]);
-  const selectedSlot = matchingSlots.find((slot) => slot.slug === destinationSlug) ?? null;
+  const selectedSlot =
+    chosenSlug === "new"
+      ? null
+      : (matchingSlots.find((slot) => slot.slug === chosenSlug) ?? matchingSlots[0] ?? null);
   const elsewhere = useMemo(
     () => commentsElsewhere(cloudThreads, selectedSlot?.slug ?? null),
     [cloudThreads, selectedSlot],
@@ -213,18 +262,6 @@ export function PublishDialog() {
       live = false;
     };
   }, [open, boardIds]);
-  const recommendedSlug = matchingSlots[0]?.slug ?? "new";
-
-  useEffect(() => {
-    if (!destinationTouched) setDestinationSlug(recommendedSlug);
-  }, [destinationTouched, recommendedSlug]);
-
-  useEffect(() => {
-    if (destinationSlug !== "new" && !matchingSlots.some((slot) => slot.slug === destinationSlug)) {
-      setDestinationTouched(false);
-      setDestinationSlug(recommendedSlug);
-    }
-  }, [destinationSlug, matchingSlots, recommendedSlug]);
 
   // Team-only is worth offering only where there are teams to tell apart, on
   // a plan that has it — the same test `velloo publish` puts to its prompt.
@@ -237,11 +274,12 @@ export function PublishDialog() {
   // Derived rather than reset: a plan read that lands after the form opened,
   // or a team list that no longer offers team-only, must not send what can't
   // be honored — and must not wipe the rest of the form either.
+  const chosenVisibility = visibility ?? selectedSlot?.visibility ?? "public";
   const effectiveVisibility: PublishVisibility = !protectedShares
     ? "public"
-    : visibility === "team" && !teamOnlyName
+    : chosenVisibility === "team" && !teamOnlyName
       ? "private"
-      : visibility;
+      : chosenVisibility;
   const effectivePassword = protectedShares ? password : "";
   // Outsiders only ever reach a public link or one behind a password.
   const reachableOutside = effectiveVisibility === "public" || effectivePassword.length >= 3;
@@ -271,6 +309,7 @@ export function PublishDialog() {
       ...(sendPublicComments ? { publicComments } : {}),
       destination,
       ...(migrateThreadIds.length > 0 ? { migrateThreadIds } : {}),
+      ...(request ? { requestId: request.id } : {}),
     };
   };
 
@@ -282,6 +321,11 @@ export function PublishDialog() {
     // the run goes asynchronous the moment it starts. A pre-flight that itself
     // fails is not a reason to block the publish.
     const found = await preflightBoards(boardIds).catch(() => []);
+    // Closed while it checked: that was a no, whoever asked for the publish.
+    if (!useCanvas.getState().publishOpen) {
+      setBusy(false);
+      return;
+    }
     if (found.length > 0) {
       setBusy(false);
       setFailures(found);
@@ -303,8 +347,7 @@ export function PublishDialog() {
   const nothingSelected = boards.length > 0 && boardIds.length === 0;
 
   const signInAgain = (opts: { expired: boolean }) => {
-    setOpen(false);
-    openSignIn({ action: "publish these boards", ...(opts.expired ? { expired: true } : {}) });
+    signInToPublish({ action: "publish these boards", ...(opts.expired ? { expired: true } : {}) });
   };
 
   return (
@@ -319,115 +362,125 @@ export function PublishDialog() {
         }}
       />
       <Dialog open={open} onOpenChange={(next) => !next && setOpen(false)}>
-        <DialogContent className="sm:max-w-md">
+        {/* The form is taller than a small laptop's window: it scrolls, so Publish stays in reach. */}
+        <DialogContent className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Publish to velloo-cloud</DialogTitle>
             <DialogDescription>
-              {scope
-                ? `Share a rendered, commentable copy of “${scope.name}” by link.`
-                : "Share a rendered, commentable copy of these boards by link."}
+              {request && run.state === "idle"
+                ? `Your agent asked to publish ${
+                    request.boards.length === 1
+                      ? `“${request.boards[0]?.name}”`
+                      : `${request.boards.length} boards`
+                  }. Nothing is shared until you publish it here.`
+                : scope
+                  ? `Share a rendered, commentable copy of “${scope.name}” by link.`
+                  : "Share a rendered, commentable copy of these boards by link."}
             </DialogDescription>
           </DialogHeader>
 
-          {unavailable ? (
-            <p className="py-4 text-sm text-muted-foreground">
-              This canvas isn't running through the velloo CLI, so it has no account to publish
-              with.
-            </p>
-          ) : signedOut ? (
-            <div className="flex flex-col gap-3 py-2">
-              <p className="text-sm text-muted-foreground">
-                {expired
-                  ? "Your velloo-cloud session has ended. Sign in again to publish these boards."
-                  : "Publishing needs a velloo-cloud account."}
+          <div className="-mx-4 -my-1 grid gap-4 overflow-y-auto px-4 py-1">
+            {unavailable ? (
+              <p className="py-4 text-sm text-muted-foreground">
+                This canvas isn't running through the velloo CLI, so it has no account to publish
+                with.
               </p>
-              <Button onClick={() => signInAgain({ expired })} className="self-start">
-                {expired ? "Sign in again…" : "Sign in…"}
-              </Button>
-            </div>
-          ) : blocked ? (
-            <p className="py-4 text-sm text-muted-foreground" data-testid="publish-blocked">
-              {blocked.charAt(0).toUpperCase() + blocked.slice(1)}.
-            </p>
-          ) : run.state === "running" ? (
-            <PublishRunning run={run} />
-          ) : run.state === "done" ? (
-            <PublishDone
-              run={run}
-              upgradeUrl={upgradeUrl}
-              // A new link has no guests yet, and only a plan with guests can
-              // take them; the publisher manages what they just created.
-              onInviteGuests={
-                run.result.created && guestsPlan && run.result.slug
-                  ? () => {
-                      setOpen(false);
-                      openGuests({ slug: run.result.slug, title: title.trim() || run.result.slug });
-                    }
-                  : null
-              }
-            />
-          ) : run.state === "error" ? (
-            <PublishFailed
-              run={run}
-              upgradeUrl={upgradeUrl}
-              onSeePublished={() => {
-                setOpen(false);
-                openPublishedBoards(true);
-              }}
-              onSignIn={() => signInAgain({ expired: run.signInRequired === "expired" })}
-            />
-          ) : (
-            <>
-              <PublishForm
-                title={title}
-                onTitleChange={setTitle}
-                boards={boards}
-                boardIds={boardIds}
-                onToggleBoard={(id, on) =>
-                  setBoardIds((ids) =>
-                    on ? [...new Set([...ids, id])] : ids.filter((x) => x !== id),
-                  )
-                }
-                destinationSlug={destinationSlug}
-                onDestinationChange={(slug) => {
-                  setDestinationTouched(true);
-                  setDestinationSlug(slug);
-                }}
-                matchingSlots={matchingSlots}
-                selectedSlot={selectedSlot}
-                destinationError={targets?.destinationError}
-                protectedShares={protectedShares}
-                visibility={effectiveVisibility}
-                onVisibilityChange={setVisibility}
-                teamOnlyName={teamOnlyName}
-                password={effectivePassword}
-                onPasswordChange={setPassword}
+            ) : signedOut ? (
+              <div className="flex flex-col gap-3 py-2">
+                <p className="text-sm text-muted-foreground">
+                  {expired
+                    ? "Your velloo-cloud session has ended. Sign in again to publish these boards."
+                    : `Publishing needs a velloo-cloud account. A free one includes ${freeAmounts(freePlan)}.`}
+                </p>
+                <Button onClick={() => signInAgain({ expired })} className="self-start">
+                  {expired ? "Sign in again…" : "Sign in or create an account…"}
+                </Button>
+              </div>
+            ) : blocked ? (
+              <p className="py-4 text-sm text-muted-foreground" data-testid="publish-blocked">
+                {blocked.charAt(0).toUpperCase() + blocked.slice(1)}.
+              </p>
+            ) : run.state === "running" ? (
+              <PublishRunning run={run} />
+            ) : run.state === "done" ? (
+              <PublishDone
+                run={run}
                 upgradeUrl={upgradeUrl}
-                teams={teams}
-                teamId={teamId}
-                onTeamChange={setTeamId}
-                publicComments={
-                  reachableOutside
-                    ? {
-                        on: publicComments,
-                        keepsExisting: Boolean(selectedSlot) && !publicCommentsTouched,
+                // A new link has no guests yet, and only a plan with guests can
+                // take them; the publisher manages what they just created.
+                onInviteGuests={
+                  run.result.created && guestsPlan && run.result.slug
+                    ? () => {
+                        setOpen(false);
+                        openGuests({
+                          slug: run.result.slug,
+                          title: title.trim() || run.result.slug,
+                        });
                       }
                     : null
                 }
-                onPublicCommentsChange={(on) => {
-                  setPublicCommentsTouched(true);
-                  setPublicComments(on);
+              />
+            ) : run.state === "error" ? (
+              <PublishFailed
+                run={run}
+                upgradeUrl={upgradeUrl}
+                onSeePublished={() => {
+                  setOpen(false);
+                  openPublishedBoards(true);
                 }}
+                onSignIn={() => signInAgain({ expired: run.signInRequired === "expired" })}
               />
-              <MigrateComments
-                groups={elsewhere}
-                chosen={bring}
-                onToggle={(slug, on) =>
-                  setBring((slugs) => (on ? [...slugs, slug] : slugs.filter((s) => s !== slug)))
-                }
-              />
-            </>
-          )}
+            ) : (
+              <>
+                <PublishForm
+                  title={title}
+                  onTitleChange={setTitle}
+                  boards={boards}
+                  boardIds={boardIds}
+                  onToggleBoard={(id, on) =>
+                    setTicked((ids) =>
+                      on ? [...new Set([...ids, id])] : ids.filter((x) => x !== id),
+                    )
+                  }
+                  destinationSlug={selectedSlot?.slug ?? "new"}
+                  onDestinationChange={setChosenSlug}
+                  matchingSlots={matchingSlots}
+                  selectedSlot={selectedSlot}
+                  destinationError={targets?.destinationError}
+                  protectedShares={protectedShares}
+                  visibility={effectiveVisibility}
+                  onVisibilityChange={setVisibility}
+                  teamOnlyName={teamOnlyName}
+                  password={effectivePassword}
+                  hasPassword={selectedSlot?.passwordProtected === true}
+                  onPasswordChange={setPassword}
+                  upgradeUrl={upgradeUrl}
+                  teams={teams}
+                  teamId={teamId}
+                  onTeamChange={setTeamId}
+                  publicComments={
+                    reachableOutside
+                      ? {
+                          on: publicComments,
+                          keepsExisting: Boolean(selectedSlot) && !publicCommentsTouched,
+                        }
+                      : null
+                  }
+                  onPublicCommentsChange={(on) => {
+                    setPublicCommentsTouched(true);
+                    setPublicComments(on);
+                  }}
+                />
+                <MigrateComments
+                  groups={elsewhere}
+                  chosen={bring}
+                  onToggle={(slug, on) =>
+                    setBring((slugs) => (on ? [...slugs, slug] : slugs.filter((s) => s !== slug)))
+                  }
+                />
+              </>
+            )}
+          </div>
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
@@ -436,7 +489,7 @@ export function PublishDialog() {
             {run.state === "idle" && !signedOut && !unavailable && !blocked ? (
               <Button
                 onClick={() => void start()}
-                disabled={busy || nothingSelected || Boolean(targets?.destinationError)}
+                disabled={busy || nothingSelected || !targets || Boolean(targets.destinationError)}
               >
                 <Share2 />
                 {busy ? "Starting…" : "Publish"}

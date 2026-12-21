@@ -340,6 +340,19 @@ export const SketchbookFileSchema = z.object({
    * when they hand the images to the agent.
    */
   generateImages: z.boolean().nullable().default(null),
+  /**
+   * The person handed the choices to the agent ("you decide"): it picks the
+   * directions and draws images itself, up to `maxCredits`, and stops to ask
+   * for nothing. `spentMicros` counts what it has drawn since, and what its
+   * draws under way are expected to cost. Null while the person decides.
+   */
+  agentDecides: z
+    .object({
+      maxCredits: z.number().int().min(0).max(100_000),
+      spentMicros: z.number().min(0).default(0),
+    })
+    .nullable()
+    .default(null),
   /** The screens built from its images, one record per screen. */
   outputs: z.array(SketchbookOutputSchema).default([]),
   /**

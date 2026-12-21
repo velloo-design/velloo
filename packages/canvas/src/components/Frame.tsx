@@ -1,25 +1,38 @@
-import { type Frame as FrameT, MAX_BOARD_NAME_LENGTH, type ViewportPreset } from "@velloo/schema";
+import type { Frame as FrameT, ViewportPreset } from "@velloo/schema";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { frameRenderSrc } from "../frame-render-src.ts";
 import type { IframeChannel } from "../iframe-channel.ts";
 import { useRenderOrigin } from "../render-origin.ts";
 import { useCanvas } from "../store.ts";
-import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { useAnchoredPaths } from "./Frame/anchored-paths.ts";
+import { boardLoads } from "./Frame/board-loads.ts";
 import { FlowHandle } from "./Frame/FlowHandle.tsx";
-import { FrameHeader } from "./Frame/FrameHeader.tsx";
+import { FrameHeader, isCompactChrome } from "./Frame/FrameHeader.tsx";
+import { FrameStandIn } from "./Frame/FrameStandIn.tsx";
 import { FrameViewportPresets } from "./Frame/FrameViewportPresets.tsx";
+import { frameWaiting, useFrameLoad } from "./Frame/frame-load.ts";
+import { pictureUrl, useFramePicture } from "./Frame/frame-pictures.ts";
+import { OVERVIEW_ZOOM, useLoadedReport } from "./Frame/load-queue.ts";
 import { useChannelSync } from "./Frame/useChannelSync.ts";
 import { type ScrollPos, useDoubleBuffer } from "./Frame/useDoubleBuffer.ts";
 import { useFrameActions } from "./Frame/useFrameActions.ts";
 import { useFrameChannel } from "./Frame/useFrameChannel.ts";
 import { useFrameInteractions } from "./Frame/useFrameInteractions.ts";
 import { useIframeOverrides } from "./Frame/useIframeOverrides.ts";
-import { useNearViewport } from "./Frame/useNearViewport.ts";
 import { useSketchbookActions } from "./Frame/useSketchbookActions.ts";
 import { Loading } from "./Loading.tsx";
-import { NameDialog } from "./NameDialog.tsx";
 import { PendingRender } from "./PendingRender.tsx";
+
+/** The header and preset rows' height, about, for a skipped frame's size. */
+const FRAME_CHROME_ALLOWANCE = 60;
+/** Past any frame chrome at MIN_ZOOM (0.1), where a 40px row reaches 400px. */
+const FRAME_CLIP_MARGIN = "1000px";
+/**
+ * Skipping off-screen frames needs that margin: without it (Safari has none)
+ * the paint containment clips the header off every frame below the top row.
+ */
+const SKIP_OFFSCREEN =
+  typeof CSS !== "undefined" && CSS.supports("overflow-clip-margin", FRAME_CLIP_MARGIN);
 
 interface FrameProps {
   boardId: string;
@@ -56,13 +69,25 @@ export const Frame = memo(function Frame({
   const otherFrames = useMemo(() => frames.filter((f) => f.id !== frame.id), [frames, frame.id]);
   const chromeHostRef = useRef<HTMLDivElement>(null);
   const frameRootRef = useRef<HTMLDivElement>(null);
-  // Far frames wait to load until a pan brings them near (useNearViewport.ts).
-  const near = useNearViewport(frameRootRef);
+  // Far frames wait to load until a pan brings them near, and give their
+  // document up once enough others have been near since (live-frames.ts).
+  // A boolean, not the zoom, as with compactChrome below.
+  const overview = useCanvas((s) => s.canvasZoom < OVERVIEW_ZOOM);
+  const screen = useCanvas((s) => s.screens[frame.screen]);
+  // A near frame loads in its turn, nearest the pointer first (load-queue.ts);
+  // one still waiting on its screen can't draw, so it takes no turn.
+  const load = useFrameLoad({
+    id: frame.id,
+    box: frame,
+    root: frameRootRef,
+    ready: screen !== undefined,
+    loads: boardLoads,
+  });
+  const { inView, live: near } = load;
   // No render origin yet (or the daemon is between ports): no document at all,
   // never one on the canvas's own origin. The frame shows as pending.
   const renderOrigin = useRenderOrigin();
   const live = near && renderOrigin !== null;
-  const screen = useCanvas((s) => s.screens[frame.screen]);
   const boardTheme = useCanvas((s) => s.boards[boardId]?.theme);
   // Per-screen version for the iframe cache-buster — editing another screen
   // must not reload this frame's iframe (only its own screen's edits should).
@@ -71,7 +96,6 @@ export const Frame = memo(function Frame({
   const designMode = useCanvas((s) => s.designMode);
   const cursorMode = useCanvas((s) => s.cursorMode);
   const wsConnected = useCanvas((s) => s.wsConnected);
-  const canvasZoom = useCanvas((s) => s.canvasZoom);
   const setFrameInset = useCanvas((s) => s.setFrameInset);
   const glowNonce = useCanvas((s) => s.frameGlow[frame.id]);
   const [glowing, setGlowing] = useState(false);
@@ -88,6 +112,9 @@ export const Frame = memo(function Frame({
   const x = draftPos?.x ?? frame.x;
   const y = draftPos?.y ?? frame.y;
   const hasScreen = Boolean(screen);
+  // A boolean, not the zoom: a zoom tick re-renders only the frames whose
+  // header crosses the compact line, never all of them.
+  const compactChrome = useCanvas((s) => isCompactChrome(w, s.canvasZoom));
   const { anchoredPaths, snippetPaths, anchoredPathsRef, snippetPathsRef } =
     useAnchoredPaths(frame);
 
@@ -115,7 +142,16 @@ export const Frame = memo(function Frame({
   const { srcs, urls, front, painted, frontRef, slotRefs, settleSlot } = useDoubleBuffer(
     src,
     savedScrollRef,
+    live,
   );
+  // At an overview a frame without its page shows the daemon's picture of it;
+  // one shown there also covers the page loading after a zoom back in.
+  const picture = useFramePicture(
+    overview && inView && !painted && renderOrigin !== null ? pictureUrl(src) : null,
+  );
+  useLoadedReport(frame.id, painted, boardLoads.queue);
+  // On its way: loading now, or waiting its turn at a zoom where it will load.
+  const loading = renderOrigin === null ? !painted : frameWaiting(load, painted, overview);
 
   // Measure the frame chrome instead of hardcoding its layout: the iframe's
   // offset from the frame origin (header row above) feeds annotation
@@ -178,7 +214,24 @@ export const Frame = memo(function Frame({
   return (
     <div
       className="absolute group"
-      style={{ left: x, top: y }}
+      style={{
+        left: x,
+        top: y,
+        // Off-screen frames skip style and layout. Their chrome reads
+        // `--canvas-zoom`, so without this every zoom tick restyled every
+        // frame's header on the board — tens of thousands of nodes. The
+        // intrinsic size is the frame's own, since the board's load-ahead
+        // observes this box while its content is skipped.
+        // `auto` brings paint containment, which clips to this box — and the
+        // counter-scaled header and preset row reach past it, by their own
+        // height × (1 / zoom). A fixed margin: Chrome computes one built from
+        // `var(--canvas-zoom)` as 0.
+        ...(SKIP_OFFSCREEN && {
+          contentVisibility: "auto",
+          containIntrinsicSize: `auto ${w}px auto ${h + FRAME_CHROME_ALLOWANCE}px`,
+          overflowClipMargin: FRAME_CLIP_MARGIN,
+        }),
+      }}
       ref={frameRootRef}
       data-frame-id={frame.id}
       data-group-id={frame.group ?? ""}
@@ -208,7 +261,7 @@ export const Frame = memo(function Frame({
             scheme={frame.scheme}
             fit={frame.fit === "content"}
             canvasDefault={designMode}
-            chromeWidth={w * canvasZoom}
+            compact={compactChrome}
             onPointerDownGrip={startDrag}
             onRemove={actions.requestRemove}
             onExport={actions.onExport}
@@ -220,7 +273,7 @@ export const Frame = memo(function Frame({
             onRename={actions.onRename}
             moveTargets={actions.moveTargets}
             onMoveToBoard={actions.onMoveToBoard}
-            onMoveToNewBoard={() => actions.setNewBoardName(frameLabel)}
+            onMoveToNewBoard={actions.requestMoveToNewBoard}
             sketchbook={sketchbookActions}
           />
         </div>
@@ -264,12 +317,22 @@ export const Frame = memo(function Frame({
                   style={{
                     width: w,
                     height: h,
-                    pointerEvents: slot === front && !passThrough ? "auto" : "none",
+                    // Until the visible document has drawn, Velloo's runtime
+                    // isn't in it to forward the wheel, and a page mid-load
+                    // swallows a pan that starts over it. Left unset when it
+                    // takes the pointer, so the board's gesture rule can win.
+                    ...(slot === front && painted && !passThrough
+                      ? {}
+                      : { pointerEvents: "none" as const }),
                   }}
                 />
               ),
             )}
-            {painted ? null : <PendingRender counterZoom />}
+            {painted ? null : picture !== null || !loading ? (
+              <FrameStandIn picture={picture} loading={loading} />
+            ) : (
+              <PendingRender counterZoom />
+            )}
             {/*
               Resize handles. Faint dashed edge by default; firms up on
               hover but stays accent/40 rather than full accent so the
@@ -304,27 +367,6 @@ export const Frame = memo(function Frame({
           <FrameViewportPresets frame={frame} presets={presets} onPick={actions.onPickPreset} />
         </div>
       </div>
-
-      <ConfirmDialog
-        open={actions.confirmRemove}
-        title="Remove frame"
-        description={`Remove this placement of "${frameLabel}" from the board? The underlying screen stays — only this frame is removed. You can put it back with ⌘Z.`}
-        confirmLabel="Remove"
-        onConfirm={actions.doRemove}
-        onCancel={actions.cancelRemove}
-      />
-
-      <NameDialog
-        open={actions.newBoardName !== null}
-        title="Move to a new board"
-        placeholder="Board name"
-        submitLabel="Create and move"
-        maxLength={MAX_BOARD_NAME_LENGTH}
-        value={actions.newBoardName ?? ""}
-        onValueChange={actions.setNewBoardName}
-        onSubmit={() => void actions.submitNewBoard()}
-        onCancel={() => actions.setNewBoardName(null)}
-      />
     </div>
   );
 });

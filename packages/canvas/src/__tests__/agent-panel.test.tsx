@@ -675,6 +675,99 @@ domSuite("the Agent tab", () => {
   });
 });
 
+domSuite("questions asked without stopping", () => {
+  const asked = {
+    kind: "agent-text" as const,
+    id: "call_1",
+    text: "Who is it for?\n- Designers\n- Founders",
+    questions: [
+      {
+        id: "call_1:0",
+        question: "Who is it for?",
+        options: [{ label: "Designers" }, { label: "Founders" }],
+        other: true,
+      },
+    ],
+  };
+  const askedIn = (state: AgentSessionSummary["state"]) =>
+    useCanvas.setState({
+      agentProviders: [codex, claude],
+      agentSessions: [{ ...session, state }],
+      agentActiveSessionId: "s1",
+      agentQuestionsClosed: [],
+      agentTranscripts: {
+        s1: {
+          turnsDropped: 0,
+          approvals: [],
+          queued: [],
+          turns: [
+            {
+              id: "turn-1",
+              status: "running",
+              startedAt: now,
+              items: [{ kind: "user", id: "u1", text: "Start a sketchbook" }, asked],
+            },
+          ],
+        },
+      },
+    });
+
+  test("show beside the work going on, and their answers go as the next message", async () => {
+    askedIn("running");
+    const view = await mount(<AgentPanel />);
+    await settle(10);
+    const card = $("[data-agent-approval=question]");
+    expect(text(card)).toContain("Codex is asking");
+    expect(text(card)).toContain("Who is it for?");
+    // The conversation says what was asked, not the agent's copy of the options.
+    expect(text($("[data-agent-asked]"))).toBe("Asked you a questionWho is it for?");
+    expect(text($("[data-agent-turn]"))).not.toContain("Designers");
+    const inputs = $$("[data-agent-approval] input") as HTMLInputElement[];
+    await interact(() => inputs[1]?.click());
+    await interact(() => ($("[data-agent-approval] form") as HTMLFormElement).requestSubmit());
+    await settle(10);
+    expect(requests.filter((r) => r.method === "POST")).toEqual([
+      {
+        method: "POST",
+        path: "/api/agent/sessions/s1/turns",
+        body: { text: "Who is it for?\nFounders" },
+      },
+    ]);
+    // Answered: the card goes before the reply even shows in the transcript.
+    expect($("[data-agent-approval=question]")).toBeNull();
+    await view.unmount();
+  });
+
+  test("answers that weren't sent stay on the card, as they were, to send again", async () => {
+    askedIn("running");
+    const served = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "POST"
+        ? json({ error: { kind: "conflict", message: "Try again" } }, 409)
+        : served(input, init)) as typeof fetch;
+    const view = await mount(<AgentPanel />);
+    await settle(10);
+    const pick = () => ($$("[data-agent-approval] input") as HTMLInputElement[])[1];
+    await interact(() => pick()?.click());
+    await interact(() => ($("[data-agent-approval] form") as HTMLFormElement).requestSubmit());
+    await settle(10);
+    expect($("[data-agent-approval=question]")).not.toBeNull();
+    expect(pick()?.checked).toBe(true);
+    const send = $("[data-agent-approval] button[type=submit]");
+    expect((send as HTMLButtonElement | null)?.disabled).toBe(false);
+    await view.unmount();
+  });
+
+  test("aren't offered once the session has stopped, since nothing could answer them", async () => {
+    askedIn("exited");
+    const view = await mount(<AgentPanel />);
+    await settle(10);
+    expect($("[data-agent-approval=question]")).toBeNull();
+    expect(text($("[data-agent-asked]"))).toContain("Who is it for?");
+    await view.unmount();
+  });
+});
+
 domSuite("the right panel", () => {
   test("opens on the agent, beside Design (Node and Look, which keeps its place) and Comments", async () => {
     const { RightPanel } = await import("../components/RightPanel.tsx");
@@ -1186,7 +1279,7 @@ domSuite("starting and switching sessions", () => {
     expect(sections).toEqual([
       "Recent sessions",
       "New session",
-      "Start from a theme look",
+      "Start from a sketchbook",
       "Continue a session",
     ]);
     // No first-run explainer above them: the sessions are what a returning person is after.
@@ -1251,12 +1344,12 @@ domSuite("starting and switching sessions", () => {
     await settle(10);
     const rows = () =>
       $$(
-        '[aria-label="Start from a theme look"] [data-sketchbook-nudge], [aria-label="Start from a theme look"] [data-sketchbook-flow]',
+        '[aria-label="Start from a sketchbook"] [data-sketchbook-nudge], [aria-label="Start from a sketchbook"] [data-sketchbook-flow]',
       ).map(
         (el) => el.getAttribute("data-sketchbook-nudge") ?? el.getAttribute("data-sketchbook-flow"),
       );
-    expect(rows()).toEqual(["sketchbook", "page", "new", "component", "capture", "look"]);
-    // A Look made in a sketchbook brings that sketchbook back as the first way in.
+    expect(rows()).toEqual(["sketchbook", "home", "page", "new", "more"]);
+    // A Look made in a sketchbook doesn't bring that sketchbook back here: it may be long done.
     await interact(() =>
       useCanvas.setState({
         looks: [
@@ -1272,7 +1365,7 @@ domSuite("starting and switching sessions", () => {
             id: "sb1",
             name: "Trailhead",
             subject: "page",
-            stage: "inspiration",
+            stage: "screens",
             agentSession: null,
             buildBoards: {},
             directions: 1,
@@ -1281,18 +1374,9 @@ domSuite("starting and switching sessions", () => {
         ],
       }),
     );
-    expect(rows()).toEqual([
-      "continue",
-      "sketchbook",
-      "page",
-      "new",
-      "component",
-      "capture",
-      "look",
-    ]);
-    expect(text($('[data-sketchbook-nudge="continue"]'))).toContain("Continue “Trailhead”");
+    expect(rows()).toEqual(["sketchbook", "home", "page", "new", "more"]);
     await interact(() => useCanvas.setState({ view: "sketchbook" }));
-    expect($('[aria-label="Start from a theme look"]')).toBeNull();
+    expect($('[aria-label="Start from a sketchbook"]')).toBeNull();
     await interact(() => useCanvas.setState({ view: "boards" }));
     await view.unmount();
   });
@@ -1382,7 +1466,7 @@ domSuite("starting and switching sessions", () => {
     await live.unmount();
   });
 
-  test("leaving a session goes to the agents, and + starts another session with this one", async () => {
+  test("back and + both lead from a session to the agents page", async () => {
     routes["GET /api/agent/sessions"] = { sessions: [{ ...session, state: "idle" }] };
     routes["GET /api/agent/sessions/s1"] = {
       ...snapshot,
@@ -1403,16 +1487,104 @@ domSuite("starting and switching sessions", () => {
     expect(useCanvas.getState().agentActiveSessionId).toBeNull();
     await interact(() => useCanvas.getState().selectAgentSession("s1"));
     await settle(10);
-    const plus = $$("[data-agent-session-header] button").find((b) =>
-      b.getAttribute("aria-label")?.startsWith("New "),
-    ) as HTMLElement;
-    expect(plus.getAttribute("aria-label")).toBe(`New ${"Codex"} session`);
-    await interact(() => plus.click());
+    for (const label of ["Back to agents", "New session"]) {
+      const button = $(`[data-agent-session-header] button[aria-label="${label}"]`) as HTMLElement;
+      await interact(() => button.click());
+      await settle(10);
+      expect($("[data-agent-start]")).not.toBeNull();
+      expect(useCanvas.getState().agentActiveSessionId).toBeNull();
+      await interact(() => useCanvas.getState().selectAgentSession("s1"));
+      await settle(10);
+    }
+    expect(requests.some((r) => r.method === "POST" && r.path === "/api/agent/sessions")).toBe(
+      false,
+    );
+    await view.unmount();
+  });
+
+  test("a session whose history is still loading isn't shown as a new one", async () => {
+    routes["GET /api/agent/sessions"] = { sessions: [{ ...session, state: "idle" }] };
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const base = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).endsWith("/api/agent/sessions/s1") && (init?.method ?? "GET") === "GET") {
+        await held;
+        return json({ ...snapshot, session: { ...session, state: "idle" } });
+      }
+      return base(input, init);
+    }) as typeof fetch;
+    useCanvas.setState({ agentSessions: [{ ...session, state: "idle" }] });
+    const view = await mount(<AgentPanel />);
+    await interact(() => void useCanvas.getState().selectAgentSession("s1"));
+    expect(useCanvas.getState().agentTranscripts.s1).toBeUndefined();
+    expect($("[data-agent-session-header]")).not.toBeNull();
+    expect($("[data-agent-welcome]")).toBeNull();
+    expect(($("[data-agent-below-composer]") as HTMLElement).classList.contains("grow-0")).toBe(
+      true,
+    );
+    await interact(() => release());
     await settle(10);
-    const started = requests.filter((r) => r.method === "POST" && r.path === "/api/agent/sessions");
-    expect(started.map((r) => (r.body as { provider: string }).provider)).toEqual([
-      session.provider,
-    ]);
+    expect(useCanvas.getState().agentTranscripts.s1?.turns.length).toBeGreaterThan(0);
+    expect($("[data-agent-welcome]")).toBeNull();
+    await view.unmount();
+  });
+
+  test("a first message that couldn't be sent leaves the session asking in the middle", async () => {
+    routes["GET /api/agent/sessions"] = { sessions: [{ ...session, state: "idle" }] };
+    routes["GET /api/agent/sessions/s1"] = {
+      ...snapshot,
+      approvals: [],
+      turns: [],
+      session: { ...session, state: "idle" },
+    };
+    const base = globalThis.fetch;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) =>
+      init?.method === "POST" && String(input).endsWith("/turns")
+        ? json({ error: { kind: "Unavailable", message: "The agent stopped." } }, 503)
+        : base(input, init)) as typeof fetch;
+    useCanvas.setState({ agentActiveSessionId: "s1" });
+    const view = await mount(<AgentPanel />);
+    await settle(10);
+    await interact(() => useCanvas.getState().setAgentDraftText("Tighten the header"));
+    const send = $$("[data-agent-composer] button").find((b) => text(b) === "Send") as HTMLElement;
+    await interact(() => send.click());
+    await settle(10);
+    expect(useCanvas.getState().agentDraft.text).toBe("Tighten the header");
+    expect($("[data-agent-welcome]")).not.toBeNull();
+    await view.unmount();
+  });
+
+  test("a new session asks in the middle of the pane, and its composer moves down once sent", async () => {
+    routes["GET /api/agent/sessions"] = { sessions: [{ ...session, state: "idle" }] };
+    routes["GET /api/agent/sessions/s1"] = {
+      ...snapshot,
+      approvals: [],
+      turns: [],
+      session: { ...session, state: "idle" },
+    };
+    routes["POST /api/agent/sessions/s1/turns"] = { mode: "started", turnId: "t9" };
+    useCanvas.setState({ agentActiveSessionId: "s1" });
+    const view = await mount(<AgentPanel />);
+    await settle(10);
+    expect(text($("[data-agent-welcome]"))).toContain("Codex");
+    const below = () => $("[data-agent-below-composer]") as HTMLElement;
+    expect(below().classList.contains("grow")).toBe(true);
+    // The sketchbook is one quiet button until it's opened.
+    const toggle = $('[data-sketchbook-nudge="collapsed"] button') as HTMLElement;
+    expect($('[data-sketchbook-nudge="sketchbook"]')).toBeNull();
+    await interact(() => toggle.click());
+    expect($('[data-sketchbook-nudge="sketchbook"]')).not.toBeNull();
+
+    await interact(() => useCanvas.getState().setAgentDraftText("Tighten the header"));
+    const send = $$("[data-agent-composer] button").find((b) => text(b) === "Send") as HTMLElement;
+    await interact(() => send.click());
+    await settle(10);
+    expect($("[data-agent-welcome]")).toBeNull();
+    expect(below().classList.contains("grow-0")).toBe(true);
+    expect($("[data-sketchbook-nudge]")).toBeNull();
     await view.unmount();
   });
 });

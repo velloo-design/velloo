@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  AuthConfigResponseSchema,
   creditAmount,
   formatCredits,
   LinkResponseSchema,
@@ -66,5 +67,25 @@ describe("formatCredits", () => {
 
   test("keeps a tenth of a credit a balance from before whole-credit prices can carry", () => {
     expect(formatCredits(1_234_560)).toBe("1,234.6 credits");
+  });
+});
+
+describe("the public config's plan and offer", () => {
+  const signIn = { issuer: "https://auth.example.test", clientId: "cli" };
+
+  test("an older cloud sends neither", () => {
+    expect(AuthConfigResponseSchema.parse(signIn)).toEqual(signIn);
+  });
+
+  test("one velloo can't read is dropped, and sign-in still has its fields", () => {
+    const parsed = AuthConfigResponseSchema.parse({
+      ...signIn,
+      freePlan: { shareLinks: "lots", storageBytes: 1024, linkDays: null },
+      initOffer: { title: "x".repeat(61), body: "For images." },
+    });
+    expect(parsed).toMatchObject(signIn);
+    expect(parsed.freePlan?.shareLinks).toBeUndefined();
+    expect(parsed.freePlan?.storageBytes).toBe(1024);
+    expect(parsed.initOffer).toBeUndefined();
   });
 });

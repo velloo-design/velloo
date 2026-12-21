@@ -8,6 +8,7 @@ import { LiveBundler, liveExtensions } from "../live/component-bundler.ts";
 import { diffText } from "../mcp/tools/text-diff.ts";
 import { TailwindJit } from "../styles/tailwind-jit.ts";
 import { testContext } from "../testing/design-folder.ts";
+import { inlineLinkedSheet } from "./linked-sheet.fixture.ts";
 
 /**
  * The `compare_to_url` text diff, against a real page.
@@ -101,7 +102,12 @@ describe.skipIf(!RUN)("compare_to_url text diff (Playwright)", () => {
       ),
     );
     const [design, page] = await Promise.all([
-      captureScreenshot({ html: await res.text(), viewport, fullPage: true, dom: true }),
+      captureScreenshot({
+        html: await inlineLinkedSheet(app, await res.text()),
+        viewport,
+        fullPage: true,
+        dom: true,
+      }),
       captureUrlScreenshot({
         url: `http://127.0.0.1:${server.port}/`,
         viewport,

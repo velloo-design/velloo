@@ -1,9 +1,5 @@
 import type { Look, SketchbookFile } from "@velloo/schema";
 
-/** The cloud's own limits on a version (velloo-cloud `upload-safety.ts`). */
-export const CLOUD_MAX_FILES = 500;
-export const CLOUD_MAX_FILE_BYTES = 12 * 1024 * 1024;
-
 /** What a bundle carries of the design's Looks and sketchbooks, and the images they name. */
 export interface LooksAndSketchbooks {
   looks?: Record<string, Look>;

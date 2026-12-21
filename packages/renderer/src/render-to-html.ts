@@ -114,6 +114,8 @@ export interface RenderOptions {
    * The server's TailwindJit produces this; the renderer stays pure.
    */
   snapshotCss: string;
+  /** Link `snapshotCss` from here instead of inlining it (`DocumentOptions`). */
+  snapshotCssHref?: string | undefined;
   /** Component registry from the active provider. */
   registry: ComponentRegistry;
   /** Snippets registry — required if the screen tree contains $snippet nodes. */
@@ -248,6 +250,7 @@ export async function renderScreen(
     viewport: options.viewport,
     bodyHtml,
     snapshotCss: options.snapshotCss,
+    ...(options.snapshotCssHref ? { snapshotCssHref: options.snapshotCssHref } : {}),
     themeCss,
     adapterCss,
     customCss: options.customCss,

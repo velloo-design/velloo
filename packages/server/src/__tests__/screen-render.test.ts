@@ -76,6 +76,13 @@ async function render(): Promise<{ status: number; html: string }> {
 const styleBlock = (html: string): string =>
   html.match(/<style[^>]*>([\s\S]*?)<\/style>/)?.[1] ?? "";
 
+/** The compiled Tailwind sheet the document links, as the frame fetches it. */
+async function compiledCss(html: string): Promise<string> {
+  const href = html.match(/<link rel="stylesheet" href="(\/api\/render\/stylesheet\/[^"]+)"/)?.[1];
+  if (!href) return "";
+  return (await app.fetch(new Request(`http://localhost${href}`))).text();
+}
+
 describe("/api/render/:screenId", () => {
   test("serves the screen rather than failing the CSS compile", async () => {
     // A 500 here is the white-box symptom: the canvas gets no document at all.
@@ -103,8 +110,8 @@ describe("/api/render/:screenId", () => {
   });
 
   test("ships compiled Tailwind, not an empty stylesheet", async () => {
-    const css = styleBlock((await render()).html);
-    // A failed compile can also surface as a 200 with nothing in <style>.
+    const css = await compiledCss((await render()).html);
+    // A failed compile can also surface as a 200 with an empty stylesheet.
     expect(css.length).toBeGreaterThan(10_000);
     for (const utility of ["bg-background", "flex", "gap-4", "p-6"]) {
       expect(css).toContain(utility);
@@ -112,7 +119,7 @@ describe("/api/render/:screenId", () => {
   });
 
   test("compiles the utilities that only the vendored stylesheets define", async () => {
-    const css = styleBlock((await render()).html);
+    const css = await compiledCss((await render()).html);
     // `animate-in` comes from tw-animate-css and `data-open` from upstream's
     // shadcn-tailwind.css — the two `@import`s that resolve out of node_modules
     // and off disk. Every overlay's enter/exit styling is written against them,

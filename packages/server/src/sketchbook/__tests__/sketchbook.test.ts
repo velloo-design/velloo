@@ -7,6 +7,7 @@ import {
   REVISION_NUDGES,
   SKETCHBOOK_LIMITS,
   SketchbookPagesSchema,
+  SketchbookStateSchema,
 } from "@velloo/protocol";
 import { imagesOf, type SketchbookDirection } from "@velloo/schema";
 import { PNG as Png } from "pngjs";
@@ -1511,6 +1512,15 @@ test("the page picker keeps the first file per route before counting its 80 rout
   expect(routes.at(-1)?.page.route).toBe("/p78");
 });
 
+test("an unparseable sketchbook says so through the state route", async () => {
+  await Bun.write(join(t.root, "sketchbooks", `${id}.json`), "{ not json");
+  const router = createSketchbookRouter(() => t.ctx, cloud());
+  const response = await router.request(`/state?id=${id}`);
+  expect(response.status).toBe(200);
+  const state = SketchbookStateSchema.parse(await response.json());
+  expect(state.problem).toBe(`sketchbooks/${id}.json isn't valid JSON; fix or delete the file.`);
+});
+
 test("a sketchbook that isn't there is not found, whether read, changed, built or deleted", async () => {
   const router = createSketchbookRouter(() => t.ctx, cloud());
   const post = (path: string, body: object) =>
@@ -1527,4 +1537,10 @@ test("a sketchbook that isn't there is not found, whether read, changed, built o
     (await post("/build", { id: "gone", generateImages: false, instructions: "" })).status,
   ).toBe(404);
   expect((await post("/delete", { id: "gone" })).status).toBe(404);
+  expect((await post("/stop", { id: "gone" })).status).toBe(404);
+  expect((await post("/retry", { id: "gone", failure: "f1" })).status).toBe(404);
+  expect((await post("/dismiss-failure", { id: "gone", failure: "f1" })).status).toBe(404);
+  const idle = await post("/stop", { id });
+  expect(idle.status).toBe(200);
+  expect(await idle.json()).toEqual({ stopped: 0 });
 });

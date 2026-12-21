@@ -9,6 +9,7 @@ import { styleDiffForRegions } from "../mcp/tools/computed.ts";
 import { regionNode } from "../mcp/tools/screenshot-helpers.ts";
 import { TailwindJit } from "../styles/tailwind-jit.ts";
 import { testContext } from "../testing/design-folder.ts";
+import { inlineLinkedSheet } from "./linked-sheet.fixture.ts";
 
 /**
  * The whole `compare_to_url` style-diff path, against a real page.
@@ -115,7 +116,7 @@ describe.skipIf(!RUN)("compare_to_url style diff (Playwright)", () => {
         { headers: { origin: "http://localhost" } },
       ),
     );
-    const html = await res.text();
+    const html = await inlineLinkedSheet(app, await res.text());
 
     const [design, page] = await Promise.all([
       captureScreenshot({ html, viewport, fullPage: true, deviceScaleFactor: SCALE, dom: true }),

@@ -145,6 +145,15 @@ The user can also make captures themselves ahead of time with `velloo capture
 <url>`; `list_captures` shows anything already stored, so check there before
 asking them to open a browser.
 
+## Sharing it
+
+When the user asks to share a design, call `request_publish { boardIds }`. It
+opens the Publish dialog on their canvas; they choose who can see it and click
+Publish. If a client should comment, tell them to switch on commenting for people
+outside their organization there. Wait for them, then read the link with
+`publish_status`. If they have no account, `velloo://guide/sharing` says what a
+free one includes. Don't offer to publish when they haven't asked.
+
 ## What stays yours
 
 State, routing, interactivity, data — Velloo is a visual-layer compiler and the

@@ -12,11 +12,13 @@ import {
 import { MODEL_PICKERS, usePreparedAgents } from "../../agent-prepare.ts";
 import { agent } from "../../api/agent.ts";
 import { arrivalTitle, handArrivalsToAgent } from "../../comment-arrivals.ts";
+import { answersText, openQuestions } from "../../store/agent.ts";
 import { useCanvas } from "../../store.ts";
 import { pushToast } from "../../toast.ts";
 import { SketchbookLink, SketchbookNudge } from "../Sketchbook/SketchbookNudge.tsx";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert.tsx";
 import { Button } from "../ui/button.tsx";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "../ui/empty.tsx";
 import { ArrivalNotice } from "./arrival-notice.tsx";
 import { AgentComposer } from "./composer.tsx";
 import { McpPanel, ModelPanel, type VellooCommand } from "./controls.tsx";
@@ -27,6 +29,8 @@ import {
   TurnView,
   targetOfCard,
 } from "./conversation.tsx";
+import { ProviderLogo } from "./provider-logo.tsx";
+import { QuestionCard } from "./question-card.tsx";
 import { AgentStart, isLive, SessionHeader } from "./session.tsx";
 
 /** Within this many pixels of the bottom, new output keeps the transcript scrolled to it. */
@@ -94,6 +98,8 @@ export function AgentPanel() {
   );
   /** The Velloo panel `/model` or `/mcp` opened over the prompt box. */
   const [control, setControl] = useState<VellooCommand | null>(null);
+  /** The session whose first message was just sent here, so its composer moves down at once. */
+  const [sentIn, setSentIn] = useState<string | null>(null);
   const loadMcp = useCallback(() => useCanvas.getState().loadAgentMcpServers(), []);
 
   useEffect(() => {
@@ -102,6 +108,13 @@ export function AgentPanel() {
 
   const session = sessions.find((s) => s.id === activeId);
   const transcript = activeId ? transcripts[activeId] : undefined;
+  const questionsClosed = useCanvas((s) => s.agentQuestionsClosed);
+  // Asked without stopping: the agent works on, and the answers are the next message.
+  const askedLive = session ? isLive(session) : false;
+  const asked = useMemo(
+    () => (askedLive ? openQuestions(transcript, questionsClosed) : null),
+    [askedLive, transcript, questionsClosed],
+  );
   const provider = providers?.find((p) => p.id === session?.provider);
   const label = provider?.label ?? session?.provider ?? "Agent";
   const controls = transcript?.controls;
@@ -266,9 +279,9 @@ export function AgentPanel() {
           }}
           more={
             onSketchbook ? null : (
-              <section className="flex flex-col gap-1" aria-label="Start from a theme look">
+              <section className="flex flex-col gap-1" aria-label="Start from a sketchbook">
                 <h3 className="px-1 text-[11px] font-medium text-muted-foreground">
-                  Or start from a theme look
+                  Or start from a sketchbook
                 </h3>
                 <SketchbookNudge />
               </section>
@@ -298,6 +311,11 @@ export function AgentPanel() {
   const runningTurn = running
     ? transcript?.turns.findLast((t) => t.status === "running")
     : undefined;
+  // A session with nothing said yet asks in the middle of the pane; the first
+  // message sends the composer down to where the conversation will run. One
+  // whose history is still loading isn't known to be empty.
+  const fresh =
+    live && transcript !== undefined && transcript.turns.length === 0 && sentIn !== session.id;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-agent-panel>
@@ -308,7 +326,6 @@ export function AgentPanel() {
         runningSince={runningTurn?.startedAt}
         onSwitch={(id) => void actions().selectAgentSession(id)}
         onNew={() => void actions().selectAgentSession(null)}
-        onNewWithAgent={() => void actions().startAgentSession(session.provider)}
         model={
           live && modelLabel
             ? { label: modelLabel, id: controls?.model, options: controls?.models ?? [] }
@@ -347,7 +364,7 @@ export function AgentPanel() {
         }}
       >
         <div
-          className="flex flex-col gap-4 px-3 py-4"
+          className={`flex flex-col gap-4 px-3 py-4 ${fresh ? "min-h-full justify-end" : ""}`}
           role="log"
           aria-live="off"
           aria-label={`Conversation with ${label}`}
@@ -369,19 +386,27 @@ export function AgentPanel() {
                 callbacks={callbacks}
               />
             ))
-          ) : live ? (
-            <p className="text-xs text-muted-foreground">
-              {session.state === "starting"
-                ? `Starting ${label}…`
-                : `Ask ${label} to change the design, or attach something from the canvas below.`}
-            </p>
-          ) : null}
-          {live && !transcript?.turns.length && session.state !== "starting" ? (
-            <SketchbookNudge />
+          ) : fresh ? (
+            <Empty
+              className="flex-none p-0 animate-in fade-in-0 motion-reduce:animate-none"
+              data-agent-welcome
+            >
+              <EmptyHeader>
+                <EmptyMedia>
+                  <ProviderLogo provider={session.provider} size={36} />
+                </EmptyMedia>
+                <EmptyTitle className="text-xl">{label}</EmptyTitle>
+                <EmptyDescription className="text-xs">
+                  {session.state === "starting"
+                    ? `Starting ${label}…`
+                    : "Works on this design with you. Attach anything from the canvas to point at it."}
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           ) : null}
         </div>
       </div>
-      {transcript?.approvals.length ? (
+      {transcript?.approvals.length || asked ? (
         <section
           // Shrinks with the pane, so the column never overflows it: an
           // overflowing pane gets scrolled whole when anything takes focus.
@@ -389,7 +414,19 @@ export function AgentPanel() {
           className="flex max-h-[60%] min-h-0 flex-col gap-2 overflow-y-auto px-3 pt-1 pb-3"
           aria-label="Waiting for your approval"
         >
-          {transcript.approvals.map((request) => (
+          {asked ? (
+            <QuestionCard
+              key={asked.itemId}
+              id={asked.itemId}
+              questions={asked.questions}
+              providerLabel={label}
+              onAnswer={(answers) =>
+                actions().answerAgentQuestions(asked.itemId, answersText(asked.questions, answers))
+              }
+              onSkip={() => actions().skipAgentQuestions(asked.itemId)}
+            />
+          ) : null}
+          {transcript?.approvals.map((request) => (
             <ApprovalCard
               key={request.id}
               request={request}
@@ -439,10 +476,16 @@ export function AgentPanel() {
           followUp={followUp}
           queued={transcript?.queued ?? []}
           disabled={session.state === "starting"}
+          centered={fresh}
           onText={(text) => actions().setAgentDraftText(text)}
           onSend={() => {
             stuck.current = true;
-            void actions().sendAgentPrompt(view);
+            setSentIn(session.id);
+            void actions()
+              .sendAgentPrompt(view)
+              .then((sent) => {
+                if (!sent) setSentIn((was) => (was === session.id ? null : was));
+              });
           }}
           onStop={() => void actions().interruptAgent()}
           onAttach={(card) => actions().addAgentContext([card])}
@@ -475,6 +518,17 @@ export function AgentPanel() {
           </div>
         </div>
       )}
+      {live ? (
+        // Below the composer, as tall as the conversation above while there is
+        // none, which centres it; it shrinks away when the first message goes.
+        <div
+          className={`flex min-h-0 basis-0 flex-col items-center overflow-y-auto px-3 transition-[flex-grow] duration-300 ease-out motion-reduce:transition-none ${fresh ? "grow" : "grow-0"}`}
+          aria-hidden={!fresh}
+          data-agent-below-composer
+        >
+          {fresh && session.state !== "starting" ? <SketchbookNudge collapsed /> : null}
+        </div>
+      ) : null}
     </div>
   );
 }

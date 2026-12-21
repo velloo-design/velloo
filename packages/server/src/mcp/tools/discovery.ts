@@ -63,6 +63,7 @@ import { componentsTheAppGives } from "../../repo/library-files.ts";
 import { noteScreenRead } from "../../screen-reads.ts";
 import { screenInspirations } from "../../sketchbook/links.ts";
 import { readSketchbooks } from "../../sketchbook/sketchbook.ts";
+import { sketchbooksUnderWay } from "../../sketchbook/under-way.ts";
 import { javaScriptTheme } from "../../theme/theme-source.ts";
 import { shadowedByVelloo, shadowedDiagnostics } from "../diagnostics.ts";
 import { printJsx } from "../jsx-print.ts";
@@ -483,7 +484,7 @@ export function registerDiscoveryTools(mcp: McpServer, ctx: MutationContext): vo
         if (includeTree) noteScreenRead(ctx.folder, id, screen.tree);
         return { id, name: screen.name, ...(includeTree ? { tree: screen.tree } : {}) };
       });
-      return jsonResult({ screens });
+      return jsonResult({ screens, ...(await sketchbooksUnderWay(ctx.folder.root)) });
     },
   );
 
@@ -565,6 +566,7 @@ export function registerDiscoveryTools(mcp: McpServer, ctx: MutationContext): vo
       jsonResult({
         boards: listBoardsPayload(ctx.folder, { includeFrames, includeArchived }),
         ...otherLooks(ctx.folder.looks),
+        ...(await sketchbooksUnderWay(ctx.folder.root)),
       }),
   );
 

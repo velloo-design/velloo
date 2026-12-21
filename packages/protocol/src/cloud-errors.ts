@@ -63,7 +63,12 @@ export type CloudError =
    * every call site with one, and splitting it into its own union is what
    * produced a second dialect last time.
    */
-  | { kind: "InvalidRequest"; detail: string };
+  | {
+      kind: "InvalidRequest";
+      detail: string;
+      /** It went wrong here after the cloud had already answered, and charged. */
+      charged?: true;
+    };
 
 export const unreachable = (
   error: unknown,
@@ -230,8 +235,11 @@ const serverTrouble = (status: number): string =>
  * One sentence per failure, ending wherever possible in what to do next.
  * The `never` guard makes a new variant a compile error here rather than a
  * silent fallthrough to something vague.
+ *
+ * `signIn` is how this machine runs the sign-in command: a Velloo installed as
+ * an agent plugin has nothing named `velloo` on PATH.
  */
-export function describeCloudError(error: CloudError): string {
+export function describeCloudError(error: CloudError, signIn = "velloo login"): string {
   switch (error.kind) {
     case "Unreachable": {
       const target = error.url ? `cannot reach ${error.url}` : "cannot reach the cloud";
@@ -243,8 +251,8 @@ export function describeCloudError(error: CloudError): string {
       return `${error.operation} failed (${error.status}): ${error.detail}${serverTrouble(error.status)}`;
     case "LoggedOut":
       return error.detail
-        ? `${error.detail} — run \`velloo login\``
-        : "you are signed out — run `velloo login`";
+        ? `${error.detail} — run \`${signIn}\``
+        : `you are signed out — run \`${signIn}\``;
     case "ProtocolViolation":
       return `${error.detail} — this is a bug; please report it`;
     case "UploadRaceLost":

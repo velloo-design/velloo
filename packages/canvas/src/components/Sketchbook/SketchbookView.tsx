@@ -1,3 +1,4 @@
+import { CircleAlert } from "lucide-react";
 import { useCanvas } from "../../store.ts";
 import { Loading } from "../Loading.tsx";
 import { BriefStep } from "./BriefStep.tsx";
@@ -21,6 +22,17 @@ export function SketchbookView() {
     return (
       <div className="flex-1 grid place-items-center">
         <Loading size={36} />
+      </div>
+    );
+  }
+  if (state.problem) {
+    return (
+      <div className="flex-1 grid place-items-center p-6">
+        <div role="alert" className="flex max-w-md flex-col items-center gap-2 text-center">
+          <CircleAlert className="size-5 text-destructive" aria-hidden />
+          <h2 className="text-sm font-medium">This sketchbook's file is broken</h2>
+          <p className="text-xs text-muted-foreground">{state.problem}</p>
+        </div>
       </div>
     );
   }

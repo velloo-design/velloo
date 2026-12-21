@@ -7,6 +7,7 @@ import {
   type CloudTeam,
   cloudFetch,
   type LinkAudienceEntry,
+  type PublishLimits,
   TeamsResponseSchema,
   unreachable,
 } from "@velloo/protocol";
@@ -14,13 +15,16 @@ import {
   DESIGN_BUNDLE_FORMAT,
   type DesignBundle,
   DesignBundleSchema,
+  type FrozenBody,
   type FrozenScreen,
+  type FrozenShell,
+  type FrozenVariant as FrozenVariantFiles,
   frozenVariantKey,
 } from "@velloo/protocol/publish";
 import type { ComponentProvider, FrameworkAdapter } from "@velloo/provider";
 import {
   captureMountedDocument,
-  captureScreenshot,
+  captureScreenshotJpeg,
   chromiumInstallCmd,
   type FrozenDocument,
   type FrozenStyle,
@@ -53,7 +57,7 @@ import {
 } from "@velloo/server";
 import { z } from "zod";
 import { LIVE_BUNDLE_PATH, withAssetServer } from "../asset-server.ts";
-import { checkCloudHealth } from "../cloud.ts";
+import { checkCloudHealth, fetchPublishLimits } from "../cloud.ts";
 import { type CloudPublishSlot, type UploadProgress, uploadLinkBundle } from "../cloud-upload.ts";
 import { designGitEnv } from "../design-git.ts";
 import { type BundleScreenshots, captureBundleScreenshots } from "../publish-screenshots.ts";
@@ -64,12 +68,13 @@ import {
   noBoardScreens,
   noPublishableTeam,
   noScreens,
+  overLimit,
   type PublishError,
   teamAmbiguous,
   teamNotFound,
   teamNotPublishable,
 } from "./errors.ts";
-import { CLOUD_MAX_FILE_BYTES, CLOUD_MAX_FILES, looksAndSketchbooks } from "./looks.ts";
+import { looksAndSketchbooks } from "./looks.ts";
 
 /**
  * The publish core: design folder → multipart bundle → velloo-cloud share
@@ -534,6 +539,9 @@ export async function publishDesign(
   if (health.status === "unreachable")
     return err(unreachable(health.reason, { url: cloud.baseUrl }));
   if (health.status === "unhealthy") return err(cloudUnhealthy(health.detail));
+  // What this account's plan lets one publish hold, so a bundle that won't fit
+  // says so before a minute of captures rather than after.
+  const limits = await fetchPublishLimits(cloud.baseUrl, cloud.token, request.teamId);
 
   if (design.screens.size === 0) return err(noScreens(root));
 
@@ -558,6 +566,8 @@ export async function publishDesign(
   const form = new FormData();
   let bundleFiles = 0;
   let bundleBytes = 0;
+  /** Raster images, which the cloud may recompress: its byte limit counts what it stores. */
+  let rasterBytes = 0;
 
   /**
    * Every bundle file goes through here because a **zero-byte part loses its
@@ -575,8 +585,10 @@ export async function publishDesign(
     }
     form.append("file", new File([data], path, type ? { type } : undefined));
     bundleFiles += 1;
-    bundleBytes +=
+    const size =
       typeof data === "string" ? new TextEncoder().encode(data).byteLength : data.byteLength;
+    bundleBytes += size;
+    if (RASTER.test(path)) rasterBytes += size;
     return true;
   };
 
@@ -646,7 +658,7 @@ export async function publishDesign(
   // produce is gathered here and added to the bundle in a fixed order below:
   // the same design has to publish the same bytes twice running.
   const frozenFiles = new Map<string, string>();
-  const frozenAt = new Map<string, Map<string, string>>();
+  const frozenAt = new Map<string, Map<string, FrozenVariantFiles>>();
   const freezeAttempted = new Set<string>();
   const notFrozen = new Set<string>();
   let browserMissing = false;
@@ -672,25 +684,92 @@ export async function publishDesign(
     return { tag, attributes, file };
   };
 
+  const shipFrozen = (part: FrozenShell | FrozenBody): string => {
+    const json = JSON.stringify(part);
+    const path = `frozen/${Bun.hash(json).toString(36)}.json`;
+    frozenFiles.set(path, json);
+    return path;
+  };
+
   const keepFrozen = (variant: FrozenVariant, page: FrozenDocument | undefined): void => {
     freezeAttempted.add(variant.key);
     if (!page?.mounted) {
       notFrozen.add(nameOf(variant.screen));
       return;
     }
-    const frozen: FrozenScreen = {
+    // A screen's markup is nearly always the same in every theme and scheme,
+    // and a theme's stylesheets the same on every screen: each is shipped once,
+    // named by its content, and a variant names the pair it is made of.
+    const shell: FrozenShell = {
       head: page.head.map(shareStyle),
-      body: page.body,
       htmlAttributes: page.htmlAttributes,
       bodyAttributes: page.bodyAttributes,
     };
-    const json = JSON.stringify(frozen);
-    const path = `frozen/${Bun.hash(json).toString(36)}.json`;
-    frozenFiles.set(path, json);
-    const variants = frozenAt.get(variant.screen.id) ?? new Map<string, string>();
-    variants.set(frozenVariantKey(variant.theme.name, variant.scheme), path);
+    const body: FrozenBody = { body: page.body };
+    const files: FrozenVariantFiles = { shell: shipFrozen(shell), body: shipFrozen(body) };
+    const variants = frozenAt.get(variant.screen.id) ?? new Map<string, FrozenVariantFiles>();
+    variants.set(frozenVariantKey(variant.theme.name, variant.scheme), files);
     frozenAt.set(variant.screen.id, variants);
   };
+
+  /** The design's own images and fonts the trees and custom CSS name, before any capture. */
+  const treeAssetCount = (): number => {
+    const refs = new Set<string>();
+    const texts = [...screens, ...design.snippets.values()].map((source) => JSON.stringify(source));
+    for (const text of [...texts, design.customCss]) {
+      for (const m of text.matchAll(ASSET_RE)) {
+        if (!m[0].startsWith("/assets/host/") && existsSync(join(root, m[0]))) refs.add(m[0]);
+      }
+    }
+    return refs.size;
+  };
+
+  // What the canvas mounts — the app's own components, and the app's own
+  // copies of a library's — exists only where the app's code runs, and the
+  // cloud never runs it. So each screen the canvas mounts is mounted here
+  // and its DOM shipped, in every theme and scheme a viewer can be shown.
+  const variants: FrozenVariant[] = [];
+  for (const screen of screens) {
+    if ((await mount.forScreen(screen, design.theme, false)) === undefined) continue;
+    variants.push(...frozenVariantsOf(screen, design, boards));
+  }
+
+  // The fewest files this publish can be, before a capture is taken: each
+  // frozen screen is at least one page and the theme it is dressed in, and
+  // the design and its stylesheet always travel. Previews give way to fit;
+  // the pages can't.
+  const frozenScreenCount = new Set(variants.map((variant) => variant.screen.id)).size;
+  // Every theme and scheme a frozen screen is shown in is dressed in a shell of its own.
+  const shellCount = new Set(variants.map((variant) => `${variant.theme.name}/${variant.scheme}`))
+    .size;
+  const fixedFiles = bundleFiles + 2 + frozenScreenCount + shellCount + treeAssetCount();
+  let maxScreenshots = limits.maxScreenshots;
+  if (limits.maxFiles !== undefined) {
+    if (fixedFiles > limits.maxFiles) {
+      return err(
+        overLimit(
+          `this publish needs at least ${fixedFiles} files — ${frozenScreenCount} screens drawn with the app's own components, each shipped as its page, and ${fixedFiles - frozenScreenCount} more — and the cloud takes at most ${limits.maxFiles}. Publish fewer boards at once.`,
+        ),
+      );
+    }
+    const room = limits.maxFiles - fixedFiles;
+    const previewed = request.screenshotSelection
+      ? {
+          screens: request.screenshotSelection.screenIds.size,
+          boards: boards.filter((b) => request.screenshotSelection?.boardIds.has(b.id)),
+        }
+      : { screens: screens.length, boards };
+    // A shot per screen and per board with frames, and the cover.
+    const planned =
+      previewed.screens + previewed.boards.filter((board) => board.frames.length > 0).length + 1;
+    if (room < Math.min(planned, maxScreenshots ?? Number.POSITIVE_INFINITY)) {
+      maxScreenshots = room;
+      report({
+        kind: "warn",
+        message: `previews held to ${room} so the publish fits the cloud's ${limits.maxFiles} files`,
+      });
+    }
+  }
 
   const shots: BundleScreenshots | null = await withAssetServer(
     root,
@@ -747,15 +826,6 @@ export async function publishDesign(
         return rendering;
       };
 
-      // What the canvas mounts — the app's own components, and the app's own
-      // copies of a library's — exists only where the app's code runs, and the
-      // cloud never runs it. So each screen the canvas mounts is mounted here
-      // and its DOM shipped, in every theme and scheme a viewer can be shown.
-      const variants: FrozenVariant[] = [];
-      for (const screen of screens) {
-        if ((await mount.forScreen(screen, design.theme, false)) === undefined) continue;
-        variants.push(...frozenVariantsOf(screen, design, boards));
-      }
       // A screen's own preview is the default theme in light: the page that is
       // photographed for it is the page to freeze, so the app's components
       // mount once for both. Everything else is a load of its own, and shares
@@ -802,11 +872,14 @@ export async function publishDesign(
           : {}),
         viewport,
         renderHtml,
+        maxCount: maxScreenshots,
+        maxBytes: limits.maxScreenshotBytes,
         capture: async (req) => {
           const variant = req.screen ? withPreview.get(req.screen.id) : undefined;
           // Once: an over-limit preview is taken again smaller, the DOM is not.
           const toFreeze = variant !== undefined && !freezeAttempted.has(variant.key);
-          const shot = await captureScreenshot({
+          const shot = await captureScreenshotJpeg({
+            quality: PREVIEW_QUALITY,
             html: req.html,
             viewport: req.viewport,
             fullPage: req.fullPage,
@@ -814,7 +887,7 @@ export async function publishDesign(
             ...(toFreeze ? { freeze: true } : {}),
           });
           if (toFreeze) keepFrozen(variant, shot.frozen);
-          return shot.png;
+          return shot.jpeg;
         },
         warn: (message) => report({ kind: "warn", message }),
         progress: (done, total) => report({ kind: "capture", done, total }),
@@ -836,14 +909,14 @@ export async function publishDesign(
     addFile(path, text, path.endsWith(".css") ? "text/css" : "application/json");
     assetBearing.push(text);
   }
-  const frozenScreens: Record<string, Record<string, string>> = {};
+  const frozenScreens: Record<string, Record<string, FrozenVariantFiles>> = {};
   for (const screen of screens) {
     const at = frozenAt.get(screen.id);
     if (at) {
       frozenScreens[screen.id] = Object.fromEntries([...at].sort(([a], [b]) => (a < b ? -1 : 1)));
     }
   }
-  for (const f of shots?.files ?? []) addFile(f.path, f.bytes, "image/png");
+  for (const f of shots?.files ?? []) addFile(f.path, f.bytes, "image/jpeg");
   if (notFrozen.size > 0) {
     report({
       kind: "warn",
@@ -945,12 +1018,11 @@ export async function publishDesign(
   // The folder's custom CSS for the same reason, and it is the only place a
   // self-hosted font or a mask image is ever named: no node points at them.
   const assetRefs = new Set<string>();
-  const assetRe = /\/assets\/[A-Za-z0-9._@\-/]+/g;
   for (const source of [...host.screens, ...host.snippets]) {
-    for (const m of JSON.stringify(source).matchAll(assetRe)) assetRefs.add(m[0]);
+    for (const m of JSON.stringify(source).matchAll(ASSET_RE)) assetRefs.add(m[0]);
   }
   for (const text of [design.customCss, ...assetBearing]) {
-    for (const m of text.matchAll(assetRe)) assetRefs.add(m[0]);
+    for (const m of text.matchAll(ASSET_RE)) assetRefs.add(m[0]);
   }
   const assetsShipped = new Set<string>();
   for (const ref of assetRefs) {
@@ -979,14 +1051,15 @@ export async function publishDesign(
   const leftOut: string[] = [];
   for (const rel of extras.images) {
     if (assetsShipped.has(rel)) continue;
-    if (bundleFiles >= CLOUD_MAX_FILES) {
+    if (limits.maxFiles !== undefined && bundleFiles >= limits.maxFiles) {
       leftOut.push(rel);
       continue;
     }
     try {
       const bytes = await readFile(join(root, rel));
-      if (bytes.byteLength > CLOUD_MAX_FILE_BYTES) leftOut.push(rel);
-      else
+      if (limits.maxFileBytes !== undefined && bytes.byteLength > limits.maxFileBytes) {
+        leftOut.push(rel);
+      } else
         addFile(
           rel,
           /\.svg$/i.test(rel)
@@ -1001,9 +1074,19 @@ export async function publishDesign(
     const named = leftOut.slice(0, 5).join(", ");
     report({
       kind: "warn",
-      message: `${leftOut.length} Look and sketchbook image${leftOut.length === 1 ? " was" : "s were"} left out of the share — a version holds at most ${CLOUD_MAX_FILES} files of ${formatBytes(CLOUD_MAX_FILE_BYTES)} each: ${named}${leftOut.length > 5 ? ", …" : ""}`,
+      message: `${leftOut.length} Look and sketchbook image${leftOut.length === 1 ? " was" : "s were"} left out of the share — the cloud takes ${describeFileLimits(limits)}: ${named}${leftOut.length > 5 ? ", …" : ""}`,
     });
   }
+
+  // Exactly what the cloud will count, before anything is sent.
+  const over = overLimits(limits, {
+    files: bundleFiles,
+    storedAsIsBytes: bundleBytes - rasterBytes,
+    designNodes: jsonNodeCount(designDoc),
+    frozenFiles: frozenFiles.size,
+    previews: shots?.files.length ?? 0,
+  });
+  if (over) return err(overLimit(over));
 
   const commitSha = gitCommitSha(root);
   if (commitSha) form.append("commitSha", commitSha);
@@ -1079,6 +1162,57 @@ export function describeUploadProgress(progress: UploadProgress): string {
     case "storing":
       return `storing files on the cloud ${progress.done}/${progress.total}`;
   }
+}
+
+const RASTER = /\.(?:png|jpe?g|webp)$/i;
+
+/** The design's own files a bundle names: images, fonts, anything under `/assets/`. */
+const ASSET_RE = /\/assets\/[A-Za-z0-9._@\-/]+/g;
+
+/** Previews are only linked to (the share card, emails, the board list), so a JPEG does. */
+const PREVIEW_QUALITY = 82;
+
+/** Values in a JSON document, counted as the cloud counts them against `maxJsonNodes`. */
+export function jsonNodeCount(value: unknown): number {
+  let nodes = 1;
+  if (Array.isArray(value)) for (const child of value) nodes += jsonNodeCount(child);
+  else if (value && typeof value === "object") {
+    // An undefined field never reaches the JSON the cloud reads.
+    for (const child of Object.values(value))
+      if (child !== undefined) nodes += jsonNodeCount(child);
+  }
+  return nodes;
+}
+
+function describeFileLimits(limits: PublishLimits): string {
+  const count = limits.maxFiles !== undefined ? `at most ${limits.maxFiles} files` : "";
+  const size =
+    limits.maxFileBytes !== undefined ? `of at most ${formatBytes(limits.maxFileBytes)} each` : "";
+  return [count, size].filter(Boolean).join(" ") || "no more";
+}
+
+/** Why a built bundle won't fit what the cloud stated, or null when it will. */
+export function overLimits(
+  limits: PublishLimits,
+  bundle: {
+    files: number;
+    /** Bytes of every file the cloud stores as it is sent: all but raster images, which it may recompress. */
+    storedAsIsBytes: number;
+    designNodes: number;
+    frozenFiles: number;
+    previews: number;
+  },
+): string | null {
+  if (limits.maxFiles !== undefined && bundle.files > limits.maxFiles) {
+    return `this publish is ${bundle.files} files — ${bundle.frozenFiles} pages and stylesheets of screens drawn with the app's own components, ${bundle.previews} previews and ${bundle.files - bundle.frozenFiles - bundle.previews} more — and the cloud takes at most ${limits.maxFiles}. Publish fewer boards at once.`;
+  }
+  if (limits.maxPublishBytes !== undefined && bundle.storedAsIsBytes > limits.maxPublishBytes) {
+    return `this publish is ${formatBytes(bundle.storedAsIsBytes)} before its images, over your plan's ${formatBytes(limits.maxPublishBytes)} — publish fewer boards at once, trim assets, or upgrade.`;
+  }
+  if (limits.maxJsonNodes !== undefined && bundle.designNodes > limits.maxJsonNodes) {
+    return `this publish's design.json holds ${bundle.designNodes} values and the cloud reads at most ${limits.maxJsonNodes} — publish fewer boards at once.`;
+  }
+  return null;
 }
 
 function formatBytes(bytes: number): string {

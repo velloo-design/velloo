@@ -33,6 +33,7 @@ import { canvasOriginsOf } from "../render-origin.ts";
 import { appStylesheetFor } from "../repo/app-stylesheet.ts";
 import { proposalTheme } from "../sketchbook/sketchbook.ts";
 import { classNamesIn, specimenScreen } from "../specimen.ts";
+import { StylesheetStore } from "../styles/stylesheet-store.ts";
 import type { TailwindJit } from "../styles/tailwind-jit.ts";
 import { surfaceComponent } from "../surface-component.ts";
 import { renderErrorDocument } from "./render-error.ts";
@@ -87,6 +88,21 @@ export function createRenderRouter(
   canvasBundler: CanvasBundler,
 ): Hono {
   const r = new Hono();
+  const stylesheets = new StylesheetStore();
+
+  /**
+   * The compiled Tailwind sheet every preview links. Named by its content, so
+   * a URL means one sheet forever and the browser can keep it as long as it
+   * likes; one no longer kept is gone, never replaced by another.
+   */
+  r.get("/stylesheet/:file", (c) => {
+    const css = stylesheets.get(c.req.param("file"));
+    if (css === undefined) return c.text("stylesheet not found", 404);
+    return c.body(css, 200, {
+      "Content-Type": "text/css; charset=utf-8",
+      "Cache-Control": "public, max-age=31536000, immutable",
+    });
+  });
 
   /**
    * Root-relative live-island bundle URL, or undefined when the folder has
@@ -158,6 +174,10 @@ export function createRenderRouter(
       const { html } = await renderScreen(screen, theme, {
         viewport,
         snapshotCss,
+        // A folder with no Tailwind has nothing to link.
+        ...(snapshotCss
+          ? { snapshotCssHref: `/api/render/stylesheet/${stylesheets.put(snapshotCss)}` }
+          : {}),
         registry: registryForScreen(ctx, owner),
         renderPass: renderPassForScreen(ctx, owner, theme, dark),
         snippets: f.snippets,
@@ -416,6 +436,36 @@ export function createRenderRouter(
       extraCandidates: classNamesIn(screen.tree),
       ...(theme ? { theme } : {}),
     });
+  });
+
+  /**
+   * A small picture of a screen as a frame shows it, for a board zoomed out
+   * too far for a live page in every frame. 404 where none can be taken — no
+   * headless browser installed, or a render that fails — and the canvas keeps
+   * its plain stand-in. The query is the frame's own render URL's.
+   */
+  r.get("/picture/:screenId", async (c) => {
+    const ctx = ctxFor();
+    const f = ctx.folder;
+    const screen = f.screens.get(c.req.param("screenId"));
+    if (!screen || !ctx.pictures) return c.json({ error: "no picture" }, 404);
+    const preset = f.config.viewportPresets[0] ?? { name: "default", w: 1440, h: 900 };
+    const viewport = parseViewport(c, preset.w, preset.h);
+    const theme = themeByName(f, c.req.query("theme"));
+    const jpeg = await ctx.pictures.picture(
+      ctx,
+      screen,
+      theme,
+      c.req.query("mode") === "dark",
+      viewport,
+    );
+    if (!jpeg) return c.json({ error: "no picture" }, 404);
+    // Revalidated every time: the URL's version counter starts over with each
+    // canvas session, so the same URL can name an older picture of the screen.
+    const etag = `"${Bun.hash(jpeg).toString(36)}"`;
+    const headers = { ETag: etag, "Cache-Control": "private, no-cache" };
+    if (c.req.header("If-None-Match") === etag) return c.body(null, 304, headers);
+    return c.body(new Uint8Array(jpeg), 200, { ...headers, "Content-Type": "image/jpeg" });
   });
 
   r.get("/:screenId", async (c) => {

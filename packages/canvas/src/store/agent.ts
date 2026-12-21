@@ -10,6 +10,7 @@ import {
   type AgentMcpAction,
   type AgentMcpServer,
   type AgentProviderInfo,
+  type AgentQuestion,
   type AgentSessionControls,
   type AgentSessionSnapshot,
   type AgentSessionSummary,
@@ -70,6 +71,8 @@ export interface AgentSlice {
    * one. The tab doesn't list them: they are stopped unless picked.
    */
   agentPreparing: string[];
+  /** Questions answered or skipped here, by the message that asked them, before the reply shows. */
+  agentQuestionsClosed: string[];
   /** Send where the person is with the next message. Removed for one message at a time. */
 
   loadAgent(): Promise<void>;
@@ -93,6 +96,9 @@ export interface AgentSlice {
     answers?: AgentAnswers,
   ): Promise<void>;
   dequeueAgentPrompt(queuedId: string): Promise<void>;
+  /** Answer questions an agent asked without stopping; false when the answers weren't sent. */
+  answerAgentQuestions(itemId: string, text: string): Promise<boolean>;
+  skipAgentQuestions(itemId: string): void;
   renameAgentSession(id: string, title: string): Promise<void>;
   stopAgentSession(id: string): Promise<void>;
   /** Forget a session in Velloo; with `fromAgent`, delete the agent's own copy too. */
@@ -133,6 +139,33 @@ export function contextKey(card: AgentContextCard): string {
   ].join("|");
 }
 
+/**
+ * The questions an agent asked without stopping that still wait for the
+ * person: the latest message that asked any, unless they have written since
+ * (sent or queued) or closed it here. Only the latest, since a later one supersedes it.
+ */
+export function openQuestions(
+  t: AgentTranscript | undefined,
+  closed: readonly string[],
+): { itemId: string; questions: AgentQuestion[] } | null {
+  // A message waiting to be sent is the person writing since, as much as one sent.
+  if (!t || t.queued.length) return null;
+  const items = t.turns.flatMap((turn) => turn.items);
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    if (!item || item.kind === "user") return null;
+    if (item.kind === "agent-text" && item.questions?.length) {
+      return closed.includes(item.id) ? null : { itemId: item.id, questions: item.questions };
+    }
+  }
+  return null;
+}
+
+/** Answers as the next message reads them: each question, then what was picked or said. */
+export function answersText(questions: AgentQuestion[], answers: AgentAnswers): string {
+  return questions.map((q) => `${q.question}\n${(answers[q.id] ?? []).join(", ")}`).join("\n\n");
+}
+
 const emptyTranscript = (): AgentTranscript => ({
   turns: [],
   turnsDropped: 0,
@@ -163,6 +196,19 @@ function patchItem(item: AgentItem, field: "text" | "output", delta: string): Ag
     };
   }
   return item;
+}
+
+/** The turn a person's message was in before the agent read it in another, as the daemon moves it. */
+function movedFrom(t: AgentTranscript, turnId: string, item: AgentItem): AgentTurn | undefined {
+  if (item.kind !== "user") return undefined;
+  return t.turns.find((turn) => turn.id !== turnId && turn.items.some((i) => i.id === item.id));
+}
+
+/** Ahead of the messages at the turn's end, which were sent after it and are still unread. */
+function withMovedMessage(items: AgentItem[], item: AgentItem): AgentItem[] {
+  let at = items.length;
+  while (at > 0 && items[at - 1]?.kind === "user") at--;
+  return [...items.slice(0, at), item, ...items.slice(at)];
 }
 
 function withTurn(
@@ -219,21 +265,33 @@ export function applyAgentEvent(
           ...event.turn,
         })),
       );
-    case "item":
+    case "item": {
+      const t = transcript(event.sessionId);
+      const from = movedFrom(t, event.turnId, event.item);
+      const rest = from
+        ? withTurn(t, from.id, (turn) => ({
+            ...turn,
+            items: turn.items.filter((i) => i.id !== event.item.id),
+          }))
+        : t;
       return put(
         event.sessionId,
-        withTurn(transcript(event.sessionId), event.turnId, (turn) => {
+        withTurn(rest, event.turnId, (turn) => {
           const index = turn.items.findIndex((i) => i.id === event.item.id);
           const items =
             index >= 0
               ? turn.items.map((i, n) => (n === index ? event.item : i))
-              : event.item.kind === "user"
-                ? // The prompt leads its turn even when the provider's first item beat it here.
-                  [event.item, ...turn.items]
-                : [...turn.items, event.item];
+              : from
+                ? withMovedMessage(turn.items, event.item)
+                : event.item.kind === "user" && !turn.items.some((i) => i.kind === "user")
+                  ? // The prompt leads its turn even when the provider's first item beat it
+                    // here; a message steered into the turn later lands where it was said.
+                    [event.item, ...turn.items]
+                  : [...turn.items, event.item];
           return { ...turn, items };
         }),
       );
+    }
     case "delta":
       return put(
         event.sessionId,
@@ -317,6 +375,7 @@ export const createAgentSlice: StateCreator<CanvasState, [], [], AgentSlice> = (
     agentTranscripts: {},
     agentActiveSessionId: null,
     agentPreparing: [],
+    agentQuestionsClosed: [],
     agentDraft: { text: "", context: [] },
     agentProtocolMismatch: false,
     agentLoadError: null,
@@ -457,6 +516,24 @@ export const createAgentSlice: StateCreator<CanvasState, [], [], AgentSlice> = (
       onActive("Could not answer the agent", (id) =>
         agent.answer(id, approvalId, decision, answers),
       ),
+
+    async answerAgentQuestions(itemId, text) {
+      const id = get().agentActiveSessionId;
+      if (!id) return false;
+      try {
+        // Mid-turn this goes as anything typed would: steered in, or queued.
+        await agent.prompt(id, { text });
+      } catch (error) {
+        toastError(error, "Could not send the answers");
+        return false;
+      }
+      set((s) => ({ agentQuestionsClosed: [...s.agentQuestionsClosed, itemId] }));
+      return true;
+    },
+
+    skipAgentQuestions(itemId) {
+      set((s) => ({ agentQuestionsClosed: [...s.agentQuestionsClosed, itemId] }));
+    },
 
     dequeueAgentPrompt: (queuedId) =>
       onActive("Could not remove the queued message", (id) => agent.dequeue(id, queuedId)),

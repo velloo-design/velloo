@@ -15,7 +15,12 @@ function scrollHint(saved: ScrollPos | null): string {
   return `#velloo-scroll=${Math.round(Math.max(0, saved.x))},${Math.round(Math.max(0, saved.y))}`;
 }
 
-export function useDoubleBuffer(src: string, savedScrollRef: RefObject<ScrollPos | null>) {
+export function useDoubleBuffer(
+  src: string,
+  savedScrollRef: RefObject<ScrollPos | null>,
+  /** False while the frame holds no document; it comes back where it was. */
+  live = true,
+) {
   const slotARef = useRef<HTMLIFrameElement>(null);
   const slotBRef = useRef<HTMLIFrameElement>(null);
   const [buffers, setBuffers] = useState<{
@@ -27,13 +32,29 @@ export function useDoubleBuffer(src: string, savedScrollRef: RefObject<ScrollPos
   const buffersRef = useRef(buffers);
   buffersRef.current = buffers;
   const front = buffers.front;
-  // First paint only: after it, a reload lands in the back buffer with the
-  // previous render still on screen, so there is nothing to cover.
+  // First paint, and the first after the frame gave its document up: between
+  // them a reload lands in the back buffer with the previous render still on
+  // screen, so there is nothing to cover.
   const [painted, setPainted] = useState(false);
+
+  // Set from the moment a live frame gives its document up until the one it
+  // comes back with has loaded: no render on screen to keep painted.
+  const awayRef = useRef(false);
+  const wasLiveRef = useRef(live);
 
   useEffect(() => {
     setBuffers((b) => {
       const back = (1 - b.front) as Slot;
+      if (awayRef.current) {
+        // Nothing on screen to keep painted: one slot, the newest src, so
+        // coming back loads one document rather than the old and the new.
+        if (b.srcs[b.front] === src && b.srcs[back] === null) return b;
+        const srcs: [string | null, string | null] = [null, null];
+        srcs[b.front] = src;
+        const hints: [string, string] = [...b.hints];
+        hints[b.front] = scrollHint(savedScrollRef.current);
+        return { ...b, srcs, hints };
+      }
       if (b.srcs[b.front] === src) {
         // Desired src already visible — drop any stale in-flight back load.
         if (b.srcs[back] === null) return b;
@@ -50,6 +71,31 @@ export function useDoubleBuffer(src: string, savedScrollRef: RefObject<ScrollPos
     });
   }, [src, savedScrollRef]);
 
+  // A frame that gave its document up comes back scrolled where it was left:
+  // the visible slot's next load carries the offset, set while no iframe is
+  // mounted so the fragment change navigates nothing. One slot survives: the
+  // newest src, so a reload that was still in flight is not lost. With
+  // nothing left on screen there is no render to keep painted, so the pending
+  // state covers the reload.
+  useEffect(() => {
+    const left = wasLiveRef.current && !live;
+    wasLiveRef.current = live;
+    if (left) awayRef.current = true;
+    if (live) return;
+    setPainted(false);
+    setBuffers((b) => {
+      const back = (1 - b.front) as Slot;
+      const keep = b.srcs[back] === null ? b.front : back;
+      const hint = scrollHint(savedScrollRef.current);
+      if (keep === b.front && b.srcs[back] === null && b.hints[keep] === hint) return b;
+      const srcs: [string | null, string | null] = [null, null];
+      srcs[keep] = b.srcs[keep];
+      const hints: [string, string] = [...b.hints];
+      hints[keep] = hint;
+      return { srcs, hints, front: keep };
+    });
+  }, [live, savedScrollRef]);
+
   /**
    * A slot's `load`. Returns true when it was the visible slot's first paint
    * (initial mount) — the caller's cue to start the channel handshake; a back
@@ -57,6 +103,7 @@ export function useDoubleBuffer(src: string, savedScrollRef: RefObject<ScrollPos
    */
   const settleSlot = (slot: Slot): boolean => {
     const b = buffersRef.current;
+    awayRef.current = false;
     setPainted(true);
     if (slot === b.front) return true;
     if (b.srcs[slot] === null) return false;

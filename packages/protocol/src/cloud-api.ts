@@ -17,12 +17,75 @@ import { z } from "zod";
 
 const Visibility = z.enum(["public", "private"]);
 
-/** `GET /v1/auth/config` — every field optional; different callers want different ones. */
+/**
+ * What a free account includes, as the cloud enforces it. A fact the cloud
+ * doesn't send is left unsaid: the init page carries no number of its own, so
+ * a changed plan never waits for a release.
+ */
+export const FreePlanSchema = z.object({
+  /** Live share links. */
+  shareLinks: z.number().int().positive().optional().catch(undefined),
+  storageBytes: z.number().positive().optional().catch(undefined),
+  /** Days a link lives after its last publish. */
+  linkDays: z.number().int().positive().optional().catch(undefined),
+});
+export type FreePlan = z.infer<typeof FreePlanSchema>;
+
+const MB = 1024 * 1024;
+
+/** A storage amount as every surface writes it: "250 MB", "1.5 GB". */
+export function storageSize(bytes: number): string {
+  const mb = Math.max(1, Math.round(bytes / MB));
+  return mb >= 1024 ? `${Math.round((mb / 1024) * 10) / 10} GB` : `${mb} MB`;
+}
+
+/**
+ * What the cloud is promoting to people without an account, as plain text. The
+ * lengths are what the init page has room for.
+ */
+export const InitOfferSchema = z.object({
+  title: z.string().trim().min(1).max(60),
+  body: z.string().trim().min(1).max(160),
+});
+export type InitOffer = z.infer<typeof InitOfferSchema>;
+
+/**
+ * `GET /v1/auth/config` — every field optional; different callers want different
+ * ones. Sign-in reads this too, so a plan or an offer velloo can't read is
+ * dropped rather than failing the response.
+ */
 export const AuthConfigResponseSchema = z.object({
   appUrl: z.string().optional(),
   issuer: z.string().optional(),
   clientId: z.string().optional(),
+  freePlan: FreePlanSchema.optional().catch(undefined),
+  initOffer: InitOfferSchema.optional().catch(undefined),
 });
+export type AuthConfig = z.infer<typeof AuthConfigResponseSchema>;
+
+const limit = z.number().int().positive().optional().catch(undefined);
+
+/**
+ * `GET /v1/publish/limits` — what one publish may hold, for the caller's plan,
+ * as the cloud enforces it on upload. The CLI holds no number of its own: it
+ * checks a bundle against these before it captures and again before it
+ * uploads, and a limit the cloud doesn't state it leaves to the cloud.
+ */
+export const PublishLimitsResponseSchema = z.object({
+  /** Files in one bundle. */
+  maxFiles: limit,
+  /** Bytes in one file. */
+  maxFileBytes: limit,
+  /** Bytes in the whole bundle, on the caller's plan. */
+  maxPublishBytes: limit,
+  /** Screenshots in one bundle, cover included. */
+  maxScreenshots: limit,
+  /** Bytes in one screenshot. */
+  maxScreenshotBytes: limit,
+  /** Values in one JSON file, `design.json` included. */
+  maxJsonNodes: limit,
+});
+export type PublishLimits = z.infer<typeof PublishLimitsResponseSchema>;
 
 /** `GET /health` — a cloud without the endpoint 404s, which never reaches here. */
 export const HealthResponseSchema = z.object({

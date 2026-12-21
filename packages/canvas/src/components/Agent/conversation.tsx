@@ -13,6 +13,7 @@ import type {
   AgentApprovalRequest,
   AgentContextCard,
   AgentItem,
+  AgentQuestion,
   AgentTurn,
 } from "@velloo/protocol/agent";
 import {
@@ -28,6 +29,7 @@ import {
   Info,
   Layers,
   ListChecks,
+  MessageCircleQuestionMark,
   Pause,
   PenTool,
   Send,
@@ -35,7 +37,15 @@ import {
   TriangleAlert,
   Wrench,
 } from "lucide-react";
-import { type KeyboardEvent, memo, type ReactNode, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  type KeyboardEvent,
+  memo,
+  type ReactNode,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { PulseDot } from "../PulseDot.tsx";
 import { Badge } from "../ui/badge.tsx";
 import { Bubble, BubbleContent } from "../ui/bubble.tsx";
@@ -619,9 +629,57 @@ export function segmentsOf(items: AgentItem[]): Segment[] {
       if (last?.kind === "work") last.items.push(item);
       else out.push({ kind: "work", items: [item] });
     } else if (item.kind === "notice") out.push({ kind: "notice", item });
-    else if (item.kind === "agent-text" && item.text.trim()) out.push({ kind: "text", item });
+    else if (item.kind === "agent-text" && (item.text.trim() || item.questions?.length))
+      out.push({ kind: "text", item });
   }
   return out;
+}
+
+/**
+ * Questions asked without stopping. The message's own text is the agent's copy
+ * of them as a list; the card below holds the options and the answer repeats
+ * each question, so the conversation only says what was asked.
+ */
+function AskedQuestions({ questions }: { questions: AgentQuestion[] }) {
+  return (
+    <div className="flex items-start gap-1.5 text-xs text-muted-foreground" data-agent-asked>
+      <MessageCircleQuestionMark size={12} className="mt-0.5 shrink-0" aria-hidden />
+      <div className="min-w-0">
+        <p>
+          {questions.length === 1
+            ? "Asked you a question"
+            : `Asked you ${questions.length} questions`}
+        </p>
+        <ul className="mt-0.5 list-disc pl-4">
+          {questions.map((q) => (
+            <li key={q.id}>{q.question}</li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+type UserItem = Extract<AgentItem, { kind: "user" }>;
+
+/**
+ * A turn cut where the person spoke into it: what they said, then the agent's
+ * work that followed, so a message steered into a running turn reads after the
+ * work it interrupted rather than above the whole turn.
+ */
+function partsOf(items: AgentItem[]): { users: UserItem[]; items: AgentItem[] }[] {
+  let part: { users: UserItem[]; items: AgentItem[] } = { users: [], items: [] };
+  const parts = [part];
+  for (const item of items) {
+    if (item.kind === "user") {
+      if (part.items.length > 0) {
+        part = { users: [], items: [] };
+        parts.push(part);
+      }
+      part.users.push(item);
+    } else part.items.push(item);
+  }
+  return parts;
 }
 
 function Notice({ item }: { item: Extract<AgentItem, { kind: "notice" }> }) {
@@ -859,10 +917,7 @@ export const TurnView = memo(function TurnView({
   waiting: boolean;
   callbacks: ConversationCallbacks;
 }) {
-  const users = turn.items.filter(
-    (i): i is Extract<AgentItem, { kind: "user" }> => i.kind === "user",
-  );
-  const segments = segmentsOf(turn.items);
+  const parts = partsOf(turn.items);
   const running = turn.status === "running";
   // The step under way, said at the bottom of the turn for as long as it runs.
   const live = running
@@ -872,50 +927,67 @@ export const TurnView = memo(function TurnView({
   const flowing = useGrowing(tail?.kind === "agent-text" ? `${tail.id}:${tail.text.length}` : null);
   return (
     <>
-      {users.map((item) => (
-        <UserMessage key={item.id} item={item} callbacks={callbacks} sentAt={turn.startedAt} />
-      ))}
-      <Message data-agent-turn={turn.status}>
-        <MessageContent className="gap-2.5">
-          {segments.length > 0 ? (
-            <MessageHeader className="gap-1.5">
-              <ProviderLogo provider={provider} size={12} />
-              {providerLabel}
-            </MessageHeader>
-          ) : null}
-          {segments.map((segment, i) =>
-            segment.kind === "work" ? (
-              <WorkSummary
-                // biome-ignore lint/suspicious/noArrayIndexKey: a run of work is identified by its place in the turn
-                key={`work-${i}`}
-                items={segment.items}
-                onReveal={callbacks.onReveal}
-                cwd={callbacks.cwd}
+      {parts.map((part, n) => {
+        const last = n === parts.length - 1;
+        const segments = segmentsOf(part.items);
+        return (
+          <Fragment key={n === 0 ? "start" : part.users[0]?.id}>
+            {part.users.map((item) => (
+              <UserMessage
+                key={item.id}
+                item={item}
+                callbacks={callbacks}
+                sentAt={turn.startedAt}
               />
-            ) : segment.kind === "notice" && segment.item.kind === "notice" ? (
-              <Notice key={segment.item.id} item={segment.item} />
-            ) : segment.item.kind === "agent-text" ? (
-              <Bubble key={segment.item.id} variant="ghost">
-                <BubbleContent>
-                  <AgentText text={segment.item.text} />
-                </BubbleContent>
-              </Bubble>
-            ) : null,
-          )}
-          {running && !waiting && !flowing ? (
-            <div
-              className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground"
-              data-agent-working
-            >
-              <PulseDot />
-              <span className="truncate">
-                {live ? liveLabel(live, callbacks.cwd) : "Thinking"}…
-              </span>
-            </div>
-          ) : null}
-          <TurnFooter turn={turn} waiting={waiting} />
-        </MessageContent>
-      </Message>
+            ))}
+            {segments.length > 0 || last ? (
+              <Message data-agent-turn={turn.status}>
+                <MessageContent className="gap-2.5">
+                  {segments.length > 0 ? (
+                    <MessageHeader className="gap-1.5">
+                      <ProviderLogo provider={provider} size={12} />
+                      {providerLabel}
+                    </MessageHeader>
+                  ) : null}
+                  {segments.map((segment, i) =>
+                    segment.kind === "work" ? (
+                      <WorkSummary
+                        // biome-ignore lint/suspicious/noArrayIndexKey: a run of work is identified by its place in the turn
+                        key={`work-${i}`}
+                        items={segment.items}
+                        onReveal={callbacks.onReveal}
+                        cwd={callbacks.cwd}
+                      />
+                    ) : segment.kind === "notice" && segment.item.kind === "notice" ? (
+                      <Notice key={segment.item.id} item={segment.item} />
+                    ) : segment.item.kind === "agent-text" && segment.item.questions?.length ? (
+                      <AskedQuestions key={segment.item.id} questions={segment.item.questions} />
+                    ) : segment.item.kind === "agent-text" ? (
+                      <Bubble key={segment.item.id} variant="ghost">
+                        <BubbleContent>
+                          <AgentText text={segment.item.text} />
+                        </BubbleContent>
+                      </Bubble>
+                    ) : null,
+                  )}
+                  {last && running && !waiting && !flowing ? (
+                    <div
+                      className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground"
+                      data-agent-working
+                    >
+                      <PulseDot />
+                      <span className="truncate">
+                        {live ? liveLabel(live, callbacks.cwd) : "Thinking"}…
+                      </span>
+                    </div>
+                  ) : null}
+                  {last ? <TurnFooter turn={turn} waiting={waiting} /> : null}
+                </MessageContent>
+              </Message>
+            ) : null}
+          </Fragment>
+        );
+      })}
     </>
   );
 });
@@ -962,9 +1034,14 @@ export function ApprovalCard({
   if (questions?.length && request.decisions.includes("allow-once")) {
     return (
       <QuestionCard
-        request={{ ...request, questions }}
+        id={request.id}
+        questions={questions}
         providerLabel={providerLabel}
-        onAnswer={(answers) => onAnswer("allow-once", answers)}
+        onAnswer={async (answers) => {
+          // Taken: the approval leaves the transcript once the agent has it.
+          onAnswer("allow-once", answers);
+          return true;
+        }}
         onSkip={() => onAnswer("deny")}
       />
     );

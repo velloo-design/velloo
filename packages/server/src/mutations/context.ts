@@ -2,6 +2,7 @@ import type { ComponentProvider } from "@velloo/provider";
 import type { ActivityEvent } from "../activity.ts";
 import type { DesignFolder } from "../design-folder.ts";
 import type { FrameFitter } from "../frame-fit.ts";
+import type { FramePictures } from "../frame-pictures.ts";
 import type { CanvasBundler } from "../live/canvas-bundler.ts";
 import { createLockMap } from "../locks.ts";
 import type { RepoComponents } from "../repo/catalog.ts";
@@ -34,6 +35,8 @@ export interface MutationContext {
    * a person in the canvas. Absent where nothing can measure a render.
    */
   frames?: FrameFitter;
+  /** Small pictures of screens for a zoomed-out board. Absent where nothing can take one. */
+  pictures?: FramePictures;
   /** WatchEvents drive refresh; activity events are presentation metadata. */
   broadcast: (e: WatchEvent | ActivityEvent) => void;
 }

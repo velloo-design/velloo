@@ -54,8 +54,8 @@ export type AgentApprovalDecision = z.infer<typeof AgentApprovalDecisionSchema>;
 /**
  * What a provider can do, so the UI hides or explains an operation rather than
  * offering it and failing. Codex and Claude Code differ in real ways here —
- * Codex can rename a thread and send diffs per turn, Claude Code queues
- * follow-up messages instead of steering a running turn.
+ * Codex can rename a thread and send diffs per turn; Claude Code can't, and
+ * reads a steered message only at its next step, between tool calls.
  */
 export const AgentCapabilitiesSchema = z.object({
   /** A session can be reopened after its process ended. */
@@ -255,6 +255,26 @@ const status = z.enum(["running", "completed", "failed", "declined"]);
 export type AgentItemStatus = z.infer<typeof status>;
 
 /**
+ * One question an agent asks the person, with the choices it offers. `id` is
+ * what the answer is keyed by — the provider's own id, or the question text
+ * for one that has none.
+ */
+export const AgentQuestionSchema = z.object({
+  id: z.string(),
+  question: z.string(),
+  /** A short tag for it ("Auth method"). */
+  header: z.string().optional(),
+  options: z.array(z.object({ label: z.string(), description: z.string().optional() })),
+  /** More than one option can be picked. */
+  multiSelect: z.boolean().optional(),
+  /** The person may answer in their own words instead of picking an option. */
+  other: z.boolean().optional(),
+  /** The answer is a secret, typed into a masked field. */
+  secret: z.boolean().optional(),
+});
+export type AgentQuestion = z.infer<typeof AgentQuestionSchema>;
+
+/**
  * One unit of a turn, in the order it happened. The variants are what a person
  * reads, not what a provider calls them: Codex's `commandExecution` and Claude
  * Code's `Bash` tool are both a `command`; its `fileChange` and Claude's
@@ -280,6 +300,11 @@ export const AgentItemSchema = z.discriminatedUnion("kind", [
     text: z.string(),
     /** `commentary` is narration between steps; `final` is the turn's answer. */
     phase: z.enum(["commentary", "final"]).optional(),
+    /**
+     * Questions asked without stopping (Codex's `request_user_input_async`):
+     * the agent goes on working, and the person's answer is their next message.
+     */
+    questions: z.array(AgentQuestionSchema).optional(),
   }),
   z.object({ kind: z.literal("reasoning"), id: z.string(), text: z.string() }),
   z.object({
@@ -357,26 +382,6 @@ export const AgentTurnSchema = z.object({
   completedAt: z.string().optional(),
 });
 export type AgentTurn = z.infer<typeof AgentTurnSchema>;
-
-/**
- * One question an agent asks the person, with the choices it offers. `id` is
- * what the answer is keyed by — the provider's own id, or the question text
- * for one that has none.
- */
-export const AgentQuestionSchema = z.object({
-  id: z.string(),
-  question: z.string(),
-  /** A short tag for it ("Auth method"). */
-  header: z.string().optional(),
-  options: z.array(z.object({ label: z.string(), description: z.string().optional() })),
-  /** More than one option can be picked. */
-  multiSelect: z.boolean().optional(),
-  /** The person may answer in their own words instead of picking an option. */
-  other: z.boolean().optional(),
-  /** The answer is a secret, typed into a masked field. */
-  secret: z.boolean().optional(),
-});
-export type AgentQuestion = z.infer<typeof AgentQuestionSchema>;
 
 /**
  * An action waiting on the person. `title` names it in a sentence; the

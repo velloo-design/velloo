@@ -8,6 +8,7 @@ import { LiveBundler, liveExtensions } from "../live/component-bundler.ts";
 import { childrenMeasuredAt, measuredAt } from "../mcp/tools/computed.ts";
 import { TailwindJit } from "../styles/tailwind-jit.ts";
 import { testContext } from "../testing/design-folder.ts";
+import { inlineLinkedSheet } from "./linked-sheet.fixture.ts";
 
 /**
  * Computed styles are attributed to the design node that produced them.
@@ -74,7 +75,7 @@ async function measure() {
     ),
   );
   if (res.status !== 200) throw new Error(`render returned ${res.status}`);
-  return measureRendered({ html: await res.text(), viewport });
+  return measureRendered({ html: await inlineLinkedSheet(app, await res.text()), viewport });
 }
 
 describe.skipIf(!RUN)("measuring a rendered screen (Playwright)", () => {

@@ -1,3 +1,4 @@
+import { availableParallelism } from "node:os";
 import type { Browser, BrowserContext } from "playwright-core";
 import { BrowserMissingError, chromiumInstallCmd } from "./browser-install.ts";
 
@@ -39,12 +40,18 @@ async function launchBrowser(): Promise<Browser> {
 
 /**
  * Cap on concurrent browser renders, process-wide (so it bounds every agent
- * sharing the daemon). Renders now share one pooled Chromium (see `withContext`),
- * so each concurrent slot is a cheap browser *context*, not a whole process — the
- * spawn spike that used to stall the daemon is gone. Kept modest so a burst of
- * tall captures still can't peg CPU.
+ * sharing the daemon). Renders share one pooled Chromium (see `withContext`), so
+ * each slot is a browser *context*, not a whole process. Half the machine's
+ * cores, from 3 to 12: publishing a 202-screen board on 18 cores took 67s at 3,
+ * 29s at 9, 25s at 12 and 23s at 18, and the rest of the cores stay for the
+ * canvas and the agent while a burst of tall captures runs.
  */
-export const MAX_CONCURRENT_RENDERS = 3;
+export const MAX_CONCURRENT_RENDERS = renderSlotsFor(availableParallelism());
+
+/** How many renders run at once on a machine with `cores` cores. */
+export function renderSlotsFor(cores: number): number {
+  return Math.max(3, Math.min(12, Math.floor(cores / 2)));
+}
 
 let renderSlots = MAX_CONCURRENT_RENDERS;
 const renderQueue: Array<() => void> = [];
@@ -93,6 +100,17 @@ export async function closePooledBrowser(): Promise<void> {
   await browser?.close().catch(() => undefined);
 }
 
+/**
+ * Stop using a browser whose connection dropped, and close it: Chromium drops a
+ * client it can't keep up with and carries on, and a process left running holds
+ * a one-shot command open after its work is done. Not waited on — it may not
+ * answer.
+ */
+function retire(browser: Browser): void {
+  if (pooledBrowser === browser) pooledBrowser = null;
+  void browser.close().catch(() => undefined);
+}
+
 async function pooledChromium(): Promise<Browser> {
   if (pooledBrowser?.isConnected()) return pooledBrowser;
   // Coalesce concurrent first-launches so a burst doesn't spawn N browsers.
@@ -100,9 +118,7 @@ async function pooledChromium(): Promise<Browser> {
     browserLaunch = launchBrowser()
       .then((b) => {
         pooledBrowser = b;
-        b.on("disconnected", () => {
-          if (pooledBrowser === b) pooledBrowser = null;
-        });
+        b.on("disconnected", () => retire(b));
         return b;
       })
       .finally(() => {
@@ -112,8 +128,8 @@ async function pooledChromium(): Promise<Browser> {
   return browserLaunch;
 }
 
-/** Playwright's "the browser/context/page died under us" errors — the cue to drop
- *  the pooled browser and retry once instead of failing the capture. */
+/** Playwright's "the browser/context/page died under us" errors — the cue to retry
+ *  once instead of failing the capture, on a new browser if this one died. */
 function isBrowserGone(err: unknown): boolean {
   const m = err instanceof Error ? err.message : String(err);
   return /has been closed|Target closed|browser closed|Connection closed|crashed/i.test(m);
@@ -121,8 +137,9 @@ function isBrowserGone(err: unknown): boolean {
 
 /**
  * Run `fn` with a fresh isolated context from the pooled browser, under the
- * concurrency cap. Always closes the context (never the shared browser); if the
- * pooled browser died, relaunches and retries once so a crash isn't user-facing.
+ * concurrency cap. Always closes the context; closes the shared browser only once
+ * its connection is gone, then relaunches and retries once so a crash isn't
+ * user-facing.
  * The single chokepoint every capture path funnels through.
  */
 export async function withContext<T>(
@@ -130,22 +147,27 @@ export async function withContext<T>(
   fn: (context: BrowserContext) => Promise<T>,
 ): Promise<T> {
   const release = await acquireRenderSlot();
+  let used: Browser | undefined;
   try {
-    return await runInContext(options, fn);
+    used = await pooledChromium();
+    return await runInContext(used, options, fn);
   } catch (err) {
     if (!isBrowserGone(err)) throw err;
-    pooledBrowser = null; // force a relaunch, then a single retry
-    return await runInContext(options, fn);
+    // Only the browser's own death replaces it. A page or context that died on
+    // its own leaves the browser serving every other capture; closing it then
+    // would fail them all, and each of their retries would close the next.
+    if (used && !used.isConnected()) retire(used);
+    return await runInContext(await pooledChromium(), options, fn);
   } finally {
     release();
   }
 }
 
 async function runInContext<T>(
+  browser: Browser,
   options: Parameters<Browser["newContext"]>[0],
   fn: (context: BrowserContext) => Promise<T>,
 ): Promise<T> {
-  const browser = await pooledChromium();
   const context = await browser.newContext(options);
   try {
     return await fn(context);

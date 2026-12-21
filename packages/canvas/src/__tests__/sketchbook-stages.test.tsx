@@ -46,6 +46,7 @@ mock.module("../api/sketchbook.ts", () => ({
 
 const { SketchbookView } = await import("../components/Sketchbook/SketchbookView.tsx");
 const { SketchbookRail } = await import("../components/Sketchbook/SketchbookRail.tsx");
+const { decideForMe } = await import("../components/Sketchbook/prompts.ts");
 const { useCanvas } = await import("../store.ts");
 
 const DIR = "assets/sketchbook/sb1";
@@ -639,5 +640,61 @@ domSuite("sketchbook paid actions", () => {
     await interact(() => trash.click());
     await settle(10);
     expect(text($("[role='alertdialog'], [role='dialog']"))).toContain("Delete this mood board?");
+  });
+});
+
+domSuite("handing the choices to the agent", () => {
+  test("Decide for me sets the cap before it asks, and takes it back if the ask fails", async () => {
+    const asked: string[] = [];
+    useCanvas.setState({
+      askSketchbookAgent: async (said: string) => {
+        asked.push(said);
+        if (asked.length > 1) throw new Error("no agent");
+      },
+    } as never);
+    open(file({ stage: "brief", directions: [] }));
+    views.push(await mount(<SketchbookView />));
+    await interact(() => button(/^Decide for me$/).click());
+    await settle(5);
+    const cap = document.querySelector("#sb-decide-cap") as HTMLInputElement;
+    await typeInto(cap, "lots");
+    expect((button(/^Let it decide$/) as HTMLButtonElement).disabled).toBe(true);
+    await typeInto(cap, "120");
+    await interact(() => button(/^Let it decide$/).click());
+    await settle(5);
+    expect(updates).toEqual([{ agentDecides: { maxCredits: 120 } }]);
+    expect(asked[0]).toContain("Spend at most 120 credits");
+    await interact(() => button(/^Decide for me$/).click());
+    await settle(5);
+    await interact(() => button(/^Let it decide$/).click());
+    await settle(5);
+    expect(updates.at(-1)).toEqual({ agentDecides: null });
+  });
+
+  test("cancelling the agent picker takes the choices back, and Propose always does", async () => {
+    open(file({ stage: "brief", directions: [], agentDecides: { maxCredits: 120 } }));
+    useCanvas.setState({ sketchbookAsk: decideForMe(120) });
+    useCanvas.getState().cancelSketchbookAsk();
+    await settle(5);
+    expect(updates).toEqual([{ agentDecides: null }]);
+    // Another ask cancelled while an agent decides leaves it deciding.
+    useCanvas.setState({ sketchbookAsk: "Propose 1 more direction." });
+    useCanvas.getState().cancelSketchbookAsk();
+    await settle(5);
+    expect(updates).toHaveLength(1);
+    useCanvas.setState({ askSketchbookAgent: async () => {} } as never);
+    views.push(await mount(<SketchbookView />));
+    await interact(() => button(/^Propose/).click());
+    await settle(5);
+    expect(updates.at(-1)).toMatchObject({ stage: "directions", agentDecides: null });
+  });
+
+  test("the rail says what was spent of the cap, and Take over ends it", async () => {
+    open(file({ agentDecides: { maxCredits: 300, spentMicros: 90_000 } }));
+    views.push(await mount(<SketchbookRail />));
+    const notice = $("[data-agent-deciding]") as HTMLElement;
+    expect(text(notice)).toContain("90 of 300 credits used");
+    await interact(() => button(/^Take over$/, notice).click());
+    expect(updates).toEqual([{ agentDecides: null }]);
   });
 });

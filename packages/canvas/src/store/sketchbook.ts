@@ -13,11 +13,17 @@ import type {
   UpdateSketchbookBody,
 } from "@velloo/protocol";
 import type { AgentContextCard } from "@velloo/protocol/agent";
-import { designDirections, type SketchbookStage, sketchbookDrawPlan } from "@velloo/schema";
+import {
+  designDirections,
+  type SketchbookFile,
+  type SketchbookStage,
+  sketchbookDrawPlan,
+} from "@velloo/schema";
 import type { StateCreator } from "zustand";
 import { sketchbookCard } from "../agent-context.ts";
 import { agent } from "../api/agent.ts";
 import { sketchbook } from "../api/sketchbook.ts";
+import { decideForMe } from "../components/Sketchbook/prompts.ts";
 import type { StartKind, StartRequest } from "../components/start-kinds.ts";
 import { pushToast, toastError } from "../toast.ts";
 import { type AgentLaunch, liveAgentSession } from "./agent.ts";
@@ -166,6 +172,31 @@ let visit = 0;
 let deleting: string | null = null;
 /** A build waiting on the person to pick an agent: its board is shown once one starts. */
 let buildBoardAfterPick: string | null = null;
+/** An agent that is mid-turn, or about to be: its conversation stays on screen. */
+const WORKING = new Set(["starting", "running", "awaiting-approval"]);
+
+/**
+ * The board of a direction built since `before`, in the order the directions
+ * are designed; undefined when the build made none (a rebuild reuses them).
+ */
+function newBuildBoard(before: SketchbookFile, after: SketchbookFile): string | undefined {
+  const made = designDirections(after)
+    .map((d) => after.buildBoards[d.id])
+    .filter((b): b is string => b !== undefined);
+  const had = new Set(Object.values(before.buildBoards));
+  return made.find((b) => !had.has(b));
+}
+
+/** A Build this canvas started, which shows its own board. */
+let buildingHere = false;
+/**
+ * Refreshes started, and the newest applied. Two run at once when the canvas
+ * changes the sketchbook and the daemon's broadcast follows; an older answer
+ * landing last would put back boards already built, and the next one would
+ * take them for new.
+ */
+let refreshes = 0;
+let applied = 0;
 
 export const createSketchbookSlice: StateCreator<CanvasState, [], [], SketchbookSlice> = (
   set,
@@ -209,6 +240,25 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
     visit++;
     set({ view: "boards" });
     await get().selectBoard(boardId);
+  }
+
+  /**
+   * Show the board an agent's build made, once it has loaded: a board that
+   * didn't load would leave the person on another one, told it is this.
+   */
+  async function followBuild(boardId: string, session: string | null) {
+    const mine = visit;
+    const board = get().boards[boardId] ?? (await get().loadBoard(boardId));
+    if (!board || mine !== visit || get().view !== "sketchbook") return;
+    await showBuild(boardId);
+    const inAgentTab = session !== null && get().agentSessions.some((a) => a.id === session);
+    pushToast({
+      id: "sketchbook-built",
+      title: "Your agent is designing the screens",
+      message: inAgentTab
+        ? "They land on this board. The sketchbook is still in the Agent tab."
+        : "They land on this board. Sketchbook, at the top, opens it again.",
+    });
   }
 
   async function send(sessionId: string, text: string) {
@@ -317,10 +367,14 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
     closeSketchbook() {
       visit++;
       const linked = get().sketchbook?.sketchbook.agentSession;
+      const working = WORKING.has(get().agentSessions.find((a) => a.id === linked)?.state ?? "");
       set((s) => ({
         view: "boards",
-        // The Agent tab goes back to its list, as it was before the sketchbook.
-        ...(linked && s.agentActiveSessionId === linked ? { agentActiveSessionId: null } : {}),
+        // The Agent tab goes back to its list, as it was before the sketchbook,
+        // unless the agent is still at work: closing the sketchbook doesn't stop it.
+        ...(linked && !working && s.agentActiveSessionId === linked
+          ? { agentActiveSessionId: null }
+          : {}),
         ...(s.sketchbookPaneWidth !== null
           ? { rightPaneWidth: s.sketchbookPaneWidth, sketchbookPaneWidth: null }
           : {}),
@@ -336,8 +390,10 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
     async refreshSketchbook() {
       const id = get().sketchbookId;
       if (!id) return;
+      const mine = ++refreshes;
       const state = await sketchbook.fetch(id);
-      if (get().sketchbookId !== id) return;
+      if (get().sketchbookId !== id || mine < applied) return;
+      applied = mine;
       if (!state) {
         // Deleted while open (by an agent, another tab): back to the home.
         set({ sketchbookId: null, sketchbook: null, sketchbookStep: null });
@@ -351,6 +407,7 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
       // direction; this canvas's own marker only bridges until it does, or
       // the first direction done would keep its tile spinning for the rest.
       const acknowledged = new Set(state.pending.map((p) => `${p.kind}:${p.direction}`));
+      const before = get().sketchbook;
       set((s) => ({
         sketchbook: state,
         sketchbookBusy: {
@@ -358,6 +415,13 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
           [id]: (s.sketchbookBusy[id] ?? []).filter((b) => !acknowledged.has(b)),
         },
       }));
+      // The agent built: its screens land on a board, not here. Following it there
+      // keeps the conversation, and the sketchbook stays a click away in the Agent tab.
+      const built =
+        before?.id === id && !buildingHere && get().view === "sketchbook"
+          ? newBuildBoard(before.sketchbook, state.sketchbook)
+          : undefined;
+      if (built) await followBuild(built, state.sketchbook.agentSession);
     },
 
     async sketchbookChanged(id) {
@@ -506,13 +570,27 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
 
     cancelSketchbookAsk() {
       buildBoardAfterPick = null;
+      const asked = get().sketchbookAsk;
+      const decides = get().sketchbook?.sketchbook.agentDecides;
       set({ sketchbookAsk: null, sketchbookAskCards: null });
+      // "Decide for me" with no agent picked: nobody is deciding, so the choices stay the person's.
+      if (decides && asked === decideForMe(decides.maxCredits)) {
+        void get()
+          .updateSketchbook({ agentDecides: null })
+          .catch((err) => toastError(err, "Could not take the choices back"));
+      }
     },
 
     async buildSketchbook(body, text) {
       const id = openId();
-      const { boardId } = await sketchbook.build(id, body);
-      await get().refreshSketchbook();
+      buildingHere = true;
+      let boardId: string;
+      try {
+        ({ boardId } = await sketchbook.build(id, body));
+        await get().refreshSketchbook();
+      } finally {
+        buildingHere = false;
+      }
       set({ sketchbookStep: "screens" });
       await get().askSketchbookAgent(text);
       if (get().sketchbookAsk === null) await showBuild(boardId);

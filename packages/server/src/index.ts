@@ -32,6 +32,7 @@ import {
   reloadTheme,
 } from "./design-folder.ts";
 import { createFrameFitter } from "./frame-fit.ts";
+import { createFramePictures } from "./frame-pictures.ts";
 import { ASSET_MIME } from "./fs.ts";
 import { folderCanvasBundler } from "./live/canvas-bundler.ts";
 import { LiveBundler, liveExtensions } from "./live/component-bundler.ts";
@@ -42,9 +43,11 @@ import {
   type McpServerHandle,
   type StdioMcpServerHandle,
 } from "./mcp/server.ts";
-import { measureContentHeight } from "./mcp/tools/screenshot-helpers.ts";
+import type { SessionPublishing } from "./mcp/tools/publish.ts";
+import { framePicture, measureContentHeight } from "./mcp/tools/screenshot-helpers.ts";
 import type { MutationContext } from "./mutations/index.ts";
 import { resolveProviders } from "./providers.ts";
+import { PublishRequests } from "./publish-request.ts";
 import { PublishRunner } from "./publish-run.ts";
 import {
   CANVAS_ORIGINS_HEADER,
@@ -435,6 +438,12 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
     : undefined;
   const comments = new LocalCommentsService(() => ctx, undefined, opts.cloud, publishRunner);
   publishRunner?.setMigrator((threadIds, toSlug) => comments.migrate(threadIds, toSlug));
+  const publishRequests = publishRunner && new PublishRequests(publishRunner, broadcast);
+  const publishing: SessionPublishing = {
+    requests: publishRequests,
+    auth: opts.auth,
+    canvasOpen: () => broadcaster.size() > 0,
+  };
   // The MCP endpoint is bound after the app; sessions start later still.
   let httpMcp: McpServerHandle | undefined;
   const adapters = opts.agentAdapters ?? defaultAgentAdapters();
@@ -463,6 +472,7 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
     opts.updates,
     agents,
     opts.appRoutes,
+    publishRequests,
   );
 
   // Refresh the machine-local projection of cloud-owned conversations. This
@@ -662,8 +672,12 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
   const port = server.port ?? opts.port ?? 7300;
   canvasOrigins.add(`http://${hostLiteral}:${port}`);
   const assetOrigin = `http://${hostLiteral}:${port}/`;
+  const captureDeps = { jit, bundler, canvasBundler, assetOrigin };
   ctx.frames = createFrameFitter(ctx, (screen, viewport) =>
-    measureContentHeight(ctx, { jit, bundler, canvasBundler, assetOrigin }, screen, viewport),
+    measureContentHeight(ctx, captureDeps, screen, viewport),
+  );
+  ctx.pictures = createFramePictures((screen, theme, dark, viewport) =>
+    framePicture(ctx, captureDeps, screen, theme, dark, viewport),
   );
   commentSync?.start();
 
@@ -683,6 +697,7 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
         comments,
         assetOrigin,
         cloud: opts.cloud,
+        publishing,
       });
     } else if (opts.mcp?.transport === "stdio") {
       stdioMcp = await createStdioMcpServer(ctx, {
@@ -692,6 +707,7 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
         comments,
         assetOrigin,
         cloud: opts.cloud,
+        publishing,
       });
     }
   } catch (err) {

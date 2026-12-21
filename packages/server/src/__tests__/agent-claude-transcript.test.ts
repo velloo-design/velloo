@@ -72,6 +72,10 @@ beforeAll(async () => {
       user([{ type: "tool_result", tool_use_id: "tu1", content: "a.ts" }], {
         toolUseResult: { stdout: "a.ts", stderr: "" },
       }),
+      line({
+        type: "attachment",
+        attachment: { type: "queued_command", prompt: "Keep the logo", commandMode: "prompt" },
+      }),
       line({ type: "custom-title", customTitle: "Header fixes" }),
       user("Now the footer"),
       assistant([{ type: "text", text: "Done." }]),
@@ -108,13 +112,20 @@ describe("Claude Code sessions kept for a directory", () => {
     }
   });
 
-  test("replay as turns: one per prompt, tools settled by their results", async () => {
+  test("replay as turns: one per prompt, steered messages in theirs, tools settled by their results", async () => {
     const found = await findClaudeSession(CWD, "newer");
     expect(found?.cwd).toBe(CWD);
     const turns = await readClaudeTranscript(found ?? { path: "", cwd: CWD });
     expect(turns).toHaveLength(2);
     const [first, second] = turns;
-    expect(first?.items.map((i) => i.kind)).toEqual(["user", "agent-text", "command", "tool"]);
+    expect(first?.items.map((i) => i.kind)).toEqual([
+      "user",
+      "agent-text",
+      "command",
+      "tool",
+      "user",
+    ]);
+    expect(first?.items[4]).toMatchObject({ kind: "user", text: "Keep the logo" });
     expect(first?.items[0]).toMatchObject({ kind: "user", text: "Fix the header\nand the footer" });
     expect(first?.items[2]).toMatchObject({ kind: "command", status: "completed", output: "a.ts" });
     // The Read never got a result: that session ended mid-turn.

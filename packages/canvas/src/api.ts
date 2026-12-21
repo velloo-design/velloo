@@ -72,6 +72,7 @@ export { mutate } from "./api/mutate.ts";
 export { notes } from "./api/notes.ts";
 export { fetchUserPrefs, saveUserPrefs } from "./api/prefs.ts";
 export {
+  type AgentPublishRequest,
   type GuestInvite,
   type PublishedBoard,
   type PublishGuest,

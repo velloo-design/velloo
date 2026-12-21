@@ -35,7 +35,12 @@
         "src/components/Markdown.tsx",
         "src/components/comment-threads.tsx",
         "src/components/account-trigger.tsx",
-        "src/components/Frame/frame-scheme.ts"
+        "src/components/Frame/frame-scheme.ts",
+        "src/components/Frame/frame-load.ts",
+        "src/components/Frame/load-queue.ts",
+        "src/components/Frame/live-frames.ts",
+        "src/components/Frame/FrameStandIn.tsx",
+        "src/board-gesture.ts"
       ]
     },
     "packages/server": {

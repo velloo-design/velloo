@@ -451,6 +451,15 @@ describe("Codex sessions", () => {
     expect(agents.list()).toEqual([]);
   });
 
+  test("deleting a thread that never ran a turn, so Codex kept nothing of it, succeeds", async () => {
+    const agents = manager();
+    const session = await agents.start({ provider: "codex" });
+    process.env.FAKE_CODEX_MODE = "no-rollout";
+    await agents.remove(session.id, { fromAgent: true });
+    expect((await requests()).some((r) => r.method === "thread/delete")).toBe(true);
+    expect(agents.list()).toEqual([]);
+  });
+
   test("lists the threads Codex kept for this directory", async () => {
     const history = await adapter().history(dir);
     expect(history).toEqual([
@@ -551,6 +560,38 @@ describe("Codex normalization", () => {
     expect(displayCommand("/bin/zsh -lc 'npm test'")).toBe("npm test");
     expect(displayCommand("/bin/bash -lc ls")).toBe("ls");
     expect(displayCommand("git status")).toBe("git status");
+  });
+
+  test("questions asked without stopping come with the message, each answerable in the person's words", () => {
+    // Codex 0.172's request_user_input_async, as the app-server delivers it.
+    expect(
+      normalizeItem({
+        type: "agentMessage",
+        id: "call_1",
+        text: "Who is it for?\n- Designers\n- Founders",
+        questions: [
+          { title: "Who is it for?", options: ["Designers", "Founders"] },
+          { title: "Anything to keep?" },
+          { title: "  " },
+        ],
+      }),
+    ).toEqual({
+      kind: "agent-text",
+      id: "call_1",
+      text: "Who is it for?\n- Designers\n- Founders",
+      questions: [
+        {
+          id: "call_1:0",
+          question: "Who is it for?",
+          options: [{ label: "Designers" }, { label: "Founders" }],
+          other: true,
+        },
+        { id: "call_1:1", question: "Anything to keep?", options: [], other: true },
+      ],
+    });
+    expect(
+      normalizeItem({ type: "agentMessage", id: "m", text: "Done.", questions: null }),
+    ).toEqual({ kind: "agent-text", id: "m", text: "Done." });
   });
 
   test("an MCP tool call keeps its server and a short rendering of its result", () => {

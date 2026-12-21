@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import type { AgentEvent, AgentSessionSummary } from "@velloo/protocol/agent";
 import { slashEntries, slashQuery } from "../components/Agent/controls.tsx";
-import { type AgentSlice, applyAgentEvent, contextKey } from "../store/agent.ts";
+import {
+  type AgentSlice,
+  answersText,
+  applyAgentEvent,
+  contextKey,
+  openQuestions,
+} from "../store/agent.ts";
 
 type State = Pick<AgentSlice, "agentSessions" | "agentTranscripts" | "agentProviders">;
 const empty: State = { agentSessions: [], agentTranscripts: {}, agentProviders: null };
@@ -61,6 +67,74 @@ describe("applying agent frames", () => {
     expect(state.agentTranscripts.s?.turns[0]?.items.map((i) => i.kind)).toEqual([
       "user",
       "agent-text",
+    ]);
+  });
+
+  test("a message steered into a running turn lands after the work it interrupted", () => {
+    const item = (i: AgentEvent & { event: "item" }) => i;
+    const state = run([
+      item({
+        event: "item",
+        sessionId: "s",
+        turnId: "t",
+        item: { kind: "user", id: "u", text: "go" },
+      }),
+      item({
+        event: "item",
+        sessionId: "s",
+        turnId: "t",
+        item: { kind: "agent-text", id: "x", text: "Working" },
+      }),
+      item({
+        event: "item",
+        sessionId: "s",
+        turnId: "t",
+        item: { kind: "user", id: "u2", text: "use blue" },
+      }),
+    ]);
+    expect(state.agentTranscripts.s?.turns[0]?.items.map((i) => i.id)).toEqual(["u", "x", "u2"]);
+  });
+
+  test("a steered message the agent read in the next turn moves to lead it", () => {
+    const user = (turnId: string, id: string, text: string): AgentEvent => ({
+      event: "item",
+      sessionId: "s",
+      turnId,
+      item: { kind: "user", id, text },
+    });
+    const state = run([
+      user("t1", "u", "go"),
+      {
+        event: "item",
+        sessionId: "s",
+        turnId: "t1",
+        item: { kind: "agent-text", id: "x", text: "Done" },
+      },
+      user("t1", "u2", "in French"),
+      user("t2", "u2", "in French"),
+    ]);
+    expect(state.agentTranscripts.s?.turns.map((t) => t.items.map((i) => i.id))).toEqual([
+      ["u", "x"],
+      ["u2"],
+    ]);
+  });
+
+  test("a moved message goes ahead of messages sent after it that are still unread", () => {
+    const user = (turnId: string, id: string): AgentEvent => ({
+      event: "item",
+      sessionId: "s",
+      turnId,
+      item: { kind: "user", id, text: id },
+    });
+    const state = run([
+      user("t1", "u"),
+      user("t1", "late"),
+      user("t2", "next"),
+      user("t2", "late"),
+    ]);
+    expect(state.agentTranscripts.s?.turns.map((t) => t.items.map((i) => i.id))).toEqual([
+      ["u"],
+      ["late", "next"],
     ]);
   });
 
@@ -131,6 +205,52 @@ describe("applying agent frames", () => {
     const a = { kind: "node" as const, ref: { screenId: "home", path: "0.1" }, label: "Button" };
     expect(contextKey(a)).toBe(contextKey({ ...a, label: "Renamed" }));
     expect(contextKey(a)).not.toBe(contextKey({ ...a, ref: { screenId: "home", path: "0.2" } }));
+  });
+});
+
+describe("questions asked without stopping", () => {
+  const asked = {
+    kind: "agent-text" as const,
+    id: "call_1",
+    text: "Who is it for?",
+    questions: [
+      {
+        id: "call_1:0",
+        question: "Who is it for?",
+        options: [{ label: "Designers" }],
+        other: true,
+      },
+      { id: "call_1:1", question: "Anything to keep?", options: [], other: true },
+    ],
+  };
+  const transcript = (...items: unknown[]) =>
+    ({
+      turns: [{ id: "t1", status: "running", items, startedAt: "" }],
+      turnsDropped: 0,
+      approvals: [],
+      queued: [],
+    }) as never;
+
+  test("wait for the person while the agent works on, until they write or close them", () => {
+    const working = { kind: "agent-text", id: "m2", text: "Meanwhile I'll draft it." };
+    expect(openQuestions(transcript(asked, working), [])).toEqual({
+      itemId: "call_1",
+      questions: asked.questions,
+    });
+    expect(openQuestions(transcript(asked), ["call_1"])).toBeNull();
+    expect(
+      openQuestions(transcript(asked, { kind: "user", id: "u", text: "Designers" }), []),
+    ).toBeNull();
+    expect(openQuestions(transcript({ kind: "agent-text", id: "x", text: "Hi" }), [])).toBeNull();
+    // An answer queued behind the running turn is written, though not yet in the turn.
+    const queued = { ...(transcript(asked) as object), queued: [{ id: "q", text: "Designers" }] };
+    expect(openQuestions(queued as never, [])).toBeNull();
+  });
+
+  test("the answers read as the next message would, question by question", () => {
+    expect(
+      answersText(asked.questions, { "call_1:0": ["Designers"], "call_1:1": ["The pricing"] }),
+    ).toBe("Who is it for?\nDesigners\n\nAnything to keep?\nThe pricing");
   });
 });
 

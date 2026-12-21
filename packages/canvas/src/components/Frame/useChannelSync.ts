@@ -1,6 +1,6 @@
 import type { Frame as FrameT } from "@velloo/schema";
 import { type RefObject, useEffect } from "react";
-import type { IframeChannel } from "../../iframe-channel.ts";
+import { CHROME_SCALE_SETTLE_MS, type IframeChannel } from "../../iframe-channel.ts";
 import { useCanvas } from "../../store.ts";
 
 /**
@@ -16,13 +16,14 @@ export function useChannelSync(
   anchoredPaths: string[],
   snippetPaths: string[],
 ): void {
-  const selection = useCanvas((s) => s.selection);
+  const selected = useCanvas((s) => frameHighlight(s.selection, s.snippetFocus, frame.screen));
   const snippetFocus = useCanvas((s) => s.snippetFocus);
-  const hover = useCanvas((s) => s.hover);
+  // What this frame lights up under the cursor, as one comparable value: a
+  // hover anywhere else on the board must not re-render every frame.
+  const hover = useCanvas((s) => frameHighlight(s.hover, s.snippetFocus, frame.screen));
   const reveal = useCanvas((s) => s.reveal);
   const nodeState = useCanvas((s) => s.nodeState);
   const screenVersion = useCanvas((s) => s.screenVersion);
-  const canvasZoom = useCanvas((s) => s.canvasZoom);
   const activityFlash = useCanvas((s) => s.activityFlash[frame.screen]);
   const rectProbe = useCanvas((s) => s.rectProbe);
   const clearNodeRects = useCanvas((s) => s.clearNodeRects);
@@ -30,15 +31,16 @@ export function useChannelSync(
   useEffect(() => {
     const channel = channelRef.current;
     if (!channel) return;
-    if (selection?.screenId === frame.screen) {
-      channel.send({ type: "applyHighlight", path: selection.path });
-    } else if (snippetFocus !== null && selection?.screenId === `snippet:${snippetFocus}`) {
+    if (selected === null) channel.send({ type: "clearHighlight" });
+    else if (selected.startsWith(SNIPPET)) {
       // A definition path lights up in every instance at once.
-      channel.send({ type: "applyHighlight", path: "", snippetPath: selection.path });
-    } else {
-      channel.send({ type: "clearHighlight" });
-    }
-  }, [channelRef, selection, snippetFocus, frame.screen]);
+      channel.send({
+        type: "applyHighlight",
+        path: "",
+        snippetPath: selected.slice(SNIPPET.length),
+      });
+    } else channel.send({ type: "applyHighlight", path: selected.slice(SCREEN.length) });
+  }, [channelRef, selected]);
 
   // Scope the screen to one snippet — everything else dims and clicks inside
   // instances start addressing the definition.
@@ -94,14 +96,11 @@ export function useChannelSync(
   useEffect(() => {
     const channel = channelRef.current;
     if (!channel) return;
-    if (hover?.screenId === frame.screen) {
-      channel.send({ type: "applyHover", path: hover.path });
-    } else if (snippetFocus !== null && hover?.screenId === `snippet:${snippetFocus}`) {
-      channel.send({ type: "applyHover", path: "", snippetPath: hover.path });
-    } else {
-      channel.send({ type: "clearHover" });
-    }
-  }, [channelRef, hover, snippetFocus, frame.screen]);
+    if (hover === null) channel.send({ type: "clearHover" });
+    else if (hover.startsWith(SNIPPET)) {
+      channel.send({ type: "applyHover", path: "", snippetPath: hover.slice(SNIPPET.length) });
+    } else channel.send({ type: "applyHover", path: hover.slice(SCREEN.length) });
+  }, [channelRef, hover]);
 
   // Force-state preview: when a node on this screen is selected and the
   // Inspector's State dropdown is off "default", drive the iframe to pin that
@@ -110,9 +109,9 @@ export function useChannelSync(
   useEffect(() => {
     const channel = channelRef.current;
     if (!channel) return;
-    const path = selection?.screenId === frame.screen ? selection.path : null;
+    const path = selected?.startsWith(SCREEN) ? selected.slice(SCREEN.length) : null;
     channel.send({ type: "applyVelloState", path, state: path ? nodeState : "default" });
-  }, [channelRef, nodeState, selection, frame.screen]);
+  }, [channelRef, nodeState, selected]);
 
   // Ask the iframe to report rects for every comment path in this
   // screen. The channel buffers until handshake completes; once the
@@ -135,17 +134,52 @@ export function useChannelSync(
 
   // The selection ring is drawn in iframe pixels and the iframe is scaled by
   // the board, so without this a 2px ring becomes a 10px slab at 500% and
-  // swallows the parent's zoom-constant resize grips.
+  // swallows the parent's zoom-constant resize grips. Sent once a zoom gesture
+  // settles, through a store subscription rather than a render: a board of
+  // hundreds of frames re-rendering and posting to every iframe on each wheel
+  // tick is what made zooming stall. The ring is briefly off mid-gesture.
   useEffect(() => {
-    channelRef.current?.send({ type: "setChromeScale", scale: canvasZoom });
-  }, [channelRef, canvasZoom]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = useCanvas.subscribe((s, prev) => {
+      if (s.canvasZoom === prev.canvasZoom) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        channelRef.current?.setChromeScale(useCanvas.getState().canvasZoom);
+      }, CHROME_SCALE_SETTLE_MS);
+    });
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [channelRef]);
 
   // What the selected node's unset slots actually resolve to. Re-asked on every
   // screen version because an edit is exactly what changes the answer.
   useEffect(() => {
     void screenVersion;
     const channel = channelRef.current;
-    if (!channel || selection?.screenId !== frame.screen) return;
-    channel.send({ type: "requestComputed", path: selection.path });
-  }, [channelRef, selection, frame.screen, screenVersion]);
+    if (!channel || !selected?.startsWith(SCREEN)) return;
+    channel.send({ type: "requestComputed", path: selected.slice(SCREEN.length) });
+  }, [channelRef, selected, screenVersion]);
+}
+
+const SCREEN = "screen:";
+const SNIPPET = "snippet:";
+
+/**
+ * The node a frame showing `screen` should mark for `target` — a path in its
+ * screen, or a definition path inside the focused snippet's instances — as a
+ * prefixed string, so equal answers compare equal. Null when it marks nothing.
+ */
+export function frameHighlight(
+  target: { screenId: string; path: string } | null,
+  snippetFocus: string | null,
+  screen: string,
+): string | null {
+  if (target === null) return null;
+  if (target.screenId === screen) return SCREEN + target.path;
+  if (snippetFocus !== null && target.screenId === `snippet:${snippetFocus}`) {
+    return SNIPPET + target.path;
+  }
+  return null;
 }

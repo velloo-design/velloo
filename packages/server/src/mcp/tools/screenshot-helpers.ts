@@ -3,6 +3,7 @@ import {
   type CanvasMountState,
   type CaptureNodeRect,
   captureScreenshot,
+  captureScreenshotJpeg,
   chromiumInstallCmd,
   collectSerializedRefs,
   type DiffRegion,
@@ -347,6 +348,48 @@ export async function measureContentHeight(
     });
     const height = contentHeightFromRects(capture.nodeRects);
     return height > 0 ? height : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Scale of a board picture: a frame shows one only below 0.3x zoom, which on
+ * a 2x display is 0.6 device pixels per CSS pixel at the very most.
+ */
+const PICTURE_SCALE = 0.5;
+const PICTURE_QUALITY = 70;
+
+/**
+ * The top of `screen` as a frame at `viewport` shows it, as a small JPEG — or
+ * null where it can't be taken (no browser installed, a render that fails).
+ */
+export async function framePicture(
+  ctx: MutationContext,
+  deps: CaptureDeps,
+  screen: Screen,
+  theme: Theme,
+  dark: boolean,
+  viewport: Viewport,
+): Promise<Buffer | null> {
+  try {
+    const html = await renderForCapture(ctx, screen, {
+      theme,
+      dark,
+      viewport,
+      snapshotCss: await deps.jit.build(),
+      liveUrl: makeLiveUrl(ctx, deps.bundler),
+      canvasBundle: makeCanvasBundle(ctx, deps.canvasBundler),
+      assetOrigin: deps.assetOrigin,
+    });
+    const { jpeg } = await captureScreenshotJpeg({
+      html,
+      viewport,
+      fullPage: false,
+      deviceScaleFactor: PICTURE_SCALE,
+      quality: PICTURE_QUALITY,
+    });
+    return jpeg;
   } catch {
     return null;
   }

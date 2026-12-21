@@ -11,6 +11,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { type FrameworkAdapter, styleChannelOf } from "@velloo/provider";
+import { chromiumExecutable } from "@velloo/renderer";
 import { withActor } from "../activity.ts";
 import type { CloudAuth } from "../cloud.ts";
 import { designSystemDoc } from "../design-system.ts";
@@ -25,18 +26,20 @@ import type { TailwindJit } from "../styles/tailwind-jit.ts";
 import { type JavaScriptTheme, javaScriptTheme } from "../theme/theme-source.ts";
 import { MCP_SERVER_INFO } from "../version.ts";
 import { clientRendersApps, registerScreenViewApp } from "./apps.ts";
+import { registerSketchbookViewApp } from "./apps-sketchbook.ts";
 import {
   designsInstruction,
   parseMcpSessionUrl,
   type SessionDesigns,
   sessionDesigns,
 } from "./designs.ts";
-import { registerGuideResources } from "./resources.ts";
+import { registerGuideResources, registerGuideTool } from "./resources.ts";
 import {
   applyMcpToolSurface,
   DEFAULT_MCP_SURFACE,
   type McpSurfaceSelection,
   parseMcpSurfaceUrl,
+  takeEnvelope,
 } from "./surface.ts";
 import { applyToolPolicy, leanToolListing } from "./tool-policy.ts";
 import { registerAssetTools } from "./tools/assets.ts";
@@ -56,6 +59,7 @@ import { registerInspectTool } from "./tools/inspect.ts";
 import { registerLookTools } from "./tools/looks.ts";
 import { registerMutationTools } from "./tools/mutations.ts";
 import { registerNoteTools } from "./tools/notes.ts";
+import { registerPublishTools, type SessionPublishing } from "./tools/publish.ts";
 import { registerRepoTools } from "./tools/repo.ts";
 import { registerScreenshotTool } from "./tools/screenshot.ts";
 import { registerSketchbookTools } from "./tools/sketchbook.ts";
@@ -76,6 +80,7 @@ export interface McpServerOptions {
    * the opt-in `send_feedback` tool. Absent ⇒ no cloud calls.
    */
   cloud?: CloudAuth | undefined;
+  publishing?: SessionPublishing | undefined;
 }
 
 export interface McpServerHandle {
@@ -209,7 +214,7 @@ const BIG_STROKES =
   'Read `list_components` and `get_theme` first. `compose` takes the JSX you\'d write for the app (`const` data, `.map`, `cond && <X />`, a page `file`); `get_screen { mode: "jsx" }` reads it back.';
 
 const FINISH =
-  "Prefer theme tokens and library families to `Box` stacks, `screenshot` before calling it done, hand off with `emit_code`. Guides: the `velloo://guide/*` resources.";
+  "Prefer theme tokens and library families to `Box` stacks, `screenshot` before calling it done, hand off with `emit_code`. Guides (`velloo://guide/*`): `get_guide`.";
 
 const FULL_HEAD = [
   INTRO_LINE,
@@ -333,6 +338,7 @@ export interface SessionServerOptions {
   comments: LocalCommentsService;
   assetOrigin?: string | undefined;
   cloud?: CloudAuth | undefined;
+  publishing?: SessionPublishing | undefined;
   surface?: McpSurfaceSelection | undefined;
   designs?: SessionDesigns | null | undefined;
   /** Whether the app has components of its own to build with; null where unknown. */
@@ -427,13 +433,33 @@ export function buildMcpServer(ctx: MutationContext, opts: SessionServerOptions)
   registerCommentTools(mcp, comments);
   // Hosted generation: quota/feature failures return actionable messages.
   registerGenerateTools(mcp, ctx, cloud ?? { url: "" });
-  registerSketchbookTools(mcp, ctx, cloud, assetOrigin && trimTrailingSlashes(assetOrigin));
+  registerSketchbookTools(mcp, ctx, cloud, {
+    canvasUrl: assetOrigin && trimTrailingSlashes(assetOrigin),
+    inline: opts.rendersApps === true,
+  });
   registerLookTools(mcp, ctx);
+  registerPublishTools(
+    mcp,
+    ctx,
+    opts.publishing ?? { canvasOpen: () => false },
+    assetOrigin && trimTrailingSlashes(assetOrigin),
+  );
+  registerGuideTool(mcp, opts.publishing?.auth);
   if (designs) registerDesignTools(mcp, ctx, designs);
   toolSurface.finish();
-  // Only for a host that draws the view: anywhere else `show_screen` returns a
+  // Only for a host that draws the views: anywhere else showing one returns a
   // sentence and the app-only tools would be listed to the model.
   if (opts.rendersApps) {
+    registerSketchbookViewApp(
+      mcp,
+      ctx,
+      cloud,
+      jit,
+      bundler,
+      canvasBundler,
+      assetOrigin && trimTrailingSlashes(assetOrigin),
+      opts.findBrowser ?? chromiumExecutable,
+    );
     registerScreenViewApp(
       mcp,
       ctx,
@@ -444,12 +470,18 @@ export function buildMcpServer(ctx: MutationContext, opts: SessionServerOptions)
       assetOrigin && trimTrailingSlashes(assetOrigin),
       opts.findBrowser,
     );
+    takeEnvelope(mcp, ["show_screen", "show_sketchbook"]);
   }
   leanToolListing(mcp);
   // Long-form guides live here rather than in tool descriptions: fetched on
   // demand, so a session pays one listing line instead of the whole manual.
-  registerGuideResources(mcp);
+  registerGuideResources(mcp, opts.publishing?.auth);
   return mcp;
+}
+
+/** An HTTP-level refusal as the JSON-RPC error a client's transport reads. */
+function sendRpcError(res: ServerResponse, status: number, code: number, message: string): void {
+  sendJson(res, status, { jsonrpc: "2.0", id: null, error: { code, message } });
 }
 
 async function readBody(req: IncomingMessage): Promise<unknown> {
@@ -483,6 +515,16 @@ function sendJson(res: ServerResponse, status: number, value: unknown): void {
   res.end(JSON.stringify(value));
 }
 
+/**
+ * A request outside any session. The spec gives an ended one 404, which is
+ * what tells a client connected over HTTP to `initialize` again after the
+ * daemon restarts; 400 is for a request that named none.
+ */
+function refuseSession(res: ServerResponse, sessionId: string | undefined): void {
+  if (sessionId) sendRpcError(res, 404, -32001, "Session not found: send `initialize` again");
+  else sendRpcError(res, 400, -32000, "Missing mcp-session-id: send `initialize` first");
+}
+
 export async function createMcpServer(
   ctx: MutationContext,
   opts: McpServerOptions,
@@ -507,14 +549,19 @@ export async function createMcpServer(
 
     try {
       if (req.method === "POST") {
-        const body = await readBody(req);
+        let body: unknown;
+        try {
+          body = await readBody(req);
+        } catch (err) {
+          if (!(err instanceof SyntaxError)) throw err;
+          sendRpcError(res, 400, -32700, "Parse error: the request body is not JSON");
+          return;
+        }
         let session = sessionIdStr ? sessions.get(sessionIdStr) : undefined;
 
         if (!session) {
           if (!isInitializeRequest(body)) {
-            sendJson(res, 400, {
-              error: "missing or unknown mcp-session-id; send `initialize` first",
-            });
+            refuseSession(res, sessionIdStr);
             return;
           }
           // Fresh session: build a dedicated McpServer + transport pair.
@@ -565,13 +612,9 @@ export async function createMcpServer(
       }
 
       if (req.method === "GET" || req.method === "DELETE") {
-        if (!sessionIdStr || !sessions.has(sessionIdStr)) {
-          sendJson(res, 400, { error: "missing or unknown mcp-session-id" });
-          return;
-        }
-        const session = sessions.get(sessionIdStr);
+        const session = sessionIdStr ? sessions.get(sessionIdStr) : undefined;
         if (!session) {
-          sendJson(res, 400, { error: "session lost" });
+          refuseSession(res, sessionIdStr);
           return;
         }
         await session.transport.handleRequest(req, res);
@@ -623,6 +666,7 @@ export interface StdioMcpServerOptions {
   /** Canvas-server origin, used as <base href> in screenshot renders so /assets/* resolve. */
   assetOrigin?: string | undefined;
   cloud?: CloudAuth | undefined;
+  publishing?: SessionPublishing | undefined;
   surface?: McpSurfaceSelection | undefined;
 }
 
