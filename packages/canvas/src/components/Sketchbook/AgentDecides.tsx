@@ -32,15 +32,17 @@ export function DecideForMe({ disabled }: { disabled?: boolean }) {
   const valid = credits >= 0 && credits <= MAX_CAP;
   const start = async () => {
     setStarting(true);
+    const id = useCanvas.getState().sketchbookId ?? undefined;
     let handed = false;
     try {
       // Before the message, so the agent's first read already says to go on.
       await update({ agentDecides: { maxCredits: credits } });
       handed = true;
-      await ask(decideForMe(credits));
+      // With no agent on it nobody is deciding, so the choices stay the person's.
+      await ask(decideForMe(credits), null, () => update({ agentDecides: null }, id));
       setOpen(false);
     } catch (err) {
-      if (handed) await update({ agentDecides: null }).catch(() => undefined);
+      if (handed) await update({ agentDecides: null }, id).catch(() => undefined);
       toastError(err, "Could not hand the sketchbook to your agent");
     } finally {
       setStarting(false);

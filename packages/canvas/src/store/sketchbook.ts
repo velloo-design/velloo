@@ -24,7 +24,6 @@ import type { StateCreator } from "zustand";
 import { sketchbookCard } from "../agent-context.ts";
 import { agent } from "../api/agent.ts";
 import { sketchbook } from "../api/sketchbook.ts";
-import { decideForMe } from "../components/Sketchbook/prompts.ts";
 import type { StartKind, StartRequest } from "../components/start-kinds.ts";
 import { pushToast, toastError } from "../toast.ts";
 import { type AgentLaunch, liveAgentSession } from "./agent.ts";
@@ -91,7 +90,8 @@ export interface SketchbookSlice {
   sketchbookChanged(id: string | undefined): Promise<void>;
   loadSketchbookModels(): Promise<void>;
   setSketchbookStep(step: SketchbookStage | null): void;
-  updateSketchbook(body: UpdateSketchbookBody): Promise<void>;
+  /** `id`: one that may no longer be the open one, for a change that lands after a wait. */
+  updateSketchbook(body: UpdateSketchbookBody, id?: string): Promise<void>;
   generateSketchbook(body: GenerateSketchbookBody): Promise<SketchbookGenerateResult>;
   /** Draw one failed image again (the server's `failures`), where it failed. */
   retrySketchbookFailure(failure: SketchbookFailure): Promise<SketchbookGenerateResult>;
@@ -507,8 +507,8 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
       set({ sketchbookStep: next });
     },
 
-    async updateSketchbook(body) {
-      await sketchbook.update(openId(), body);
+    async updateSketchbook(body, id = openId()) {
+      await sketchbook.update(id, body);
       await get().refreshSketchbook();
     },
 
@@ -585,6 +585,7 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
                   : "Your sketchbook request didn't reach the chat.",
             });
           }
+          if (status === "unavailable" || status === "busy") await undo?.();
           return;
         }
         if (status === "sent") {
@@ -656,7 +657,14 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
       // A start that failed leaves whatever session was open before: never send it this.
       const chosen = start ? (start.session ?? (session !== before ? session : null)) : before;
       if (!session || session !== chosen) return false;
-      await send(session, text);
+      const cards = get().sketchbookAskCards;
+      try {
+        await send(session, text);
+      } catch (error) {
+        // The picker is still open on it: another pick sends the same cards.
+        if (get().sketchbookAsk === text) set({ sketchbookAskCards: cards });
+        throw error;
+      }
       await get().finishSketchbookAsk();
       return true;
     },
@@ -675,16 +683,8 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
       const undo = undoIfDismissed;
       undoIfDismissed = null;
       withdrawWaiting();
-      if (undo) void undo().catch((err) => toastError(err, "Could not go back a step"));
-      const asked = get().sketchbookAsk;
-      const decides = get().sketchbook?.sketchbook.agentDecides;
+      if (undo) void undo().catch((err) => toastError(err, "Could not take that back"));
       set({ sketchbookAsk: null, sketchbookChatHandoff: null, sketchbookAskCards: null });
-      // "Decide for me" with no agent picked: nobody is deciding, so the choices stay the person's.
-      if (decides && asked === decideForMe(decides.maxCredits)) {
-        void get()
-          .updateSketchbook({ agentDecides: null })
-          .catch((err) => toastError(err, "Could not take the choices back"));
-      }
     },
 
     async buildSketchbook(body, text) {
@@ -698,7 +698,10 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
         buildingHere = false;
       }
       set({ sketchbookStep: "screens" });
+      const mine = visit;
       await get().askSketchbookAgent(text);
+      // They left while the chat was being reached: the board isn't what they're looking at.
+      if (mine !== visit) return;
       if (get().sketchbookAsk === null) await showBuild(boardId);
       else buildBoardAfterPick = boardId;
     },

@@ -14,6 +14,9 @@ const realFetch = globalThis.fetch;
 let posts: { path: string; body: unknown }[];
 let chatStatus: "sent" | "press" | "unavailable" | "busy";
 let pressed: "sent" | "press" | "unavailable";
+let turnFails: boolean;
+/** Run while the chat is being reached. */
+let meanwhile: (() => void) | null;
 
 const session = (id: string): AgentSessionSummary => ({
   id,
@@ -35,12 +38,15 @@ beforeEach(() => {
   posts = [];
   chatStatus = "sent";
   pressed = "press";
+  turnFails = false;
+  meanwhile = null;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), "http://localhost");
     if (init?.method === "POST") {
       posts.push({ path: url.pathname, body: JSON.parse(String(init.body ?? "null")) });
     }
     if (url.pathname === "/api/sketchbook/continue-in-chat") {
+      meanwhile?.();
       return Response.json({
         status: chatStatus,
         ...(chatStatus === "press" ? { request: "r1" } : {}),
@@ -48,6 +54,10 @@ beforeEach(() => {
     }
     if (url.pathname === "/api/sketchbook/chat-request") {
       return Response.json({ status: pressed });
+    }
+    if (url.pathname === "/api/sketchbook/build") return Response.json({ boardId: "built" });
+    if (turnFails && url.pathname.endsWith("/turns")) {
+      return Response.json({ error: "The agent stopped." }, { status: 500 });
     }
     return new Response(JSON.stringify({ mode: "started" }), {
       headers: { "content-type": "application/json" },
@@ -201,4 +211,58 @@ test("dismissing a waiting request takes it back from the chat", async () => {
     path: "/api/sketchbook/chat-request",
     body: { id: "from-chat", request: "r1", withdraw: true },
   });
+});
+
+test("leaving before the chat answers takes back what an undelivered request moved", async () => {
+  openChatSketchbook();
+  let undone = 0;
+  const undo = async () => {
+    undone++;
+  };
+  for (const [status, times] of [
+    ["unavailable", 1],
+    ["press", 1],
+    ["sent", 1],
+  ] as const) {
+    openChatSketchbook();
+    chatStatus = status;
+    const asking = useCanvas.getState().askSketchbookAgent("Propose two directions.", null, undo);
+    useCanvas.getState().closeSketchbook();
+    await asking;
+    expect(undone).toBe(times);
+    expect(handoff()).toBeNull();
+  }
+});
+
+test("leaving while a build is handed to the chat doesn't bring its board up", async () => {
+  openChatSketchbook();
+  const shown: string[] = [];
+  const { selectBoard, refreshSketchbook } = useCanvas.getState();
+  useCanvas.setState({
+    selectBoard: async (id: string) => void shown.push(id),
+    refreshSketchbook: async () => {},
+  } as never);
+  try {
+    const body = { generateImages: false, count: 1 };
+    meanwhile = () => useCanvas.getState().closeSketchbook();
+    await useCanvas.getState().buildSketchbook(body, "Design a screen.");
+    expect(shown).toEqual([]);
+    meanwhile = null;
+    openChatSketchbook();
+    await useCanvas.getState().buildSketchbook(body, "Design a screen.");
+    expect(shown).toEqual(["built"]);
+  } finally {
+    useCanvas.setState({ selectBoard, refreshSketchbook });
+  }
+});
+
+test("a pick the agent refused keeps the ask's own card for the next pick", async () => {
+  useCanvas.setState({ sketchbookAsk: "Recompose it.", sketchbookAskCards: [card] });
+  turnFails = true;
+  await expect(useCanvas.getState().runSketchbookAgent(null, "Recompose it.")).rejects.toThrow();
+  expect(useCanvas.getState().sketchbookAskCards).toEqual([card]);
+  turnFails = false;
+  expect(await useCanvas.getState().runSketchbookAgent(null, "Recompose it.")).toBe(true);
+  expect(posts.at(-1)?.body).toEqual({ text: "Recompose it.", context: [card] });
+  expect(useCanvas.getState().sketchbookAsk).toBeNull();
 });

@@ -536,10 +536,13 @@ export function registerSketchbookViewApp(
     async ({ id, since, chatKey, chatReceipt }, request) => {
       const result = await stateResult(id, since);
       if (result.isError || !result.structuredContent || !chatKey) return result;
-      const chatRequest = chat?.poll(id, sketchbookChatId(request._meta), chatKey, chatReceipt);
-      return chatRequest
-        ? { ...result, structuredContent: { ...result.structuredContent, chatRequest } }
-        : result;
+      const asked = chat?.poll(id, sketchbookChatId(request._meta), chatKey, chatReceipt);
+      const more = !asked?.linked
+        ? { chatGone: true }
+        : asked.request
+          ? { chatRequest: asked.request }
+          : {};
+      return { ...result, structuredContent: { ...result.structuredContent, ...more } };
     },
   );
 

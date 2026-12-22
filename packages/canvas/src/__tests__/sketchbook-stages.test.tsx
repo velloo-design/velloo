@@ -46,7 +46,6 @@ mock.module("../api/sketchbook.ts", () => ({
 
 const { SketchbookView } = await import("../components/Sketchbook/SketchbookView.tsx");
 const { SketchbookRail } = await import("../components/Sketchbook/SketchbookRail.tsx");
-const { decideForMe } = await import("../components/Sketchbook/prompts.ts");
 const { useCanvas } = await import("../store.ts");
 
 const DIR = "assets/sketchbook/sb1";
@@ -672,16 +671,29 @@ domSuite("handing the choices to the agent", () => {
   });
 
   test("cancelling the agent picker takes the choices back, and Propose always does", async () => {
-    open(file({ stage: "brief", directions: [], agentDecides: { maxCredits: 120 } }));
-    useCanvas.setState({ sketchbookAsk: decideForMe(120) });
-    useCanvas.getState().cancelSketchbookAsk();
+    const { askSketchbookAgent } = useCanvas.getState();
+    let dismissed: (() => Promise<void>) | undefined;
+    useCanvas.setState({
+      askSketchbookAgent: async (_: string, __: unknown, undo?: () => Promise<void>) => {
+        dismissed = undo;
+      },
+    } as never);
+    open(file({ stage: "brief", directions: [] }));
+    const view = await mount(<SketchbookView />);
+    await interact(() => button(/^Decide for me$/).click());
     await settle(5);
-    expect(updates).toEqual([{ agentDecides: null }]);
+    await interact(() => button(/^Let it decide$/).click());
+    await settle(5);
+    expect(updates).toHaveLength(1);
+    await dismissed?.();
+    expect(updates.at(-1)).toEqual({ agentDecides: null });
+    await view.unmount();
     // Another ask cancelled while an agent decides leaves it deciding.
+    useCanvas.setState({ askSketchbookAgent });
     useCanvas.setState({ sketchbookAsk: "Propose 1 more direction." });
     useCanvas.getState().cancelSketchbookAsk();
     await settle(5);
-    expect(updates).toHaveLength(1);
+    expect(updates).toHaveLength(2);
     useCanvas.setState({ askSketchbookAgent: async () => {} } as never);
     views.push(await mount(<SketchbookView />));
     await interact(() => button(/^Propose/).click());

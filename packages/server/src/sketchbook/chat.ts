@@ -50,9 +50,16 @@ export class SketchbookChatRelay {
         if ((this.started.get(id) ?? "") !== chatId) return undefined;
         // Showing it again replaces the earlier view, which may have been torn
         // down: only the newest key can claim, so a request is never told twice.
-        const earlier = this.views.get(id)?.pending;
-        earlier?.finish(earlier.claimed ? "unconfirmed" : "unavailable");
         const view: View = { key: randomUUID(), chatId, seen: null };
+        const earlier = this.views.get(id);
+        const pending = earlier?.pending;
+        if (pending?.request.press) {
+          // Not told yet: its button moves to the view the person now has.
+          delete earlier?.pending;
+          view.pending = pending;
+        } else {
+          pending?.finish(pending.claimed ? "unconfirmed" : "unavailable");
+        }
         shown.set(id, view);
         this.views.set(id, view);
         return view.key;
@@ -62,27 +69,26 @@ export class SketchbookChatRelay {
         chatId: string,
         key: string,
         receipt?: Receipt,
-      ): ChatRequest | undefined => {
+      ): { linked: boolean; request?: ChatRequest } => {
         const view = this.views.get(id);
         const linked = view?.key === key && view.chatId === chatId;
-        if (!view || !linked) return undefined;
+        if (!view || !linked) return { linked: false };
         view.seen = Date.now();
         const pending = view.pending;
-        if (!pending) return undefined;
+        if (!pending) return { linked };
         if (receipt) {
-          if (!pending.claimed || receipt.id !== pending.request.id) return undefined;
+          if (!pending.claimed || receipt.id !== pending.request.id) return { linked };
           if (receipt.delivered) {
             if (pending.request.press) this.pressed.add(receipt.id);
             pending.finish("sent");
           } else {
             pending.finish("press");
           }
-          return undefined;
+          return { linked };
         }
-        if (pending.request.press) return pending.request;
-        if (pending.claimed) return undefined;
+        if (pending.claimed && !pending.request.press) return { linked };
         pending.claimed = true;
-        return pending.request;
+        return { linked, request: pending.request };
       },
       close: () => {
         for (const [id, view] of shown) {
@@ -106,7 +112,7 @@ export class SketchbookChatRelay {
     return new Promise((resolve) => {
       const request: ChatRequest = { id: randomUUID(), text };
       const timer = setTimeout(
-        () => finish(view.pending?.claimed ? "unconfirmed" : "unavailable"),
+        () => finish(pending.claimed ? "unconfirmed" : "unavailable"),
         DELIVERY_MS,
       );
       timer.unref();
@@ -117,10 +123,13 @@ export class SketchbookChatRelay {
           resolve({ status, request: request.id });
           return;
         }
-        delete view.pending;
+        // The view it waits in by now, which may not be the one it was sent to.
+        const holder = [view, this.views.get(id)].find((v) => v?.pending === pending);
+        delete holder?.pending;
         resolve({ status });
       };
-      view.pending = { request, claimed: false, finish };
+      const pending: Pending = { request, claimed: false, finish };
+      view.pending = pending;
     });
   }
 

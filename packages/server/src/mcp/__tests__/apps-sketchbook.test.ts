@@ -286,6 +286,20 @@ describe("the inline sketchbook view", () => {
     relay.withdraw(id, third);
     expect(await poll()).toBeUndefined();
     expect(relay.check(id, third).status).toBe("unavailable");
+
+    // Shown again, the button is on the new view, and the old one is told to stop asking.
+    const fourth = await refused("Propose four.");
+    const again = (await call("show_sketchbook", { id })).data.chatKey;
+    expect((await call("sketchbook_view_state", { id, chatKey })).data.chatGone).toBe(true);
+    const latest = async (args = {}) =>
+      (await call("sketchbook_view_state", { id, chatKey: again, ...args })).data;
+    expect(await latest()).toMatchObject({ chatRequest: { id: fourth, press: true } });
+    expect(relay.check(id, fourth).status).toBe("press");
+    await latest({ chatReceipt: { id: fourth, delivered: true } });
+    expect(relay.check(id, fourth).status).toBe("sent");
+    const after = await latest();
+    expect(after.chatRequest).toBeUndefined();
+    expect(after.chatGone).toBeUndefined();
   });
 
   test("next sends the person to it only where it can be drawn", async () => {

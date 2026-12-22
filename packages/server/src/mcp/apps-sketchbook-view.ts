@@ -54,7 +54,7 @@ ${BASE_CSS}
 <script>
 ${BRIDGE_JS}
 const BASE_MS = 2000, MAX_MS = 15000;
-const state = { id: null, chatKey: null, version: null, data: null, timer: null, delay: BASE_MS, dark: false, open: null, busy: false, note: null, asked: null, told: null, form: {} };
+const state = { id: null, chatKey: null, gone: false, version: null, data: null, timer: null, delay: BASE_MS, dark: false, open: null, busy: false, note: null, asked: null, told: null, form: {} };
 
 /** An element with its properties and children; text only ever goes in as text. */
 function h(tag, props, ...children) {
@@ -296,15 +296,19 @@ function draw() {
 function take(r) { if (r.unchanged) return false; state.data = r; state.version = r.version; return true; }
 
 /** A view the canvas can reach through goes on asking while hidden: the canvas is what covers it. */
-const resting = () => document.hidden && !state.chatKey;
+const linked = () => Boolean(state.chatKey) && !state.gone;
+const resting = () => document.hidden && !linked();
 function schedule(ms) { clearTimeout(state.timer); if (!resting() && state.id) state.timer = setTimeout(refresh, ms); }
 async function refresh() {
   if (!state.id || state.busy) return;
+  let failed = false;
   try {
     const id = state.id, chatKey = state.chatKey;
-    const args = { id, ...(state.version ? { since: state.version } : {}), ...(chatKey ? { chatKey } : {}) };
+    const args = { id, ...(state.version ? { since: state.version } : {}), ...(linked() ? { chatKey } : {}) };
     const r = await callTool("sketchbook_view_state", args);
     if (id !== state.id || chatKey !== state.chatKey) return;
+    // A newer view took over, or the daemon restarted: this one goes back to only watching.
+    if (r.chatGone) state.gone = true;
     const asked = r.chatRequest && r.chatRequest.press && r.chatRequest.id !== state.told ? r.chatRequest : null;
     const moved = (asked && asked.id) !== (state.asked && state.asked.id);
     state.asked = asked;
@@ -320,8 +324,8 @@ async function refresh() {
     // After a call that failed, say Live again even when nothing else changed.
     if (take(r) || ((back || moved) && state.data)) { state.delay = BASE_MS; draw(); }
     else state.delay = state.data && state.data.pending.length ? BASE_MS : Math.min(MAX_MS, state.delay * 1.5);
-  } catch (err) { $("dot").className = "dot"; say(err.message, true); state.delay = MAX_MS; }
-  schedule(state.chatKey ? BASE_MS : state.delay);
+  } catch (err) { $("dot").className = "dot"; say(err.message, true); state.delay = MAX_MS; failed = true; }
+  schedule(linked() && !failed ? BASE_MS : state.delay);
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); else if (resting()) clearTimeout(state.timer); });
 $("scheme").onclick = () => { state.dark = !state.dark; $("scheme").setAttribute("aria-pressed", String(state.dark)); draw(); };
@@ -331,7 +335,7 @@ handlers["ui/notifications/tool-result"] = (p) => {
   if (p && p.isError) return say(errorText(p) || "The sketchbook couldn't be shown.", true);
   const { id, chatKey = null } = (p && p.structuredContent) || {};
   if (!id || (id === state.id && chatKey === state.chatKey)) return;
-  Object.assign(state, { id, chatKey, version: null, data: null, open: null, asked: null, form: {}, delay: BASE_MS });
+  Object.assign(state, { id, chatKey, gone: false, version: null, data: null, open: null, asked: null, form: {}, delay: BASE_MS });
   refresh();
 };
 handlers["ui/notifications/host-context-changed"] = applyContext;
