@@ -163,7 +163,10 @@ export function CommentPins({
               // hover grow is worth easing, but `transform` carries the
               // counter-scale, and easing that leaves the pins lagging a wheel
               // zoom by the transition's length.
-              className={`pointer-events-auto absolute grid h-7 min-w-7 place-items-center hover:z-10 rounded-full border px-1.5 text-[11px] font-semibold shadow-md transition-[scale] hover:scale-110 ${
+              // A revealed pin rises above its card (z-20): a wide pin's east
+              // edge reaches under the card's corner, and the whole pin must
+              // stay clickable there. The card's controls sit at its far end.
+              className={`pointer-events-auto absolute grid h-7 min-w-7 place-items-center ${revealed ? "z-30" : "hover:z-10"} rounded-full border px-1.5 text-[11px] font-semibold shadow-md transition-[scale] hover:scale-110 ${
                 stale
                   ? "border-destructive bg-destructive text-destructive-foreground"
                   : active
@@ -211,19 +214,25 @@ export function CommentPins({
               </span>
             </button>
             {revealed ? (
-              // biome-ignore lint/a11y/noStaticElementInteractions: hovering the card keeps it open; its controls are buttons
+              // The wrapper is layout only: it sits on the pin's centre, so if
+              // it took pointer events its transparent margin would swallow
+              // clicks on the pin's south-east quarter. Only the visible card
+              // is hit-testable, and it carries the hover/press handlers.
               <div
-                className="pointer-events-auto absolute z-20"
+                className="absolute z-20"
                 style={{
                   ...position,
                   transform: "scale(calc(1 / var(--canvas-zoom, 1)))",
                   transformOrigin: "top left",
                 }}
-                onMouseEnter={() => hover(thread.id)}
-                onMouseLeave={unhover}
-                onPointerDown={(event) => event.stopPropagation()}
               >
-                <div className="relative ml-4 mt-4 w-64 rounded-lg border border-border bg-popover p-3 shadow-lg">
+                {/* biome-ignore lint/a11y/noStaticElementInteractions: hovering the card keeps it open; its controls are buttons */}
+                <div
+                  className="pointer-events-auto relative ml-4 mt-4 w-64 rounded-lg border border-border bg-popover p-3 shadow-lg"
+                  onMouseEnter={() => hover(thread.id)}
+                  onMouseLeave={unhover}
+                  onPointerDown={(event) => event.stopPropagation()}
+                >
                   <div className="absolute right-2 top-2 flex items-center gap-0.5">
                     {onAddToAgent ? (
                       <button
