@@ -7,7 +7,8 @@ import { type Browser, chromium, type FrameLocator, type Page } from "playwright
 import { CanvasBundler } from "../../live/canvas-bundler.ts";
 import { LiveBundler, liveExtensions } from "../../live/component-bundler.ts";
 import type { LocalCommentsService } from "../../local-comments.ts";
-import { createSketchbook, readSketchbook, updateSketchbook } from "../../sketchbook/sketchbook.ts";
+import { createSketchbookRouter } from "../../routes/sketchbook.ts";
+import { readSketchbook, updateSketchbook } from "../../sketchbook/sketchbook.ts";
 import { TailwindJit } from "../../styles/tailwind-jit.ts";
 import { type TestContext, testContext } from "../../testing/design-folder.ts";
 import { SKETCHBOOK_VIEW_URI } from "../apps-sketchbook.ts";
@@ -78,12 +79,6 @@ beforeAll(async () => {
   cloud = Bun.serve({ port: 0, fetch: answer });
   t = await testContext({ label: "apps-sketchbook-e2e" });
   const { folder, ctx } = t;
-  const made = await createSketchbook(ctx);
-  if (!made.ok) throw new Error("no sketchbook");
-  id = made.value.id;
-  await updateSketchbook(ctx, id, {
-    brief: { origin: "new", product: "Trailhead", page: "Home", content: "Hike more.", notes: "" },
-  });
   const mcp = buildMcpServer(ctx, {
     jit: new TailwindJit(ctx.defaultProvider, join(folder.root, "screens")),
     bundler: new LiveBundler(
@@ -103,13 +98,34 @@ beforeAll(async () => {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "apps-host", version: "0.0.0" });
   await Promise.all([client.connect(clientTransport), mcp.connect(serverTransport)]);
+  const chat = { "openai/session": "originating-chat" };
+  const made = await client.callTool({
+    name: "call_velloo",
+    _meta: chat,
+    arguments: {
+      operation: "update_sketchbook",
+      arguments: {
+        new: true,
+        brief: {
+          origin: "new",
+          product: "Trailhead",
+          page: "Home",
+          content: "Hike more.",
+          notes: "",
+        },
+      },
+    },
+  });
+  const first = (made.content as { text?: string }[])[0];
+  id = (JSON.parse(first?.text ?? "{}") as { id: string }).id;
+  expect(id).toBeTruthy();
   const [resource] = (await client.readResource({ uri: SKETCHBOOK_VIEW_URI })).contents;
   browser = await chromium.launch();
   page = await browser.newPage({ viewport: { width: 760, height: 900 } });
   page.on("pageerror", (e) => problems.push(e.message));
   await page.exposeFunction("viewHtml", () => (resource as { text: string }).text);
   await page.exposeFunction("callTool", (params: Parameters<Client["callTool"]>[0]) =>
-    client.callTool(params),
+    client.callTool({ ...params, _meta: chat }),
   );
   await page.exposeFunction("said", (text: string) => !refusing && messages.push(text) > 0);
   await page.setContent(HOST);
@@ -125,6 +141,46 @@ afterAll(async () => {
 
 describe.skipIf(!RUN)("the sketchbook view in a chat host", () => {
   test("takes the person from the brief to screens, telling the agent at each hand-off", async () => {
+    await view.getByLabel("What should change in the brief").waitFor();
+    const router = createSketchbookRouter(() => t.ctx);
+    // The canvas covers the chat it was opened from, and still reaches it.
+    const hide = (hidden: boolean) =>
+      view.locator("html").evaluate((_, now) => {
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => now });
+        document.dispatchEvent(new Event("visibilitychange"));
+      }, hidden);
+    await hide(true);
+    const fromCanvas = "Keep the brief focused on hikers.";
+    const posted = await router.request("/continue-in-chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, text: fromCanvas }),
+    });
+    expect(await posted.json()).toEqual({ status: "sent" });
+    expect(messages.splice(0)).toEqual([fromCanvas]);
+    await hide(false);
+
+    // A host that takes a message only from a press in the view: the request waits there for one.
+    refusing = true;
+    const ask = (path: string, body: object) =>
+      router.request(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, ...body }),
+      });
+    const held = await (await ask("/continue-in-chat", { text: "Families too.\n\nMore." })).json();
+    expect(held).toEqual({ status: "press", request: expect.any(String) });
+    await view.getByText("You asked on the canvas: Families too.").waitFor();
+    refusing = false;
+    await view.getByRole("button", { name: "Send to chat" }).click();
+    await view.getByText("Passed to the chat.").waitFor();
+    expect(messages.splice(0)).toEqual(["Families too.\n\nMore."]);
+    expect(await view.getByRole("button", { name: "Send to chat" }).count()).toBe(0);
+    expect(await (await ask("/chat-request", { request: held.request })).json()).toEqual({
+      status: "sent",
+    });
+    expect((await readSketchbook(t.root, id))?.sketchbook.agentSession).toBeNull();
+
     // Refused, the words stay to be sent again and the reason stays to be read.
     refusing = true;
     await view.getByLabel("What should change in the brief").fill("Lakes too");

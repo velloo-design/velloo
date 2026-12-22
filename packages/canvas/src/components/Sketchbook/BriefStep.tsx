@@ -50,15 +50,26 @@ export function BriefStep() {
     update({ brief: { ...brief, [field]: value } });
   const propose = async () => {
     setAsking(true);
+    const id = useCanvas.getState().sketchbookId ?? undefined;
+    // Reaching the chat takes a moment, and they may open another sketchbook meanwhile.
+    const goTo = (step: "brief" | "directions") => {
+      if (useCanvas.getState().sketchbookId === id) setStep(step);
+    };
+    let undone = false;
     // The stage moves first, so the agent's next read says to propose rather than wait.
     let moved = false;
     try {
       await update({ directionCount: n, stage: "directions", agentDecides: null });
       moved = true;
-      await ask(proposeDirections(n));
-      setStep("directions");
+      // Dismissed before any agent has it, nobody is proposing: back to the brief.
+      await ask(proposeDirections(n), null, async () => {
+        undone = true;
+        goTo("brief");
+        await update({ stage: "brief" }, id);
+      });
+      if (!undone) goTo("directions");
     } catch (err) {
-      if (moved) await update({ stage: "brief" }).catch(() => undefined);
+      if (moved) await update({ stage: "brief" }, id).catch(() => undefined);
       toastError(err, "Could not ask for directions");
     } finally {
       setAsking(false);

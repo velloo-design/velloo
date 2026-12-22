@@ -4,6 +4,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { withActor } from "../../activity.ts";
 import type { CloudAuth } from "../../cloud.ts";
 import type { LocalCommentsService } from "../../local-comments.ts";
+import { sketchbookChatFor } from "../../sketchbook/chat.ts";
 import {
   createSketchbook,
   readSketchbook,
@@ -110,6 +111,17 @@ async function open(auth?: CloudAuth, rendersApps = true) {
       notes: "",
     },
   });
+  const session = await connect(auth, rendersApps);
+  return {
+    id,
+    ...session,
+    act: (action: Record<string, unknown>) => session.call("sketchbook_view_act", { id, action }),
+    file: async () => (await readSketchbook(t.root, id))?.sketchbook,
+  };
+}
+
+/** Another MCP session on the design `open` made, as Claude Desktop holds for its views. */
+async function connect(auth?: CloudAuth, rendersApps = true) {
   const stub = <T>(value: object = {}): T => value as T;
   const mcp = buildMcpServer(t.ctx, {
     jit: stub(),
@@ -125,21 +137,21 @@ async function open(auth?: CloudAuth, rendersApps = true) {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "apps-host", version: "0.0.0" });
   await Promise.all([client.connect(clientTransport), mcp.connect(serverTransport)]);
-  const call = async (name: string, args: Record<string, unknown>) => {
-    const r = await withActor({ source: "mcp" }, () => client.callTool({ name, arguments: args }));
+  const call = async (name: string, args: Record<string, unknown>, chatId?: string) => {
+    const r = await withActor({ source: "mcp" }, () =>
+      client.callTool({
+        name,
+        arguments: args,
+        ...(chatId ? { _meta: { "openai/session": chatId } } : {}),
+      }),
+    );
     return {
       isError: r.isError === true,
       text: (r.content as { text: string }[])[0]?.text ?? "",
       data: (r.structuredContent ?? {}) as Record<string, unknown>,
     };
   };
-  return {
-    id,
-    client,
-    call,
-    act: (action: Record<string, unknown>) => call("sketchbook_view_act", { id, action }),
-    file: async () => (await readSketchbook(t.root, id))?.sketchbook,
-  };
+  return { client, call };
 }
 
 describe("the inline sketchbook view", () => {
@@ -157,6 +169,137 @@ describe("the inline sketchbook view", () => {
     expect(shown.text).toContain(`http://127.0.0.1:7395/?view=sketchbook&sb=${id}`);
     const [content] = (await client.readResource({ uri: SKETCHBOOK_VIEW_URI })).contents;
     expect(content?.mimeType).toBe("text/html;profile=mcp-app");
+  });
+
+  test("only the originating chat can bind or claim, even on a shared MCP session", async () => {
+    const { call, client } = await open();
+    const create = {
+      operation: "update_sketchbook",
+      arguments: { new: true, name: "Original chat" },
+    };
+    const made = await call("call_velloo", create, "chat-a");
+    const { id } = JSON.parse(made.text) as { id: string };
+    expect((await readSketchbook(t.root, id))?.sketchbook.startedInChat).toBe(true);
+
+    expect((await call("show_sketchbook", { id }, "chat-b")).data.chatKey).toBeUndefined();
+    expect((await call("show_sketchbook", { id })).data.chatKey).toBeUndefined();
+    const replaced = (await call("show_sketchbook", { id }, "chat-a")).data.chatKey;
+    expect(typeof replaced).toBe("string");
+    // Shown again (the first view may be gone), only the newest view claims.
+    const { chatKey } = (await call("show_sketchbook", { id }, "chat-a")).data;
+    expect(typeof chatKey).toBe("string");
+    expect(chatKey).not.toBe(replaced);
+
+    const state = { id, chatKey };
+    const relay = sketchbookChatFor(t.folder);
+    await call("sketchbook_view_state", { id, chatKey: replaced }, "chat-a");
+    expect(await relay.send(id, "Only an old view polled")).toEqual({ status: "unavailable" });
+    await call("sketchbook_view_state", state, "chat-b");
+    await call("sketchbook_view_state", state);
+    expect(await relay.send(id, "Before the originating view is live")).toEqual({
+      status: "unavailable",
+    });
+
+    const poll = (args: Record<string, unknown> = {}) =>
+      call("sketchbook_view_state", { ...state, ...args }, "chat-a");
+    await poll();
+    const delivery = relay.send(id, "Propose two directions.");
+    expect(await relay.send(id, "Another click")).toEqual({ status: "busy" });
+    expect((await call("sketchbook_view_state", state, "chat-b")).data.chatRequest).toBeUndefined();
+    expect((await call("sketchbook_view_state", state)).data.chatRequest).toBeUndefined();
+    expect((await poll({ chatKey: crypto.randomUUID() })).data.chatRequest).toBeUndefined();
+    const request = (await poll()).data.chatRequest as { id: string; text: string };
+    expect(request.text).toBe("Propose two directions.");
+    expect((await poll()).data.chatRequest).toBeUndefined();
+    const chatReceipt = { id: request.id, delivered: true };
+    await call("sketchbook_view_state", { ...state, chatReceipt }, "chat-b");
+    expect(await relay.send(id, "Receipt from the wrong chat")).toEqual({ status: "busy" });
+    await poll({ chatReceipt });
+    expect(await delivery).toEqual({ status: "sent" });
+
+    const next = relay.send(id, "Revise the first direction.");
+    expect((await poll({ chatReceipt })).data.chatRequest).toBeUndefined();
+    expect((await poll()).data.chatRequest).toMatchObject({ text: "Revise the first direction." });
+    await client.close();
+    expect(await next).toEqual({ status: "unconfirmed" });
+    expect(await relay.send(id, "After closing the chat")).toEqual({ status: "unavailable" });
+  });
+
+  test("a host that names no conversation reaches its view over another MCP session", async () => {
+    const { call } = await open();
+    const made = await call("call_velloo", {
+      operation: "update_sketchbook",
+      arguments: { new: true },
+    });
+    const { id } = JSON.parse(made.text) as { id: string };
+    expect((await readSketchbook(t.root, id))?.sketchbook.startedInChat).toBe(true);
+    // A named conversation didn't start it, so it can't take it over.
+    expect((await call("show_sketchbook", { id }, "chat-a")).data.chatKey).toBeUndefined();
+    const relay = sketchbookChatFor(t.folder);
+    expect(await relay.send(id, "Before any view")).toEqual({ status: "unavailable" });
+
+    const { chatKey } = (await call("show_sketchbook", { id })).data;
+    expect(typeof chatKey).toBe("string");
+    const views = await connect();
+    const poll = (args: Record<string, unknown> = {}) =>
+      views.call("sketchbook_view_state", { id, chatKey, ...args });
+    await poll();
+    const delivery = relay.send(id, "Propose two directions.");
+    const request = (await poll()).data.chatRequest as { id: string; text: string };
+    expect(request.text).toBe("Propose two directions.");
+    await poll({ chatReceipt: { id: request.id, delivered: true } });
+    expect(await delivery).toEqual({ status: "sent" });
+  });
+
+  test("a request the chat refuses waits in its view for a press, until sent or taken back", async () => {
+    const { call } = await open();
+    const made = await createSketchbook(t.ctx, { startedInChat: true });
+    if (!made.ok) throw new Error("no sketchbook");
+    const { id } = made.value;
+    const { chatKey } = (await call("show_sketchbook", { id })).data;
+    const poll = async (args = {}) =>
+      (await call("sketchbook_view_state", { id, chatKey, ...args })).data.chatRequest as
+        | { id: string; text: string; press?: boolean }
+        | undefined;
+    await poll();
+    const relay = sketchbookChatFor(t.folder);
+    const refused = async (text: string) => {
+      const sending = relay.send(id, text);
+      const asked = await poll();
+      if (!asked) throw new Error("nothing asked");
+      await poll({ chatReceipt: { id: asked.id, delivered: false } });
+      expect(await sending).toEqual({ status: "press", request: asked.id });
+      return asked.id;
+    };
+    const first = await refused("Propose two.");
+    expect(await poll()).toMatchObject({ id: first, text: "Propose two.", press: true });
+    expect(relay.check(id, first).status).toBe("press");
+
+    // Asked again, the newer request takes its place.
+    const second = await refused("Propose three.");
+    expect(relay.check(id, first).status).toBe("unavailable");
+    await poll({ chatReceipt: { id: second, delivered: true } });
+    expect(await poll()).toBeUndefined();
+    expect(relay.check(id, second).status).toBe("sent");
+
+    const third = await refused("Propose one.");
+    relay.withdraw(id, third);
+    expect(await poll()).toBeUndefined();
+    expect(relay.check(id, third).status).toBe("unavailable");
+
+    // Shown again, the button is on the new view, and the old one is told to stop asking.
+    const fourth = await refused("Propose four.");
+    const again = (await call("show_sketchbook", { id })).data.chatKey;
+    expect((await call("sketchbook_view_state", { id, chatKey })).data.chatGone).toBe(true);
+    const latest = async (args = {}) =>
+      (await call("sketchbook_view_state", { id, chatKey: again, ...args })).data;
+    expect(await latest()).toMatchObject({ chatRequest: { id: fourth, press: true } });
+    expect(relay.check(id, fourth).status).toBe("press");
+    await latest({ chatReceipt: { id: fourth, delivered: true } });
+    expect(relay.check(id, fourth).status).toBe("sent");
+    const after = await latest();
+    expect(after.chatRequest).toBeUndefined();
+    expect(after.chatGone).toBeUndefined();
   });
 
   test("next sends the person to it only where it can be drawn", async () => {

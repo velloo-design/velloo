@@ -34,6 +34,7 @@ import type { LiveBundler } from "../live/component-bundler.ts";
 import type { MutationError } from "../mutations/errors.ts";
 import type { MutationContext } from "../mutations/index.ts";
 import { buildSketchbook } from "../sketchbook/build.ts";
+import { type SketchbookChatSession, sketchbookChatId } from "../sketchbook/chat.ts";
 import { drawQuote, fetchSketchbookOffer, type SketchbookOffer } from "../sketchbook/offer.ts";
 import {
   dismissSketchbookFailure,
@@ -261,6 +262,7 @@ export function registerSketchbookViewApp(
   canvasBundler: CanvasBundler,
   assetOrigin: string | undefined,
   findBrowser: () => Promise<string | null>,
+  chat?: SketchbookChatSession,
 ): void {
   const root = ctx.folder.root;
   const liveUrl = makeLiveUrl(ctx, bundler);
@@ -485,7 +487,7 @@ export function registerSketchbookViewApp(
       inputSchema: { id: z.string().optional().describe("Default: the one changed last") },
       _meta: { ui: { resourceUri: SKETCHBOOK_VIEW_URI }, "ui/resourceUri": SKETCHBOOK_VIEW_URI },
     },
-    async ({ id: named }) => {
+    async ({ id: named }, request) => {
       const id = named ?? (await listSketchbooks(root))[0]?.id;
       const state = id ? await sketchbookState(root, id) : null;
       if (!state) {
@@ -500,6 +502,9 @@ export function registerSketchbookViewApp(
       const link = assetOrigin
         ? ` On the canvas: ${assetOrigin}/?view=sketchbook&sb=${state.id}`
         : "";
+      const chatKey = state.sketchbook.startedInChat
+        ? chat?.show(state.id, sketchbookChatId(request._meta))
+        : undefined;
       const pictures = (await findBrowser())
         ? ""
         : ` Its pictures need a headless browser that isn't installed yet: the person can run \`${chromiumInstallCmd()}\` in a terminal once.`;
@@ -507,7 +512,11 @@ export function registerSketchbookViewApp(
         content: [
           { type: "text", text: `Showing the sketchbook "${name}" inline.${pictures}${link}` },
         ],
-        structuredContent: { id: state.id, name },
+        structuredContent: {
+          id: state.id,
+          name,
+          ...(chatKey ? { chatKey } : {}),
+        },
       };
     },
   );
@@ -516,10 +525,25 @@ export function registerSketchbookViewApp(
     "sketchbook_view_state",
     {
       description: "App-only: the sketchbook for the inline view.",
-      inputSchema: { id: z.string(), since: z.string().optional() },
+      inputSchema: {
+        id: z.string(),
+        since: z.string().optional(),
+        chatKey: z.string().uuid().optional(),
+        chatReceipt: z.object({ id: z.string().uuid(), delivered: z.boolean() }).optional(),
+      },
       _meta: APP_ONLY,
     },
-    async ({ id, since }) => stateResult(id, since),
+    async ({ id, since, chatKey, chatReceipt }, request) => {
+      const result = await stateResult(id, since);
+      if (result.isError || !result.structuredContent || !chatKey) return result;
+      const asked = chat?.poll(id, sketchbookChatId(request._meta), chatKey, chatReceipt);
+      const more = !asked?.linked
+        ? { chatGone: true }
+        : asked.request
+          ? { chatRequest: asked.request }
+          : {};
+      return { ...result, structuredContent: { ...result.structuredContent, ...more } };
+    },
   );
 
   mcp.registerTool(

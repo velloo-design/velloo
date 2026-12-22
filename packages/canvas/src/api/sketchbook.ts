@@ -5,6 +5,7 @@ import type {
   ImageModels,
   IntentPrice,
   ProposalCheck,
+  SketchbookChatResult,
   SketchbookGenerateResult,
   SketchbookLinks,
   SketchbookList,
@@ -75,6 +76,12 @@ export const sketchbook = {
   },
   update(id: string, body: UpdateSketchbookBody): Promise<SketchbookFile> {
     return postJson("/api/sketchbook/update", { id, ...body });
+  },
+  continueInChat(id: string, text: string): Promise<SketchbookChatResult> {
+    return postJson("/api/sketchbook/continue-in-chat", { id, text });
+  },
+  chatRequest(id: string, request: string, withdraw = false): Promise<SketchbookChatResult> {
+    return postJson("/api/sketchbook/chat-request", { id, request, withdraw });
   },
   generate(id: string, body: GenerateSketchbookBody): Promise<SketchbookGenerateResult> {
     return postJson("/api/sketchbook/generate", { id, ...body });

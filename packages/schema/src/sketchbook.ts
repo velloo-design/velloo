@@ -307,6 +307,8 @@ export const SketchbookFileSchema = z.object({
    * conversation brings back the sketchbook.
    */
   agentSession: z.string().nullable().default(null),
+  /** The default destination for requests when this began in an external MCP chat. */
+  startedInChat: z.literal(true).optional(),
   brief: SketchbookBriefSchema.nullable().default(null),
   directions: z.array(SketchbookDirectionSchema).default([]),
   /** Screenshots and captured pages the person likes, which directions are drawn from. */

@@ -557,7 +557,9 @@ const atLeast = (current: SketchbookStage, to: SketchbookStage): SketchbookStage
 /** Begin a new sketchbook, beside any the design already has. */
 export async function createSketchbook(
   ctx: MutationContext,
-  body: CreateSketchbookBody & Pick<UpdateSketchbookBody, "agentSession"> = {},
+  body: CreateSketchbookBody &
+    Pick<UpdateSketchbookBody, "agentSession"> &
+    Pick<SketchbookFile, "startedInChat"> = {},
 ): Promise<Result<SketchbookState, MutationError>> {
   const root = ctx.folder.root;
   await settled(root);
@@ -580,6 +582,7 @@ export async function createSketchbook(
     ...(body.component?.trim() ? { component: body.component.trim() } : {}),
     ...kept.value,
     agentSession: body.agentSession ?? null,
+    ...(body.startedInChat ? { startedInChat: true } : {}),
     createdAt: now,
     updatedAt: now,
   });

@@ -123,11 +123,14 @@ function ReviseDirectionDialog({
   const ask = useCanvas((s) => s.askSketchbookAgent);
   const keeps = useKeepsLook();
   const [request, setRequest] = useState("");
+  const [sending, setSending] = useState(false);
   const send = () => {
-    if (!request.trim()) return;
+    if (!request.trim() || sending) return;
+    setSending(true);
     void ask(reviseDirection(direction.title, request))
       .then(onClose)
-      .catch((err) => toastError(err, "Could not ask the agent"));
+      .catch((err) => toastError(err, "Could not ask the agent"))
+      .finally(() => setSending(false));
   };
   return (
     <Dialog open onOpenChange={(o) => (o ? null : onClose())}>
@@ -161,7 +164,7 @@ function ReviseDirectionDialog({
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button disabled={!request.trim()} onClick={send}>
+          <Button disabled={!request.trim() || sending} onClick={send}>
             <MessageSquare />
             Ask the agent
           </Button>
@@ -355,6 +358,7 @@ function ProposeMore() {
   const keeps = useKeepsLook();
   const [count, setCount] = useState(2);
   const [note, setNote] = useState("");
+  const [sending, setSending] = useState(false);
   return (
     <div className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed p-3">
       <span className="text-sm">Propose</span>
@@ -383,11 +387,14 @@ function ProposeMore() {
       <Button
         size="sm"
         variant="outline"
-        onClick={() =>
+        disabled={sending}
+        onClick={() => {
+          setSending(true);
           void ask(proposeMore(count, note))
             .then(() => setNote(""))
             .catch((err) => toastError(err, "Could not ask the agent"))
-        }
+            .finally(() => setSending(false));
+        }}
       >
         <Sparkles />
         Ask the agent

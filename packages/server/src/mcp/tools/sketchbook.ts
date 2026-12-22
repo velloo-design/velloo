@@ -27,6 +27,7 @@ import { askToSignIn } from "../../free-account.ts";
 import type { MutationContext } from "../../mutations/index.ts";
 import { buildSketchbook } from "../../sketchbook/build.ts";
 import { capLeft } from "../../sketchbook/cap.ts";
+import { type SketchbookChatSession, sketchbookChatId } from "../../sketchbook/chat.ts";
 import { outputStatus } from "../../sketchbook/links.ts";
 import {
   briefStep,
@@ -260,7 +261,7 @@ export function registerSketchbookTools(
   ctx: MutationContext,
   cloud: CloudAuth | undefined,
   /** `inline`: the client draws MCP App views, so `show_sketchbook` is there to send the person to. */
-  where: NextWhere = {},
+  where: NextWhere & { inCanvas?: boolean; chat?: SketchbookChatSession | undefined } = {},
 ): void {
   mcp.registerTool(
     "get_sketchbook",
@@ -359,7 +360,7 @@ export function registerSketchbookTools(
         references: z.array(AGENT_REFERENCE).max(12).optional(),
       },
     },
-    async ({ id: named, new: another, ...args }) => {
+    async ({ id: named, new: another, ...args }, request) => {
       const root = ctx.folder.root;
       const body = UpdateSketchbookBodySchema.omit({ agentSession: true }).parse(args);
       if (another && named) {
@@ -371,7 +372,10 @@ export function registerSketchbookTools(
       const starting = id === null;
       if (id === null) {
         // Only what a start can't take back later: a Look's origin is read from the app here.
-        const made = await createSketchbook(ctx, body.subject ? { subject: body.subject } : {});
+        const made = await createSketchbook(ctx, {
+          ...(body.subject ? { subject: body.subject } : {}),
+          ...(where.inCanvas ? {} : { startedInChat: true }),
+        });
         if (!made.ok) return toMcp(made);
         id = made.value.id;
       }
@@ -382,6 +386,7 @@ export function registerSketchbookTools(
         return toMcp(r);
       }
       const state = await sketchbookState(root, id);
+      if (starting) where.chat?.started(id, sketchbookChatId(request._meta));
       const proposed = new Set(body.directions?.filter((p) => p.proposal).map((p) => p.id));
       const kept = keptPairs(ctx, r.value);
       // The last screen recorded, or the choices handed back with every one designed:
