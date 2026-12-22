@@ -37,6 +37,12 @@ export interface FramePictures {
     dark: boolean,
     viewport: Viewport,
   ): Promise<Buffer | null>;
+  /**
+   * The app's own source, a live extension or the config changed. None of that
+   * is in the design folder, so a picture's key can't tell: every screen is
+   * pictured again.
+   */
+  invalidate(): void;
 }
 
 /**
@@ -77,6 +83,8 @@ export function createFramePictures(
   /** When each screen that couldn't be pictured may be asked about again. */
   const failed = new Map<string, number>();
   const pending = new Map<string, Promise<Buffer | null>>();
+  /** In every key, so a picture still being taken when the source changes is never served after. */
+  let source = 0;
   let running = 0;
   const queue: (() => void)[] = [];
 
@@ -92,8 +100,13 @@ export function createFramePictures(
   };
 
   return {
+    invalidate() {
+      source++;
+      kept.clear();
+      failed.clear();
+    },
     picture(ctx, screen, theme, dark, viewport) {
-      const key = pictureKey(ctx, screen, theme, dark, viewport);
+      const key = `${source}:${pictureKey(ctx, screen, theme, dark, viewport)}`;
       const hit = kept.get(key);
       if (hit) {
         kept.delete(key);

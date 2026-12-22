@@ -73,6 +73,28 @@ test("a screen that changes is pictured again", async () => {
   expect(taken).toEqual(["home", "home"]);
 });
 
+test("the app's source changing pictures every screen again, one being taken included", async () => {
+  const { ctx, folder } = await open();
+  const home = folder.screens.get("home") as Screen;
+  const { take, taken } = counting(() => Buffer.from(`jpeg ${taken.length}`));
+  const pictures = createFramePictures(take);
+  const ask = () => pictures.picture(ctx, home, folder.theme, false, viewport);
+
+  const before = ask();
+  await Promise.resolve();
+  pictures.invalidate();
+  const after = ask();
+  await Promise.all([before, after]);
+  expect(taken).toEqual(["home", "home"]);
+
+  // The one taken from the old source is never what a later ask gets.
+  await ask();
+  expect(taken).toHaveLength(2);
+  pictures.invalidate();
+  await ask();
+  expect(taken).toHaveLength(3);
+});
+
 test("no more than two are taken at once, leaving the browser room for everything else", async () => {
   const { ctx, folder } = await open();
   const { take, most } = counting();
