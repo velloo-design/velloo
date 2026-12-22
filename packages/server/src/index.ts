@@ -412,6 +412,7 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
       canvasBundler.invalidate();
       repo.invalidate();
       jit.invalidate();
+      ctx.pictures?.invalidate();
     }
     // A config change can name new app roots (`hostApps`, a live extension's
     // app) whose source edits must refresh the canvas too.
@@ -503,6 +504,7 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
         canvasBundler.invalidate(changed);
         bundler.invalidate();
         jit.invalidate();
+        ctx.pictures?.invalidate();
         // Straight to clients: `broadcast` would invalidate everything again.
         broadcaster.broadcast({ type: "folder-reloaded" });
         return;
