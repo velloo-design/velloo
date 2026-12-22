@@ -55,7 +55,11 @@ export function BriefStep() {
     try {
       await update({ directionCount: n, stage: "directions", agentDecides: null });
       moved = true;
-      await ask(proposeDirections(n));
+      // Dismissed before any agent has it, nobody is proposing: back to the brief.
+      await ask(proposeDirections(n), null, async () => {
+        setStep("brief");
+        await update({ stage: "brief" });
+      });
       setStep("directions");
     } catch (err) {
       if (moved) await update({ stage: "brief" }).catch(() => undefined);

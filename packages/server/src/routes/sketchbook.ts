@@ -3,6 +3,8 @@ import {
   CreateSketchbookBodySchema,
   GenerateSketchbookBodySchema,
   type ProposalCheck,
+  SketchbookChatBodySchema,
+  SketchbookChatRequestBodySchema,
   type SketchbookPageOption,
   UpdateSketchbookBodySchema,
 } from "@velloo/protocol";
@@ -19,6 +21,7 @@ import { hostHasApp } from "../host-app.ts";
 import { hostRootOf } from "../mcp/restricted-jsx.ts";
 import type { MutationContext } from "../mutations/index.ts";
 import { buildSketchbook } from "../sketchbook/build.ts";
+import { sketchbookChatFor } from "../sketchbook/chat.ts";
 import { sketchbookLinks } from "../sketchbook/links.ts";
 import { PROMPTED_KINDS } from "../sketchbook/prompts.ts";
 import {
@@ -145,6 +148,28 @@ export function createSketchbookRouter(
           ? "This velloo-cloud doesn't offer image models yet."
           : describeGenerateFailure(models.error),
     });
+  });
+
+  r.post("/continue-in-chat", async (c) => {
+    const body = SketchbookChatBodySchema.safeParse(await c.req.json().catch(() => undefined));
+    if (!body.success) return c.json({ error: "Invalid sketchbook request." }, 400);
+    const { folder } = ctxFor();
+    const state = await sketchbookState(folder.root, body.data.id);
+    if (!state || state.problem || !state.sketchbook.startedInChat) {
+      return c.json({ status: "unavailable" });
+    }
+    return c.json(await sketchbookChatFor(folder).send(body.data.id, body.data.text));
+  });
+
+  r.post("/chat-request", async (c) => {
+    const body = SketchbookChatRequestBodySchema.safeParse(
+      await c.req.json().catch(() => undefined),
+    );
+    if (!body.success) return c.json({ error: "Invalid sketchbook request." }, 400);
+    const { id, request, withdraw } = body.data;
+    const chat = sketchbookChatFor(ctxFor().folder);
+    if (withdraw) chat.withdraw(id, request);
+    return c.json(chat.check(id, request));
   });
 
   const withId = { id: z.string().min(1).max(80) };

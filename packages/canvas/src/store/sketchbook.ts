@@ -5,6 +5,7 @@ import type {
   ImageModels,
   IntentPrice,
   ReferencePatch,
+  SketchbookChatResult,
   SketchbookFailure,
   SketchbookGenerateResult,
   SketchbookLinks,
@@ -37,6 +38,14 @@ import { revealPane } from "./modes.ts";
 const AGENT_WIDTH = 480;
 
 /** Where an agent starts: a provider, or a session already started for it (to pick its model). */
+/** A request the person takes to the chat their sketchbook began in. */
+interface ChatHandoff {
+  prompt: string;
+  unconfirmed: boolean;
+  /** The request waiting in the chat's own view for the person to press Send there. */
+  waiting: { id: string; request: string } | null;
+}
+
 /** The sketchbook stage: the design's sketchbooks, the open one, the image models. */
 export interface SketchbookSlice {
   /** Every sketchbook, the most recently changed first; null until read. */
@@ -106,6 +115,7 @@ export interface SketchbookSlice {
    * open. The picker dialog reads it.
    */
   sketchbookAsk: string | null;
+  sketchbookChatHandoff: ChatHandoff | null;
   /**
    * The cards a waiting ask goes with, when it isn't about the open sketchbook
    * (a Restyle or Recompose from a frame); null sends the sketchbook's card.
@@ -117,7 +127,12 @@ export interface SketchbookSlice {
    * session when one is open; otherwise the person picks an agent first. The
    * message is one line: the sketchbook card sent with it carries the rest.
    */
-  askSketchbookAgent(text: string, cards?: AgentContextCard[] | null): Promise<void>;
+  askSketchbookAgent(
+    text: string,
+    cards?: AgentContextCard[] | null,
+    /** Taken back if the person dismisses the ask before any agent has it: the step it moved, say. */
+    undo?: () => Promise<void>,
+  ): Promise<void>;
   /**
    * Ask an agent for work on the boards (Restyle, Recompose): in the session
    * of the sketchbook the card names when it is running, else the one open in
@@ -130,7 +145,8 @@ export interface SketchbookSlice {
   sketchbookLinks: SketchbookLinks | null;
   loadSketchbookLinks(): Promise<void>;
   /** Start an agent in the Agent tab on `text`, and show the tab. */
-  runSketchbookAgent(start: AgentLaunch, text: string): Promise<boolean>;
+  runSketchbookAgent(start: AgentLaunch | null, text: string): Promise<boolean>;
+  finishSketchbookAsk(): Promise<void>;
   cancelSketchbookAsk(): void;
   /**
    * Hand the kept directions to the agent to design screens from, then show
@@ -172,6 +188,8 @@ let visit = 0;
 let deleting: string | null = null;
 /** A build waiting on the person to pick an agent: its board is shown once one starts. */
 let buildBoardAfterPick: string | null = null;
+/** What a waiting ask changed before it was sent, put back if the person dismisses it. */
+let undoIfDismissed: (() => Promise<void>) | null = null;
 /** An agent that is mid-turn, or about to be: its conversation stays on screen. */
 const WORKING = new Set(["starting", "running", "awaiting-approval"]);
 
@@ -186,6 +204,9 @@ function newBuildBoard(before: SketchbookFile, after: SketchbookFile): string | 
   const had = new Set(Object.values(before.buildBoards));
   return made.find((b) => !had.has(b));
 }
+
+/** How often the canvas asks whether a request waiting in the chat was sent. */
+const PRESS_POLL_MS = 1000;
 
 /** A Build this canvas started, which shows its own board. */
 let buildingHere = false;
@@ -271,6 +292,36 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
     });
   }
 
+  /** Close the ask once the person sends it from the chat; if the chat's view goes, leave them the copy. */
+  async function followPress(waiting: NonNullable<ChatHandoff["waiting"]>) {
+    const current = () => get().sketchbookChatHandoff?.waiting === waiting;
+    while (current()) {
+      await new Promise((resolve) => setTimeout(resolve, PRESS_POLL_MS));
+      if (!current()) return;
+      const answer = await sketchbook
+        .chatRequest(waiting.id, waiting.request)
+        .catch(() => ({ status: "press" as const }));
+      if (!current() || answer.status === "press") continue;
+      if (answer.status === "sent") {
+        pushToast({ kind: "success", message: "Request passed to the Sketchbook chat." });
+        await get().finishSketchbookAsk();
+      } else {
+        set((s) => ({
+          sketchbookChatHandoff: s.sketchbookChatHandoff && {
+            ...s.sketchbookChatHandoff,
+            waiting: null,
+          },
+        }));
+      }
+    }
+  }
+
+  /** The ask is settled another way: the chat must not offer to send it too. */
+  function withdrawWaiting() {
+    const waiting = get().sketchbookChatHandoff?.waiting;
+    if (waiting) void sketchbook.chatRequest(waiting.id, waiting.request, true).catch(() => {});
+  }
+
   /**
    * Run a draw with its tiles marked busy until the server reports it
    * (`refreshSketchbook` then hands them to its `pending`).
@@ -315,6 +366,7 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
     sketchbookBusy: {},
     sketchbookPaneWidth: null,
     sketchbookAsk: null,
+    sketchbookChatHandoff: null,
     sketchbookAskCards: null,
     sketchbookLinks: null,
 
@@ -508,15 +560,59 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
       else await get().askSketchbookAgent(text);
     },
 
-    async askSketchbookAgent(text, cards = null) {
-      set({ sketchbookAskCards: cards });
-      const session = liveAgentSession(get());
+    async askSketchbookAgent(text, cards = null, undo) {
+      undoIfDismissed = null;
+      const state = get();
+      const book = cards ? null : state.sketchbook;
+      const inChat = book?.sketchbook.startedInChat ? book : null;
+      const session = liveAgentSession(
+        inChat ? { ...state, agentActiveSessionId: inChat.sketchbook.agentSession } : state,
+      );
+      if (inChat && !session) {
+        const mine = visit;
+        const prompt = `${text}\n\nVelloo sketchbook ${inChat.id}. Read it with get_sketchbook first.`;
+        const { status, request }: SketchbookChatResult = await sketchbook
+          .continueInChat(inChat.id, prompt)
+          .catch(() => ({ status: "unconfirmed" as const }));
+        if (mine !== visit) {
+          // The person moved on: no dialog over another page, but an unsent request is said.
+          if (status !== "sent") {
+            pushToast({
+              kind: "info",
+              message:
+                status === "press"
+                  ? "Your sketchbook request is waiting in the chat. Press Send to chat there."
+                  : "Your sketchbook request didn't reach the chat.",
+            });
+          }
+          return;
+        }
+        if (status === "sent") {
+          pushToast({ kind: "success", message: "Request sent to the Sketchbook chat." });
+          return;
+        }
+        undoIfDismissed = undo ?? null;
+        const waiting = status === "press" && request ? { id: inChat.id, request } : null;
+        set({
+          sketchbookAsk: text,
+          sketchbookAskCards: null,
+          sketchbookChatHandoff: { prompt, unconfirmed: status === "unconfirmed", waiting },
+        });
+        if (waiting) void followPress(waiting);
+        return;
+      }
+
+      set({ sketchbookAskCards: cards, sketchbookChatHandoff: null });
       if (!session) {
         if (get().agentProviders === null) await get().loadAgent();
+        undoIfDismissed = undo ?? null;
         set({ sketchbookAsk: text });
         return;
       }
       set({ sketchbookAsk: null });
+      if (state.agentActiveSessionId !== session) {
+        await get().selectAgentSession(session, { follow: false });
+      }
       showAgent();
       await send(session, text);
     },
@@ -553,26 +649,36 @@ export const createSketchbookSlice: StateCreator<CanvasState, [], [], Sketchbook
     },
 
     async runSketchbookAgent(start, text) {
-      set({ sketchbookAsk: null });
       showAgent();
       const before = get().agentActiveSessionId;
-      await get().launchAgent(start);
+      if (start) await get().launchAgent(start);
       const session = liveAgentSession(get());
       // A start that failed leaves whatever session was open before: never send it this.
-      const started = start.session ?? (session !== before ? session : null);
-      if (!session || session !== started) return false;
+      const chosen = start ? (start.session ?? (session !== before ? session : null)) : before;
+      if (!session || session !== chosen) return false;
       await send(session, text);
+      await get().finishSketchbookAsk();
+      return true;
+    },
+
+    async finishSketchbookAsk() {
+      undoIfDismissed = null;
+      withdrawWaiting();
+      set({ sketchbookAsk: null, sketchbookChatHandoff: null, sketchbookAskCards: null });
       const board = buildBoardAfterPick;
       buildBoardAfterPick = null;
       if (board) await showBuild(board);
-      return true;
     },
 
     cancelSketchbookAsk() {
       buildBoardAfterPick = null;
+      const undo = undoIfDismissed;
+      undoIfDismissed = null;
+      withdrawWaiting();
+      if (undo) void undo().catch((err) => toastError(err, "Could not go back a step"));
       const asked = get().sketchbookAsk;
       const decides = get().sketchbook?.sketchbook.agentDecides;
-      set({ sketchbookAsk: null, sketchbookAskCards: null });
+      set({ sketchbookAsk: null, sketchbookChatHandoff: null, sketchbookAskCards: null });
       // "Decide for me" with no agent picked: nobody is deciding, so the choices stay the person's.
       if (decides && asked === decideForMe(decides.maxCredits)) {
         void get()

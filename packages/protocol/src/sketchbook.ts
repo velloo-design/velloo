@@ -173,6 +173,30 @@ export const TOP_INSPIRATION_KINDS = {
 /** The kinds the mocks step draws, so the inspiration step leaves them out. */
 export const MOCK_KINDS: readonly string[] = ["mock", "mobile"];
 
+export const SketchbookChatBodySchema = z.strictObject({
+  id: z.string().min(1).max(80),
+  text: z.string().trim().min(1).max(12000),
+});
+
+/**
+ * `press`: the chat takes a message only from a press in its own view (Claude
+ * Desktop), so the request waits there under a button until the person sends it.
+ */
+export type SketchbookChatStatus = "sent" | "press" | "unavailable" | "unconfirmed" | "busy";
+
+/** `request` names the one waiting, when the status is `press`. */
+export interface SketchbookChatResult {
+  status: SketchbookChatStatus;
+  request?: string;
+}
+
+/** Ask after a request that waits for a press, or take it back. */
+export const SketchbookChatRequestBodySchema = z.strictObject({
+  id: z.string().min(1).max(80),
+  request: z.string().uuid(),
+  withdraw: z.boolean().optional(),
+});
+
 export const UpdateSketchbookBodySchema = z.object({
   stage: SketchbookStageSchema.optional(),
   name: z.string().max(120).optional(),

@@ -54,7 +54,7 @@ ${BASE_CSS}
 <script>
 ${BRIDGE_JS}
 const BASE_MS = 2000, MAX_MS = 15000;
-const state = { id: null, version: null, data: null, timer: null, delay: BASE_MS, dark: false, open: null, busy: false, note: null, form: {} };
+const state = { id: null, chatKey: null, version: null, data: null, timer: null, delay: BASE_MS, dark: false, open: null, busy: false, note: null, asked: null, told: null, form: {} };
 
 /** An element with its properties and children; text only ever goes in as text. */
 function h(tag, props, ...children) {
@@ -185,6 +185,22 @@ function decideRow() {
     } }, "Decide for me"));
 }
 
+/** Something asked on the canvas that this chat takes only from a press here. */
+function askedPanel() {
+  const { id, text } = state.asked, book = state.id, chatKey = state.chatKey;
+  const go = h("button", { className: "primary", onclick: () => {
+    // Named before the answer, so a redraw meanwhile can't offer it a second time.
+    go.disabled = true; state.told = id;
+    tell(text).then(() => {
+      state.asked = null; state.note = null;
+      callTool("sketchbook_view_state", { id: book, chatKey, chatReceipt: { id, delivered: true } }).catch(() => {});
+      draw(); say("Passed to the chat. If it's in the message box, send it from there.");
+    }, (err) => { state.note = "The chat didn't take the message: " + err.message; state.told = null; draw(); });
+  } }, "Send to chat");
+  return h("div", { id: "asked", className: "panel row", role: "group", "aria-label": "Asked on the canvas" },
+    h("p", { className: "grow" }, h("strong", {}, "You asked on the canvas: "), text.split("\\n\\n")[0]), go);
+}
+
 function decidingPanel(d) {
   const c = d.deciding;
   return h("div", { className: "panel row" }, h("p", { className: "grow" }, h("strong", {}, "Your agent is deciding. "), c.maxCredits === 0 ? "It draws no paid images." : c.spentCredits.toLocaleString("en-US") + " of " + credits(c.maxCredits) + " used."),
@@ -267,6 +283,7 @@ function draw() {
   $("title").textContent = d.name;
   $("scheme").hidden = Boolean(d.keepsLook) || !d.directions.some((x) => x.ready);
   $("main").replaceChildren(...[
+    state.asked ? askedPanel() : null,
     d.deciding ? decidingPanel(d) : null, briefPanel(d),
     d.brief && !d.deciding && d.directions.length === 0 ? (d.stage === "brief" ? proposeBar(d) : h("p", { className: "muted" }, "Your agent is proposing " + count(d.directionCount, "direction") + ".")) : null,
     d.directions.length ? h("div", { id: "cards" }, d.directions.flatMap((x) => state.open && state.open.dir === x.id ? [card(d, x), viewer()] : [card(d, x)])) : null,
@@ -278,32 +295,46 @@ function draw() {
 }
 function take(r) { if (r.unchanged) return false; state.data = r; state.version = r.version; return true; }
 
-function schedule(ms) { clearTimeout(state.timer); if (!document.hidden && state.id) state.timer = setTimeout(refresh, ms); }
+/** A view the canvas can reach through goes on asking while hidden: the canvas is what covers it. */
+const resting = () => document.hidden && !state.chatKey;
+function schedule(ms) { clearTimeout(state.timer); if (!resting() && state.id) state.timer = setTimeout(refresh, ms); }
 async function refresh() {
   if (!state.id || state.busy) return;
   try {
-    const r = await callTool("sketchbook_view_state", { id: state.id, ...(state.version ? { since: state.version } : {}) });
+    const id = state.id, chatKey = state.chatKey;
+    const args = { id, ...(state.version ? { since: state.version } : {}), ...(chatKey ? { chatKey } : {}) };
+    const r = await callTool("sketchbook_view_state", args);
+    if (id !== state.id || chatKey !== state.chatKey) return;
+    const asked = r.chatRequest && r.chatRequest.press && r.chatRequest.id !== state.told ? r.chatRequest : null;
+    const moved = (asked && asked.id) !== (state.asked && state.asked.id);
+    state.asked = asked;
+    if (r.chatRequest && !r.chatRequest.press && chatKey) {
+      // Polling goes on while the host holds the message, so the relay still sees this view live.
+      const request = r.chatRequest.id;
+      void tell(r.chatRequest.text).then(() => true, () => false).then((delivered) =>
+        callTool("sketchbook_view_state", { id, chatKey, chatReceipt: { id: request, delivered } }).catch(() => {}));
+    }
     const back = $("dot").className !== "dot live";
     $("dot").className = "dot live";
     if (state.busy) return;
     // After a call that failed, say Live again even when nothing else changed.
-    if (take(r) || (back && state.data)) { state.delay = BASE_MS; draw(); }
+    if (take(r) || ((back || moved) && state.data)) { state.delay = BASE_MS; draw(); }
     else state.delay = state.data && state.data.pending.length ? BASE_MS : Math.min(MAX_MS, state.delay * 1.5);
   } catch (err) { $("dot").className = "dot"; say(err.message, true); state.delay = MAX_MS; }
-  schedule(state.delay);
+  schedule(state.chatKey ? BASE_MS : state.delay);
 }
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); else clearTimeout(state.timer); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); else if (resting()) clearTimeout(state.timer); });
 $("scheme").onclick = () => { state.dark = !state.dark; $("scheme").setAttribute("aria-pressed", String(state.dark)); draw(); };
 new ResizeObserver(() => notify("ui/notifications/size-changed", { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight })).observe(document.documentElement);
 
 handlers["ui/notifications/tool-result"] = (p) => {
   if (p && p.isError) return say(errorText(p) || "The sketchbook couldn't be shown.", true);
-  const id = p && p.structuredContent && p.structuredContent.id;
-  if (!id || id === state.id) return;
-  Object.assign(state, { id, version: null, data: null, open: null, form: {}, delay: BASE_MS });
+  const { id, chatKey = null } = (p && p.structuredContent) || {};
+  if (!id || (id === state.id && chatKey === state.chatKey)) return;
+  Object.assign(state, { id, chatKey, version: null, data: null, open: null, asked: null, form: {}, delay: BASE_MS });
   refresh();
 };
 handlers["ui/notifications/host-context-changed"] = applyContext;
-handlers["ui/resource-teardown"] = () => { clearTimeout(state.timer); state.id = null; return {}; };
+handlers["ui/resource-teardown"] = () => { clearTimeout(state.timer); state.id = null; state.chatKey = null; return {}; };
 connect("velloo-sketchbook-view");
 </script></body></html>`;

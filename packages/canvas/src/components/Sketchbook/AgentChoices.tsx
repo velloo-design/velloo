@@ -22,6 +22,7 @@ import {
   ItemMedia,
   ItemTitle,
 } from "../ui/item.tsx";
+import { SketchbookChatDialog } from "./SketchbookChatDialog.tsx";
 
 /**
  * An agent outside the canvas gets no sketchbook card with the message, so
@@ -180,8 +181,25 @@ export function AgentPickerDialog() {
   const prompt = useCanvas((s) => s.sketchbookAsk);
   const cancel = useCanvas((s) => s.cancelSketchbookAsk);
   const run = useCanvas((s) => s.runSketchbookAgent);
-  const ask = useCanvas((s) => s.askSketchbookAgent);
+  const finish = useCanvas((s) => s.finishSketchbookAsk);
   const cards = useCanvas((s) => s.sketchbookAskCards);
+  const handoff = useCanvas((s) => s.sketchbookChatHandoff);
+  const pick = async (start: AgentLaunch | null) => {
+    if (prompt) await run(start, prompt);
+  };
+  if (prompt && handoff) {
+    return (
+      <SketchbookChatDialog
+        key={handoff.prompt}
+        prompt={handoff.prompt}
+        unconfirmed={handoff.unconfirmed}
+        waiting={handoff.waiting !== null}
+        cancel={cancel}
+        finish={finish}
+        agentChoices={<AgentChoices prompt={prompt} onPick={pick} />}
+      />
+    );
+  }
   return (
     <Dialog open={prompt !== null} onOpenChange={(open) => (open ? null : cancel())}>
       <DialogContent className="sm:max-w-md">
@@ -191,15 +209,7 @@ export function AgentPickerDialog() {
             It starts in the Agent tab, beside the {cards ? "board" : "sketchbook"}.
           </DialogDescription>
         </DialogHeader>
-        {prompt ? (
-          <AgentChoices
-            prompt={prompt}
-            onPick={async (start) => {
-              if (start) await run(start, prompt);
-              else await ask(prompt, cards);
-            }}
-          />
-        ) : null}
+        {prompt ? <AgentChoices prompt={prompt} onPick={pick} /> : null}
       </DialogContent>
     </Dialog>
   );

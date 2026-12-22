@@ -172,6 +172,8 @@ Board notes carrying markdown-lite guidance — tour steps, review remarks, hand
 
 ### The sketchbook
 
+For a sketchbook started through MCP, canvas requests go to its originating chat when the host supplies a matching conversation ID and its inline sketchbook view is connected. A host that names no conversation (Claude Desktop) is reached through the view its agent showed last. Where the host accepts a chat message only after a press in the view, as Claude Desktop does, the request waits in the view under **Send to chat**. Otherwise **Continue in chat** offers a browser draft where supported and a copyable request with the sketchbook ID. **Use Agent tab** lets the person choose a local session instead.
+
 A design's look explored in images before it is built (`sketchbooks/<id>.json`, images under `assets/sketchbook/<id>/`; guide `velloo://guide/sketchbook`). The agent writes the brief and the directions and designs screens from the directions the person keeps; the person narrows everything, on the canvas's sketchbook stage (`?view=sketchbook`) or by saying so in the chat.
 
 | Tool | Args |

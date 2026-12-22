@@ -22,6 +22,7 @@ import type { LocalCommentsService } from "../local-comments.ts";
 import type { MutationContext } from "../mutations/index.ts";
 import { buildingBlocks } from "../repo/catalog.ts";
 import { requestIsLocal } from "../security.ts";
+import { sketchbookChatFor } from "../sketchbook/chat.ts";
 import type { TailwindJit } from "../styles/tailwind-jit.ts";
 import { type JavaScriptTheme, javaScriptTheme } from "../theme/theme-source.ts";
 import { MCP_SERVER_INFO } from "../version.ts";
@@ -433,9 +434,13 @@ export function buildMcpServer(ctx: MutationContext, opts: SessionServerOptions)
   registerCommentTools(mcp, comments);
   // Hosted generation: quota/feature failures return actionable messages.
   registerGenerateTools(mcp, ctx, cloud ?? { url: "" });
+  const chat = !inCanvas && opts.rendersApps ? sketchbookChatFor(ctx.folder).session() : undefined;
+  if (chat) mcp.server.onclose = chat.close;
   registerSketchbookTools(mcp, ctx, cloud, {
     canvasUrl: assetOrigin && trimTrailingSlashes(assetOrigin),
     inline: opts.rendersApps === true,
+    inCanvas,
+    chat,
   });
   registerLookTools(mcp, ctx);
   registerPublishTools(
@@ -459,6 +464,7 @@ export function buildMcpServer(ctx: MutationContext, opts: SessionServerOptions)
       canvasBundler,
       assetOrigin && trimTrailingSlashes(assetOrigin),
       opts.findBrowser ?? chromiumExecutable,
+      chat,
     );
     registerScreenViewApp(
       mcp,
