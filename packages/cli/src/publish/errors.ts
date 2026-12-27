@@ -6,6 +6,8 @@ import {
   describeCloudError,
   PROTECTED_SHARES_UNAVAILABLE,
 } from "@velloo/protocol";
+import { describeUncovered, type UncoveredComponent } from "@velloo/protocol/publish-coverage";
+import { chromiumInstallCmd } from "@velloo/renderer";
 import { vellooCommand } from "@velloo/renderer/velloo-command";
 
 /**
@@ -31,6 +33,8 @@ export type PublishError =
   | { kind: "BundleInvalid"; detail: string }
   /** The bundle won't fit what the cloud said one publish may hold. */
   | { kind: "OverLimit"; detail: string }
+  /** The share would show frames where the app's own components should be. */
+  | { kind: "ComponentsNotRendered"; uncovered: UncoveredComponent[]; browserMissing: boolean }
   /** `--team` matched no team, or more than one. */
   | { kind: "TeamNotFound"; requested: string }
   | { kind: "TeamAmbiguous"; requested: string }
@@ -63,6 +67,14 @@ export const bundleInvalid = (detail: string): ErrorOf<PublishError, "BundleInva
 export const overLimit = (detail: string): ErrorOf<PublishError, "OverLimit"> => ({
   kind: "OverLimit",
   detail,
+});
+export const componentsNotRendered = (
+  uncovered: UncoveredComponent[],
+  browserMissing: boolean,
+): ErrorOf<PublishError, "ComponentsNotRendered"> => ({
+  kind: "ComponentsNotRendered",
+  uncovered,
+  browserMissing,
 });
 export const teamNotFound = (requested: string): ErrorOf<PublishError, "TeamNotFound"> => ({
   kind: "TeamNotFound",
@@ -125,6 +137,12 @@ export function describePublishError(error: PublishError): string {
       return `the selected boards have no screens.${unplacedHint(error.unplaced)}`;
     case "OverLimit":
       return error.detail;
+    case "ComponentsNotRendered":
+      return `${describeUncovered(error.uncovered)}. Nothing was uploaded. ${
+        error.browserMissing
+          ? `Publishing draws them in Velloo's browser, which isn't installed: run \`${chromiumInstallCmd()}\` and publish again.`
+          : "Ask your agent to run component_status on those screens: it says what stopped each one. Fix that, or give a component that can't render here a proxy snippet, and publish again."
+      }`;
     case "BundleInvalid":
       return `velloo built an invalid design bundle and did not upload it: ${error.detail}. This is a bug — please report it.`;
     case "TeamNotFound":

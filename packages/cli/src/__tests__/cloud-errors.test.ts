@@ -23,6 +23,18 @@ const CLOUD_SAMPLES: CloudError[] = [
 ];
 
 const PUBLISH_ONLY_SAMPLES: PublishError[] = [
+  {
+    kind: "ComponentsNotRendered",
+    uncovered: [
+      {
+        screenId: "home",
+        screenName: "Home",
+        component: "StatCard",
+        reason: "not-captured",
+      },
+    ],
+    browserMissing: true,
+  },
   { kind: "CloudUnhealthy", detail: "database probe failed" },
   { kind: "NoScreens", root: "/tmp/design" },
   { kind: "NoBoardScreens", unplaced: [] },
