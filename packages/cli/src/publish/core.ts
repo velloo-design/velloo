@@ -394,9 +394,7 @@ export function publishableTeams(teams: readonly CloudTeam[]): CloudTeam[] {
  *   team, otherwise the user has to pick (the cloud refuses to guess).
  */
 export type PublishTeamResolution =
-  | { kind: "personal" }
-  | { kind: "team"; team: CloudTeam }
-  | { kind: "choose"; teams: CloudTeam[] };
+  { kind: "personal" } | { kind: "team"; team: CloudTeam } | { kind: "choose"; teams: CloudTeam[] };
 
 export function resolvePublishTeam(
   teams: readonly CloudTeam[],

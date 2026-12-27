@@ -43,10 +43,10 @@
     "release:notes": "bun scripts/release-notes.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.9",
+    "@biomejs/biome": "2.6.11",
     "@happy-dom/global-registrator": "21.0.4",
     "@types/bun": "1.4.5",
-    "knip": "6.50.0",
+    "knip": "6.57.0",
     "typescript": "7.0.2"
   },
   "overrides": {

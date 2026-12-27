@@ -15,8 +15,7 @@ export type McpSurfaceSelection = {
 export const DEFAULT_MCP_SURFACE: McpSurfaceSelection = { mode: "guided" };
 
 export type SurfaceParseResult =
-  | { ok: true; selection: McpSurfaceSelection }
-  | { ok: false; error: string };
+  { ok: true; selection: McpSurfaceSelection } | { ok: false; error: string };
 
 /**
  * Workflow profiles are gone: their allow-lists amputated operations their own

@@ -31,13 +31,7 @@ export type LibrarySource = "binary" | "in-repo" | "cache";
  * `sketchbook`, `sample` and `blank`; `scan` remains for `--start=scan` (legacy multi-route).
  */
 export type InitialContent =
-  | "sample"
-  | "blank"
-  | "scan"
-  | "redesign-screen"
-  | "component"
-  | "custom"
-  | "sketchbook";
+  "sample" | "blank" | "scan" | "redesign-screen" | "component" | "custom" | "sketchbook";
 
 /** What `scan` detected about the host app — surfaced to the user and the agent handoff. */
 export interface DetectedHost {

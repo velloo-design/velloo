@@ -29,8 +29,7 @@ export type NodeIdentity<Entry = unknown> =
  * inline lowering that reads the node's props, then a static registry).
  */
 export type LibraryLookup<Entry> =
-  | Readonly<Record<string, Entry>>
-  | ((ref: string, node: ComponentNode) => Entry | undefined);
+  Readonly<Record<string, Entry>> | ((ref: string, node: ComponentNode) => Entry | undefined);
 
 export interface NodeIdentityContext<Entry> {
   extensions?: Readonly<Record<string, Extension>> | undefined;

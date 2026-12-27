@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@cloudflare/blindrsa-ts": "0.4.6",
-    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@tailwindcss/node": "4.3.5",
     "@tailwindcss/oxide": "4.3.5",
     "@velloo/codegen": "workspace:*",
@@ -36,9 +36,9 @@
   "devDependencies": {
     "@types/culori": "4.0.1",
     "@types/pngjs": "6.0.5",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "pdf-lib": "1.17.1",
-    "playwright-core": "1.65.2",
+    "playwright-core": "1.66.1",
     "pngjs": "7.0.0",
     "react": "19.3.1"
   }

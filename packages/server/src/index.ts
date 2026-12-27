@@ -77,8 +77,7 @@ import {
  * stdin/stdout, so the process must be agent-spawned and keep stdout clean.
  */
 export type McpTransportOptions =
-  | { transport: "http"; port?: number | undefined }
-  | { transport: "stdio" };
+  { transport: "http"; port?: number | undefined } | { transport: "stdio" };
 
 export interface ServerOptions {
   folder: string;

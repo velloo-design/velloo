@@ -21,9 +21,7 @@ export type { DeviceLoginResult } from "@velloo/protocol";
  * trusting the local credential rather than pretending it's dead.
  */
 export type AccountLookup =
-  | { status: "ok"; account: CloudAccount }
-  | { status: "rejected" }
-  | { status: "unreachable" };
+  { status: "ok"; account: CloudAccount } | { status: "rejected" } | { status: "unreachable" };
 
 /**
  * Ask `cloudUrl` who a token belongs to (`GET /v1/me`) — email plus the

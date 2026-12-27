@@ -6,8 +6,7 @@ import { Spinner } from "../ui/spinner.tsx";
 
 /** What an agent said about its models when asked ahead of a start. */
 export type ModelChoiceState =
-  | { state: "loading" }
-  | { state: "ready"; models: AgentModelOption[]; model: string | undefined };
+  { state: "loading" } | { state: "ready"; models: AgentModelOption[]; model: string | undefined };
 
 /**
  * The model a new session starts on, before it has one: a quiet "Default

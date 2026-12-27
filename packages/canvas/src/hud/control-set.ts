@@ -212,9 +212,7 @@ const TRACKING_CHOICES: readonly Choice[] = [
 
 /** A theme colour slot is either a bare CSS colour or a DEFAULT/foreground pair. */
 type ColorSlot =
-  | string
-  | { DEFAULT?: string | undefined; foreground?: string | undefined }
-  | undefined;
+  string | { DEFAULT?: string | undefined; foreground?: string | undefined } | undefined;
 
 /**
  * The CSS colour a style token actually paints, read from the *design* theme.

@@ -39,8 +39,7 @@ export interface JsxIssue {
 }
 
 export type CompileJsxResult =
-  | { ok: true; node: Node; notes: string[] }
-  | { ok: false; issues: JsxIssue[] };
+  { ok: true; node: Node; notes: string[] } | { ok: false; issues: JsxIssue[] };
 
 type Attribute = SourceAttribute;
 type Element = SourceElement;
