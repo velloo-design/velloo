@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { createProvider as createNoneProvider } from "@velloo/provider-none";
 import { createProvider as createUpstreamProvider } from "@velloo/provider-shadcn-upstream";
 import type { CanvasBundler } from "../../../live/canvas-bundler.ts";

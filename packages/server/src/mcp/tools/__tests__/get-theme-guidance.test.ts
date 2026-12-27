@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { testContext } from "../../../testing/design-folder.ts";
 import { registerDiscoveryTools } from "../discovery.ts";
 import type { McpResult } from "../result.ts";

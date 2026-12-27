@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
+import { wrapRegisterTool } from "./register-tool.ts";
 
 /**
  * Off-by-default agent↔Velloo call recorder. Gated behind the `VELLOO_TRACE`
@@ -324,9 +325,7 @@ export function createTraceRecorder(folderRoot: string): TraceRecorder | null {
  * instance for chaining.
  */
 export function withCallRecording(mcp: McpServer, recorder: TraceRecorder): McpServer {
-  const original = mcp.registerTool.bind(mcp);
-  const patched: typeof original = (name, config, cb) => {
-    const handler = cb as (args: unknown, extra: unknown) => unknown;
+  wrapRegisterTool(mcp, (original) => (name, config, handler) => {
     const wrapped = async (args: unknown, extra: unknown): Promise<unknown> => {
       const sessionId = (extra as { sessionId?: string | undefined } | undefined)?.sessionId;
       // Mark in-flight first, so a handler that hangs (e.g. a stalled
@@ -341,8 +340,7 @@ export function withCallRecording(mcp: McpServer, recorder: TraceRecorder): McpS
         throw err;
       }
     };
-    return original(name, config, wrapped as typeof cb);
-  };
-  (mcp as { registerTool: typeof original }).registerTool = patched;
+    return original(name, config, wrapped);
+  });
   return mcp;
 }

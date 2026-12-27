@@ -2,9 +2,8 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { Client } from "@modelcontextprotocol/client";
+import { InMemoryTransport, McpServer } from "@modelcontextprotocol/server";
 import { createProvider as createShadcnProvider } from "@velloo/shadcn-snapshot";
 import { z } from "zod";
 import { loadDesignFolder } from "../../design-folder.ts";
@@ -272,7 +271,7 @@ describe("error charter", () => {
       // A JSON-RPC input-validation error is the SDK's, not the tool's: the
       // charter here is about the results tools return, and a tool never gets
       // to run when its arguments fail the schema.
-      if (text.startsWith("MCP error -32602")) continue;
+      if (text.startsWith("Input validation error:")) continue;
       checked += 1;
       let parsed: unknown;
       try {

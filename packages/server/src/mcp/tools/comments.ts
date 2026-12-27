@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { CommentStoreError, type LocalCommentsService } from "../../local-comments.ts";
 import { errorResult, jsonResult } from "./result.ts";

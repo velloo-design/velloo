@@ -1,5 +1,6 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { wrapRegisterTool } from "./register-tool.ts";
 
 /**
  * Per-tool behavioural hints (MCP `ToolAnnotations`). A host reads these to
@@ -196,31 +197,25 @@ const FACADE_TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
  * the SDK's handle propagates up unchanged.
  */
 export function applyToolPolicy(mcp: McpServer): void {
-  const original = mcp.registerTool.bind(mcp);
-  const patched: typeof original = (name, config, cb) => {
-    const input = (config as { inputSchema?: unknown }).inputSchema;
+  wrapRegisterTool(mcp, (original) => (name, config, handler) => {
+    const input = config.inputSchema;
     const isRawShape =
       input !== undefined &&
       input !== null &&
       typeof input === "object" &&
       typeof (input as { safeParse?: unknown }).safeParse !== "function";
     const annotations =
-      (config as { annotations?: ToolAnnotations }).annotations ??
+      (config.annotations as ToolAnnotations | undefined) ??
       TOOL_ANNOTATIONS[name] ??
       FACADE_TOOL_ANNOTATIONS[name];
-    // Unavoidable cast: swapping a raw shape for its z.strictObject changes the
-    // SDK's inferred config generic, which no non-generic rewrap can satisfy.
     const finalConfig = {
       ...config,
       ...(isRawShape ? { inputSchema: z.strictObject(input as z.ZodRawShape) } : {}),
       ...(annotations ? { annotations } : {}),
-    } as unknown as Parameters<typeof original>[1];
-    return original(name, finalConfig, cb);
-  };
-  (mcp as { registerTool: typeof original }).registerTool = patched;
+    };
+    return original(name, finalConfig, handler);
+  });
 }
-
-type RawRequestHandler = (request: unknown, extra: unknown) => Promise<unknown>;
 
 /** A tool definition as `tools/list` sends it, minus what tells a model nothing. */
 function leanTool(tool: Record<string, unknown>): Record<string, unknown> {
@@ -267,17 +262,12 @@ function withoutNoise(value: unknown): unknown {
  * Strip from `tools/list` what the SDK puts on every tool and no model reads:
  * the JSON Schema dialect URL on each input and output schema (MCP assumes one
  * when it is absent) and the default `execution`. Some 1,750 tokens of every
- * full-surface session. Call once every tool is registered — the SDK installs
- * its listing handler on the first registration — so this wraps the one place
- * a listing is made, `tools/list_changed` re-lists included.
+ * full-surface session. As middleware it wraps the one place a listing is
+ * made, `tools/list_changed` re-lists included.
  */
 export function leanToolListing(mcp: McpServer): void {
-  const handlers = (mcp.server as unknown as { _requestHandlers?: Map<string, RawRequestHandler> })
-    ._requestHandlers;
-  const original = handlers?.get("tools/list");
-  if (!handlers || !original) throw new Error("leanToolListing: no tools/list handler to wrap");
-  handlers.set("tools/list", async (request, extra) => {
-    const result = (await original(request, extra)) as { tools?: Record<string, unknown>[] };
+  mcp.server.use("tools/list", async (request, ctx, next) => {
+    const result = (await next(request, ctx)) as { tools?: Record<string, unknown>[] };
     return { ...result, tools: (result.tools ?? []).map(leanTool) };
   });
 }

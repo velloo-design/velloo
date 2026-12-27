@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import {
   type GenerateSketchbookBody,
   kindLabel,
@@ -503,7 +503,7 @@ export function registerSketchbookViewApp(
         ? ` On the canvas: ${assetOrigin}/?view=sketchbook&sb=${state.id}`
         : "";
       const chatKey = state.sketchbook.startedInChat
-        ? chat?.show(state.id, sketchbookChatId(request._meta))
+        ? chat?.show(state.id, sketchbookChatId(request.mcpReq._meta))
         : undefined;
       const pictures = (await findBrowser())
         ? ""
@@ -536,7 +536,7 @@ export function registerSketchbookViewApp(
     async ({ id, since, chatKey, chatReceipt }, request) => {
       const result = await stateResult(id, since);
       if (result.isError || !result.structuredContent || !chatKey) return result;
-      const asked = chat?.poll(id, sketchbookChatId(request._meta), chatKey, chatReceipt);
+      const asked = chat?.poll(id, sketchbookChatId(request.mcpReq._meta), chatKey, chatReceipt);
       const more = !asked?.linked
         ? { chatGone: true }
         : asked.request

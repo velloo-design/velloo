@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { screenshotBuffer, screenshotCompareBuffer } from "@velloo/renderer";
 import type { Screen, Viewport } from "@velloo/schema";
 import { z } from "zod";

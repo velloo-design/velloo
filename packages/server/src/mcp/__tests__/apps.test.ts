@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { Client } from "@modelcontextprotocol/client";
+import { InMemoryTransport } from "@modelcontextprotocol/server";
 import type { CommentThreadView } from "@velloo/schema";
 import { withActor } from "../../activity.ts";
 import type { CreateLocalCommentInput, LocalCommentsService } from "../../local-comments.ts";

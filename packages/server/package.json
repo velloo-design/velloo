@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "@cloudflare/blindrsa-ts": "0.4.6",
-    "@modelcontextprotocol/sdk": "1.32.3",
+    "@modelcontextprotocol/client": "2.6.0",
+    "@modelcontextprotocol/server": "2.6.0",
     "@tailwindcss/node": "4.3.5",
     "@tailwindcss/oxide": "4.3.5",
     "@velloo/codegen": "workspace:*",

@@ -1,7 +1,7 @@
 import { beforeEach, expect, test } from "bun:test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { designBoard, type TestContext, testContext } from "../../../testing/design-folder.ts";
 import { registerDiscoveryTools } from "../discovery.ts";
 import { registerLookTools } from "../looks.ts";

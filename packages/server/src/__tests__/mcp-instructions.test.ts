@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import type { StyleChannelKind } from "@velloo/provider";
 import { createProvider as createAntdProvider } from "@velloo/provider-antd";
 import { createProvider as createChakraProvider } from "@velloo/provider-chakra";

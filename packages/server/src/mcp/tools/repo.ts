@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { basename, join, relative, sep } from "node:path";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { type FrameworkAdapter, styleChannelOf } from "@velloo/provider";
 import { captureScreenshot, probeCanvasMount } from "@velloo/renderer";
 import { type ComponentNode, isComponentNode, repoKey, type Screen } from "@velloo/schema";

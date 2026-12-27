@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { isArchived } from "@velloo/schema";
 import { z } from "zod";
 import { type CanvasAuth, LOGGED_OUT } from "../../cloud.ts";

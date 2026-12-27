@@ -1,7 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
-import type { McpServer, RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer, RegisteredTool } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { summarizeIssues, unambiguousRenames } from "./argument-issues.ts";
+import { wrapRegisterTool } from "./register-tool.ts";
 import { leanSchema } from "./tool-policy.ts";
 import { errorResult, jsonResult, type McpContent, type McpResult } from "./tools/result.ts";
 
@@ -236,19 +237,17 @@ export function applyMcpToolSurface(
   selection: McpSurfaceSelection,
   frames?: FrameIndex,
 ): { finish(): void; nativeTools(): ReadonlyMap<string, RegisteredTool> } {
-  const original = mcp.registerTool.bind(mcp);
   const native = new Map<string, RegisteredNative>();
   let registeringNative = true;
 
-  const patched: typeof original = (name, config, cb) => {
-    const registered = original(name, config, cb) as RegisteredNative;
+  wrapRegisterTool(mcp, (original) => (name, config, handler) => {
+    const registered = original(name, config, handler) as RegisteredNative;
     if (registeringNative) {
       native.set(name, registered);
       if (selection.mode !== "full") registered.disable();
     }
     return registered;
-  };
-  (mcp as { registerTool: typeof original }).registerTool = patched;
+  });
 
   const describe = (asked: string): McpResult => {
     const name = currentName(asked) as string;
@@ -827,13 +826,10 @@ type CallParams = { name?: string; arguments?: Record<string, unknown> };
  * check: what it refuses never reaches a handler that could have read it.
  */
 function rewriteCalls(mcp: McpServer, rewrite: (params: CallParams) => CallParams): void {
-  const handlers = (mcp.server as unknown as { _requestHandlers?: Map<string, CallHandler> })
-    ._requestHandlers;
-  const original = handlers?.get("tools/call");
-  if (!handlers || !original) throw new Error("rewriteCalls: no tools/call handler to wrap");
-  handlers.set("tools/call", (request, extra) =>
-    original(request.params ? { ...request, params: rewrite(request.params) } : request, extra),
-  );
+  mcp.server.use("tools/call", (request, ctx, next) => {
+    const params = request.params as CallParams | undefined;
+    return next(params ? { ...request, params: rewrite(params) } : request, ctx);
+  });
 }
 
 /**
@@ -923,11 +919,6 @@ function asObject(value: unknown): Record<string, unknown> | undefined {
     ? (read as Record<string, unknown>)
     : undefined;
 }
-
-type CallHandler = (
-  request: { params?: { name?: string; arguments?: Record<string, unknown> } },
-  extra: unknown,
-) => Promise<unknown>;
 
 function parsed(text: string): unknown {
   try {

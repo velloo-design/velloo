@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { Client } from "@modelcontextprotocol/client";
+import { InMemoryTransport, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import {
   applyMcpToolSurface,
@@ -540,11 +539,8 @@ describe("operation aliases", () => {
     const f = await aliased({ mode: "full" });
     try {
       expect((await f.client.listTools()).tools.map((tool) => tool.name)).toEqual(["get_theme"]);
-      const read = await f.client.callTool({
-        name: "get_look",
-        arguments: { name: "Park poster" },
-      });
-      expect(read.isError).toBe(true);
+      const read = f.client.callTool({ name: "get_look", arguments: { name: "Park poster" } });
+      await expect(read).rejects.toMatchObject({ code: -32602 });
     } finally {
       await f.close();
     }
