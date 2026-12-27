@@ -12,7 +12,8 @@
   "scripts": {
     "postinstall": "bun packages/shadcn-snapshot/build.ts && bun scripts/install-git-hooks.ts",
     "build": "bun --filter='*' run build",
-    "typecheck": "tsc -b && tsc -p tsconfig.scripts.json",
+    "typecheck": "bun check --no-script && bun check --no-script -p tsconfig.scripts.json",
+    "types:build": "tsc -b",
     "lint": "biome check .",
     "lint:fix": "biome check --write .",
     "vendor": "bun scripts/vendor-shadcn/cli.ts",

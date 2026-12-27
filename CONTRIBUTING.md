@@ -61,7 +61,7 @@ git config core.hooksPath .githooks
 Run these and make sure they pass:
 
 ```bash
-bun run typecheck     # tsc -b, then tsconfig.scripts.json (scripts/, build.ts)
+bun run typecheck     # bun check: the workspace, then tsconfig.scripts.json (scripts/, build.ts)
 bun run lint          # biome check .
 bun run lint:dead     # knip — unused files, exports, dependencies
 bun run test          # bun test --parallel
