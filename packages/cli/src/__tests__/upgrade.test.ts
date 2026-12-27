@@ -159,6 +159,6 @@ describe("upgradeFolder", () => {
     const config = JSON.parse(await readFile(configPath, "utf8"));
     config.schemaVersion = CURRENT_SCHEMA_VERSION + 1;
     await writeFile(configPath, JSON.stringify(config));
-    expect(upgradeFolder(root)).rejects.toThrow(/newer than this velloo/);
+    await expect(upgradeFolder(root)).rejects.toThrow(/newer than this velloo/);
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { CaptureManifest, DomExtract } from "@velloo/renderer";
 import { pngSize } from "@velloo/renderer";
+import { PNG } from "pngjs";
 import { storedCaptureDom, storedCaptureRaster } from "../compare-to-url.ts";
 
 const FULL_PAGE = Buffer.from(
@@ -43,7 +44,8 @@ describe("storedCaptureRaster", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(pngSize(result.png)).toEqual({ width: 10, height: 10 });
-    expect(result.png).toEqual(VIEWPORT_AT_Y_10);
+    // Pixels, not bytes: two zlibs compress the same picture differently.
+    expect(PNG.sync.read(result.png).data).toEqual(PNG.sync.read(VIEWPORT_AT_Y_10).data);
   });
 
   test("a viewport-only capture cannot masquerade as a full-page reference", () => {

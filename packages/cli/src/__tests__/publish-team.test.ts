@@ -137,7 +137,7 @@ describe("the team a destination lands in", () => {
   });
 
   test("without a terminal, it names the teams and --team", async () => {
-    expect(
+    await expect(
       publishTeamFor({
         resolution: choose,
         destination: { mode: "new" },
@@ -151,7 +151,7 @@ describe("the team a destination lands in", () => {
   });
 
   test("cancelling the team prompt cancels the publish", async () => {
-    expect(
+    await expect(
       publishTeamFor({
         resolution: choose,
         destination: { mode: "new" },

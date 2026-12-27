@@ -260,6 +260,10 @@ const result = await Bun.build({
   splitting: true,
   naming: { chunk: "chunk-[hash].[ext]", asset: "assets/[name]-[hash].[ext]" },
   minify: { whitespace: true, syntax: true, identifiers: false },
+  // React's production build throws "Minified React error #399" where its
+  // development build says what is wrong with which element, and the render
+  // guard hands that message to people and agents as it is.
+  development: true,
   plugins: [externalizeRuntimeDeps],
   define: {
     __VELLOO_BUILD_VERSION__: JSON.stringify(BUILD_VERSION),
@@ -299,6 +303,11 @@ const MUST_BE_INLINED = [
   "@modelcontextprotocol/client",
 ];
 const chunkNames = readdirSync(distDir).filter((f) => /^chunk-.*\.js$/.test(f));
+for (const f of ["cli.js", ...chunkNames]) {
+  if (readFileSync(join(distDir, f), "utf8").includes("Minified React error")) {
+    throw new Error(`${f} bundles React's production build — its render errors are unreadable`);
+  }
+}
 // Imported sample images live in assets/. JavaScript still stays flat.
 // Flat-layout guard (see the naming comment above): a chunk in a subdirectory
 // shifts import.meta.url and breaks every `<here>/…` asset resolution.
