@@ -6,6 +6,7 @@ import type { HostApp } from "@velloo/schema";
 import type { BunPlugin } from "bun";
 import { resolveInHost } from "../host-resolve.ts";
 import { localDesignOf, resolveAppPath } from "../project-location.ts";
+import { buildWithHostStyles, hostStylesheetPlugin } from "../styles/host-stylesheet-plugin.ts";
 
 /**
  * The reusable component-bundling primitive. Given a host root, a set of
@@ -32,7 +33,7 @@ import { localDesignOf, resolveAppPath } from "../project-location.ts";
  * per-component fallback.
  */
 export function buildHostSource(config: Bun.BuildConfig): Promise<Bun.BuildOutput> {
-  return Bun.build({ ...config, ...NO_MACROS });
+  return buildWithHostStyles(() => Bun.build({ ...config, ...NO_MACROS }));
 }
 const NO_MACROS = { macros: false };
 
@@ -466,7 +467,7 @@ export async function bundleComponents(opts: {
       sourcemap: "none",
       define: { "process.env.NODE_ENV": '"production"' },
       banner: PROCESS_SHIM,
-      plugins: [aliasPlugin(hostRoot, aliases)],
+      plugins: [aliasPlugin(hostRoot, aliases), hostStylesheetPlugin()],
     });
   } catch (err) {
     // Bun ≥1.2 throws an AggregateError instead of returning success: false —
