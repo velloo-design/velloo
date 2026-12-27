@@ -2,11 +2,12 @@ import { readFile } from "node:fs/promises";
 import { relative } from "node:path";
 import type { CloudUploadKind } from "@velloo/protocol/cloud-design";
 import type { ComponentProvider } from "@velloo/provider";
-import type { Node } from "@velloo/schema";
+import { type Node, parseRepoKey } from "@velloo/schema";
 import type { DesignFolder } from "../design-folder.ts";
 import { designSystemDoc } from "../design-system.ts";
 import type { CanvasBundleResult } from "../live/canvas-bundle.ts";
 import { folderCanvasBundler } from "../live/canvas-bundler.ts";
+import { appElementsIn } from "../mutations/proxy-nodes.ts";
 import { appStylesheetFor } from "../repo/app-stylesheet.ts";
 import { createRepoComponents } from "../repo/store.ts";
 
@@ -118,6 +119,38 @@ export function bundleFailures(
   return out;
 }
 
+/**
+ * The components the cloud can't run, those the design draws with no proxy
+ * first: a share of a screen that shows one is refused.
+ */
+function cantRunProblem(
+  folder: DesignFolder,
+  libraryId: string,
+  broken: readonly { id: string; name?: string | undefined; code?: string | undefined }[],
+): string {
+  const list = (names: readonly string[]) =>
+    names.slice(0, 8).join(", ") + (names.length > 8 ? ", …" : "");
+  const nameOf = (entry: (typeof broken)[number]) =>
+    `${entry.name ?? parseRepoKey(entry.id)?.exportName ?? entry.id}${entry.code === "server-only" ? " (server-only)" : ""}`;
+  const needed = new Set(
+    [...folder.screens.values()]
+      .flatMap((screen) => appElementsIn(screen, folder.snippets))
+      .filter((element) => !element.proxied)
+      .map((element) => element.key),
+  );
+  const drawn = broken.filter((entry) => needed.has(entry.id)).map(nameOf);
+  const rest = broken.filter((entry) => !needed.has(entry.id)).map(nameOf);
+  return [
+    `${broken.length} component${broken.length === 1 ? "" : "s"} in "${libraryId}" can't run in the browser, so the cloud can't draw ${broken.length === 1 ? "it" : "them"}.`,
+    ...(drawn.length > 0
+      ? [
+          `Your screens use ${list(drawn)} with nothing to stand in: sharing those screens is refused until each has a proxy (ask your agent to add one: add_snippet with proxyFor).`,
+        ]
+      : []),
+    ...(rest.length > 0 ? [`Not needed by a screen now: ${list(rest)}.`] : []),
+  ].join(" ");
+}
+
 export async function buildCloudKit(
   folder: DesignFolder,
   providers: Record<string, ComponentProvider>,
@@ -156,24 +189,9 @@ export async function buildCloudKit(
       failures.push(...blocking);
       continue;
     }
-    const serverOnlyComponents = built.diagnostics.filter((d) => d.code === "server-only");
-    if (serverOnlyComponents.length > 0) {
-      problems.push(
-        `${serverOnlyComponents.length} of your components only run on a server and show a stand-in in the cloud, as they do on the local canvas: ${serverOnlyComponents
-          .slice(0, 6)
-          .map((d) => d.name ?? d.id)
-          .join(", ")}${serverOnlyComponents.length > 6 ? ", …" : ""}`,
-      );
-    }
-    const unavailable = built.diagnostics
-      .filter((entry) => entry.status === "unavailable")
-      .map((entry) => entry.id)
-      .sort();
-    if (unavailable.length > 0) {
-      problems.push(
-        `${unavailable.length} component${unavailable.length === 1 ? "" : "s"} in "${libraryId}" didn't compile for the browser and will show a stand-in: ${unavailable.slice(0, 8).join(", ")}${unavailable.length > 8 ? ", …" : ""}`,
-      );
-    }
+    const broken = built.diagnostics.filter((entry) => entry.status === "unavailable");
+    const unavailable = broken.map((entry) => entry.id).sort();
+    if (broken.length > 0) problems.push(cantRunProblem(folder, libraryId, broken));
     files.push({ path, bytes: encode(built.code), type: "text/javascript", kind: "bundle" });
     libraries[libraryId] = {
       bundle: path,

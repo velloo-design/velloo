@@ -5,6 +5,7 @@ import { type CanvasAuth, LOGGED_OUT } from "../../cloud.ts";
 import { askToSignIn, freeAccountFacts } from "../../free-account.ts";
 import { boardArchived, boardNotFound } from "../../mutations/errors.ts";
 import type { MutationContext } from "../../mutations/index.ts";
+import { componentsNeedingProxy, proxyAdvice } from "../../mutations/proxies.ts";
 import type { PublishRequests, PublishRequestView } from "../../publish-request.ts";
 import { errorResult, jsonResult } from "./result.ts";
 
@@ -150,6 +151,13 @@ export function registerPublishTools(
           message: "A publish is already running. Check `publish_status`, then ask again.",
         });
       }
+      const shown = new Set(
+        boards.flatMap(({ id }) => ctx.folder.boards.get(id)?.frames.map((f) => f.screen) ?? []),
+      );
+      const needProxy = componentsNeedingProxy(
+        ctx,
+        [...shown].map((id) => ctx.folder.screens.get(id)),
+      );
       const { state, account } = await accountFor(publishing.auth);
       const publicOnly =
         "plan" in account && account.plan === "free"
@@ -167,6 +175,7 @@ export function registerPublishTools(
         ...described,
         canvasOpen: canvas.open,
         account,
+        ...(needProxy.length > 0 ? { cantRender: proxyAdvice(needProxy) } : {}),
         next: described.next + publicOnly + signIn,
       });
     },

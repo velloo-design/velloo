@@ -28,6 +28,11 @@ export interface MutationContext {
   /** Repo-backed component bundle + fidelity diagnostics for MCP/setup flows. */
   canvasBundler?: CanvasBundler;
   /**
+   * The app's components, by `repoKey`, known not to render here. A host with
+   * no bundler to find out (Velloo cloud) gives what setup's build recorded.
+   */
+  cantRender?: ReadonlySet<string>;
+  /**
    * Components the host app renders, laid over the providers (see
    * `repo/catalog.ts`). The daemon builds this from the repository; a host
    * without one (Velloo cloud) backs it with the catalog setup uploaded.

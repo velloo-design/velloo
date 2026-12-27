@@ -425,7 +425,7 @@ export function registerMutationTools(
     "add_snippet",
     {
       description:
-        'Create a reusable subtree with typed `params`; placeholders in the body are `{ "$param": "name" }`. **Structure that varies between instances is still ONE snippet: declare a `node` param** rather than inlining the repetition — the most expensive mistake here. Call `render_snippet` afterwards; $param wiring bugs are silent until instantiation. Guide: velloo://guide/snippets.',
+        'Create a reusable subtree with typed `params`; placeholders in the body are `{ "$param": "name" }`. **Structure that varies between instances is still ONE snippet: declare a `node` param** rather than inlining the repetition — the most expensive mistake here. `proxyFor` makes it the stand-in for an app component that cannot render here. Call `render_snippet` afterwards; $param wiring bugs are silent until instantiation. Guide: velloo://guide/snippets.',
       inputSchema: addSnippetShape,
     },
     async (args) =>
@@ -481,7 +481,7 @@ export function registerMutationTools(
     "remove_snippet",
     {
       description:
-        "Delete a snippet. Refuses with SnippetInUse while anything still instantiates it; the payload splits the referencers into `screenIds` (clear with remove_node) and `snippetIds` — other snippets whose body embeds this one (clear with update_snippet).",
+        "Delete a snippet. Refuses with SnippetInUse while anything still instantiates it; the payload splits the referencers into `screenIds` (clear with remove_node) and `snippetIds` — other snippets whose body embeds this one (clear with update_snippet; a proxy with `proxyFor: null`).",
       inputSchema: removeSnippetShape,
     },
     async (args) => toMcp(await removeSnippet(ctx, args)),

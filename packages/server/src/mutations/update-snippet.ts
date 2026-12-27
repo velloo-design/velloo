@@ -6,6 +6,7 @@ import { invalidPath, type MutationError, snippetCycle } from "./errors.ts";
 import { innerPathResolves } from "./inner-path.ts";
 import { getSnippet } from "./lookup.ts";
 import { persistSnippet } from "./persist.ts";
+import { proxyTarget } from "./proxies.ts";
 import { detectSnippetCycle } from "./snippet-cycle.ts";
 import { checkSnippetParamNames } from "./snippet-params.ts";
 
@@ -16,6 +17,8 @@ export interface UpdateSnippetArgs {
     name?: string | undefined;
     params?: SnippetParam[] | undefined;
     tree?: Node | undefined;
+    /** The app's own component this snippet stands in for; `null` for none. */
+    proxyFor?: string | null | undefined;
     /**
      * Patch the props of one node *inside* the snippet body without
      * resending the whole tree — the definition-level counterpart of
@@ -81,8 +84,16 @@ export async function updateSnippet(
       args.patch.params === undefined
         ? undefined
         : yield* $(await resolveComponentRefs(ctx, args.patch.params, prev));
+    const target = args.patch.proxyFor === undefined ? prev.proxyFor : args.patch.proxyFor;
+    // Checked again when only the body changed: a proxy can't draw its own component.
+    const proxyFor =
+      target && (treeChanged || args.patch.proxyFor !== undefined)
+        ? yield* $(await proxyTarget(ctx, target, tree))
+        : target;
+    const { proxyFor: _previous, ...rest } = prev;
     const next: Snippet = {
-      ...prev,
+      ...rest,
+      ...(proxyFor ? { proxyFor } : {}),
       ...(args.patch.name !== undefined ? { name: args.patch.name } : {}),
       ...(params !== undefined ? { params } : {}),
       ...(treeChanged ? { tree } : {}),

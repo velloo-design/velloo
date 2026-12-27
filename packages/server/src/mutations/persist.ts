@@ -25,6 +25,7 @@ import { noteScreenWrite } from "../screen-reads.ts";
 import type { MutationError } from "./errors.ts";
 import { snippetNotFound } from "./errors.ts";
 import { isSnippetTreeId, snippetIdFromTreeId } from "./lookup.ts";
+import { withDeclaredProxies } from "./proxy-nodes.ts";
 import { validateScreenIds } from "./validate-ids.ts";
 
 /**
@@ -44,7 +45,7 @@ export async function persistScreen(
   screen: Screen,
   coalesceKey?: string,
 ): Promise<Screen> {
-  const validated = ScreenSchema.parse(screen);
+  const validated = ScreenSchema.parse(withDeclaredProxies(folder, screen));
   const prev = folder.screens.get(screenId) ?? null;
   recordHistory(folder, { kind: "screen", screenId, screen: prev, coalesceKey }, validated);
   await storeOf(folder).writeJson(join(folder.root, "screens", `${screenId}.json`), validated);
@@ -222,7 +223,7 @@ export async function persistSnippet(
   snippet: Snippet,
   coalesceKey?: string,
 ): Promise<Snippet> {
-  const validated = SnippetSchema.parse(snippet);
+  const validated = SnippetSchema.parse(withDeclaredProxies(folder, snippet));
   const prev = folder.snippets.get(snippetId) ?? null;
   recordHistory(folder, { kind: "snippet", snippetId, snippet: prev, coalesceKey }, validated);
   await storeOf(folder).writeJson(join(folder.root, "snippets", `${snippetId}.json`), validated);

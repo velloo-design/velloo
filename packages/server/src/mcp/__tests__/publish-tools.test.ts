@@ -35,7 +35,23 @@ const ctx = {
       board("checkout", "Checkout"),
       board("old", "Old", { archivedAt: "2030-01-01T00:00:00.000Z" }),
       board("empty", "Empty", { frames: [] }),
+      board("cards", "Cards", { frames: [{ id: "f-cards", screen: "cards" }] }),
     ]),
+    screens: new Map([
+      ["home", { id: "home", name: "Home", tree: { $ref: "Box" } }],
+      [
+        "cards",
+        {
+          id: "cards",
+          name: "Cards",
+          tree: { $ref: "AiCard", $repo: { importPath: "@/ui", exportName: "AiCard" } },
+        },
+      ],
+    ]),
+    snippets: new Map(),
+  },
+  canvasBundler: {
+    runtimeForComponents: (ids: string[]) => ids.map((id) => ({ id, status: "unavailable" })),
   },
 } as unknown as MutationContext;
 
@@ -137,6 +153,15 @@ const clickPublish = (boardIds: string[], requestId = requests.current()?.id) =>
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("request_publish", () => {
+  test("names the app's components a share of these boards would be refused over", async () => {
+    const { body } = await call("request_publish", { boardIds: ["main", "cards"] });
+    expect(body.cantRender).toContain("AiCard");
+    expect(body.cantRender).toContain("proxyFor");
+    await call("request_publish", { boardIds: ["main"] }).then(({ body: fine }) =>
+      expect(fine.cantRender).toBeUndefined(),
+    );
+  });
+
   test("files a request and publishes nothing", async () => {
     const { body } = await call("request_publish", { boardIds: ["main"], title: "Review" });
     expect(body.state).toBe("waiting");

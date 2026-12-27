@@ -85,12 +85,21 @@ export function shownVariants(
   );
 }
 
+/** A component's key in a kit: `repoKey` from `@velloo/schema`, which this file can't import. */
+function componentKey(repo: Json): string {
+  const member = stringOf(repo.member);
+  return `repo:${encodeURIComponent(stringOf(repo.app) ?? "")}:${stringOf(repo.importPath) ?? ""}#${stringOf(repo.exportName) ?? ""}${member ? `.${member}` : ""}`;
+}
+
 /**
  * The stand-ins the renderer would draw for a tree, by the names they show.
  * A snippet is read once however many screens and snippets use it: the bundle
  * comes from outside, and nested snippets multiply.
  */
-function standInReader(snippets: readonly unknown[]): (tree: unknown) => ReadonlySet<string> {
+function standInReader(
+  snippets: readonly unknown[],
+  drawsLive: (key: string) => boolean,
+): (tree: unknown) => ReadonlySet<string> {
   const byId = new Map<string, Json>();
   for (const snippet of snippets) {
     const id = stringOf(objectOf(snippet).id);
@@ -126,7 +135,7 @@ function standInReader(snippets: readonly unknown[]): (tree: unknown) => Readonl
       const snippetId = stringOf(value.$snippet);
       if (snippetId) for (const name of readSnippet(snippetId)) found.add(name);
       const ref = snippetId ? undefined : stringOf(value.$ref);
-      if (ref && isObject(value.$repo)) {
+      if (ref && isObject(value.$repo) && !drawsLive(componentKey(value.$repo))) {
         const proxyId = stringOf(value.$repo.proxy);
         const proxy = proxyId ? byId.get(proxyId) : undefined;
         if (!proxyId || !proxy || reading.has(proxyId)) {
@@ -170,16 +179,18 @@ export function standInsInMarkup(markup: string): string[] {
 /**
  * The app's components `bundle` (a parsed `design.json`) would show as
  * stand-ins. `readFile` answers with a shipped file's text by its path in the
- * bundle, or undefined when the bundle does not carry it.
+ * bundle, or undefined when the bundle does not carry it. `drawsLive` answers
+ * for the components a cloud design's kit runs in the viewer, by their key.
  */
 export function uncoveredComponents(
   bundle: unknown,
   readFile: (path: string) => string | undefined,
+  drawsLive: (key: string) => boolean = () => false,
 ): UncoveredComponent[] {
   const doc = objectOf(bundle);
   const boards = listOf(doc.boards);
   const frozenScreens = objectOf(doc.frozenScreens);
-  const standInsOf = standInReader(listOf(doc.snippets));
+  const standInsOf = standInReader(listOf(doc.snippets), drawsLive);
   const bodies = new Map<string, string[] | undefined>();
 
   /** What a frozen file stands in for; undefined when the viewer could not show it. */

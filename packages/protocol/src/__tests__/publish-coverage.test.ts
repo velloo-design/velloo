@@ -140,3 +140,26 @@ test("the refusal names each component once, with its screens, and stays short",
   expect(message).toContain("40 of the app's components");
   expect(message).toContain("and 32 more");
 });
+
+test("a component a cloud design's kit runs needs neither; one it can't run still does", () => {
+  const app = (name: string) => ({
+    $ref: name,
+    $repo: { importPath: "@/ui", exportName: name },
+    props: {},
+    children: [],
+  });
+  const bundle = {
+    theme: { name: "default" },
+    screens: [
+      { id: "home", name: "Home", tree: { $ref: "Box", children: [app("Works"), app("Broken")] } },
+    ],
+  };
+  const live = new Set(["repo::@/ui#Works"]);
+  expect(
+    uncoveredComponents(
+      bundle,
+      () => undefined,
+      (key) => live.has(key),
+    ).map((entry) => entry.component),
+  ).toEqual(["Broken"]);
+});
