@@ -36,13 +36,13 @@ The most directly redistributed surfaces are:
 
 ## npm packages
 
-275 packages, read from the bundler's metafile for the CLI and the canvas.
+276 packages, read from the bundler's metafile for the CLI and the canvas.
 **bundled** means inlined into `cli.js`, a `chunk-*.js` or the canvas SPA;
 **installed** means an npm-installed runtime dependency of the published
 package (or one of its own dependencies), shipped as-is in the direct-install
 archives.
 
-- MIT: 243
+- MIT: 244
 - MPL-2.0: 12
 - BSD-3-Clause: 7
 - ISC: 6
@@ -254,7 +254,8 @@ archives.
 | `fast-string-width` | 3.0.2 | bundled | © 2024-present Fabio Spampinato | https://github.com/fabiospampinato/fast-string-width |
 | `fast-wrap-ansi` | 0.2.2 | bundled | © 2025 James Garbutt; © Sindre Sorhus (https://sindresorhus.com) | https://github.com/43081j/fast-wrap-ansi |
 | `get-nonce` | 1.0.1 | bundled | © 2020 Anton Korzunov | https://github.com/theKashey/get-nonce |
-| `hono` | 4.13.23 | bundled | © 2021 - present, Yusuke Wada and Hono contributors | https://github.com/honojs/hono |
+| `hono` | 4.13.26 | bundled | © 2021 - present, Yusuke Wada and Hono contributors | https://github.com/honojs/hono |
+| `hono` | 5.0.3 | bundled | © 2021 - present, Yusuke Wada and Hono contributors | https://github.com/honojs/hono |
 | `html-tokenize` | 2.0.1 | bundled | © James Halliday | https://github.com/substack/html-tokenize |
 | `is-mobile` | 5.0.0 | bundled | © 2013 Julian Gruber | https://github.com/juliangruber/is-mobile |
 | `isarray` | 0.0.1 | bundled | © 2013 Julian Gruber | https://github.com/juliangruber/isarray |

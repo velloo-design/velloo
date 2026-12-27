@@ -47,7 +47,7 @@
     "@happy-dom/global-registrator": "21.0.4",
     "@types/bun": "1.4.5",
     "knip": "6.57.0",
-    "typescript": "7.0.2"
+    "typescript": "7.1.2"
   },
   "overrides": {
     "minimatch": "11.0.10"
