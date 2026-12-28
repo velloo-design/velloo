@@ -4,7 +4,9 @@
  * the typed payload attached, so call-sites can `toastError(err)` and get
  * the right message + suggestions.
  */
+
 import type { ErrorEnvelope } from "@velloo/protocol";
+import { apiFetch } from "../backend.ts";
 import { ensureConnected } from "./connection.ts";
 import { type ApiError, describeApiError } from "./errors.ts";
 
@@ -33,7 +35,7 @@ async function post<T>(url: string, body: unknown, label: string): Promise<T> {
   // Every mutation funnels through here — gate them all while the daemon is
   // unreachable so nothing silently no-ops or half-applies.
   ensureConnected();
-  const res = await fetch(url, {
+  const res = await apiFetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -48,7 +50,7 @@ export async function requestJson<T>(
   body?: unknown,
 ): Promise<T> {
   ensureConnected();
-  const res = await fetch(path, {
+  const res = await apiFetch(path, {
     method,
     ...(body === undefined
       ? {}

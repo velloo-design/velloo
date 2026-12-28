@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { CanvasBundler } from "../../live/canvas-bundler.ts";
 import type { LiveBundler } from "../../live/component-bundler.ts";
-import type { MutationContext } from "../../mutations/index.ts";
+import type { DaemonContext } from "../../mutations/index.ts";
 import type { TailwindJit } from "../../styles/tailwind-jit.ts";
 import { registerCompareToUrlTool } from "./compare-to-url.ts";
 import { registerRenderSnippetTool } from "./render-snippet.ts";
@@ -15,7 +15,7 @@ import { registerScreenshotCaptureTool } from "./screenshot-capture.ts";
  */
 export function registerScreenshotTool(
   mcp: McpServer,
-  ctx: MutationContext,
+  ctx: DaemonContext,
   jit: TailwindJit,
   bundler: LiveBundler,
   canvasBundler: CanvasBundler,

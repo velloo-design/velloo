@@ -33,7 +33,7 @@ import {
 } from "../restricted-jsx.ts";
 import { errorResult, jsonResult, type McpResult, toMcp } from "./result.ts";
 import { PathSchema } from "./schemas.ts";
-import { defaultViewport } from "./screenshot-helpers.ts";
+import { defaultViewport } from "./screen-placement.ts";
 
 function sourceError(message: string, issues: JsxIssue[]) {
   return errorResult({ kind: "BadRequest", message, issues });

@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { DESIGN_MD_SECTIONS, designMdSection, markdownSections } from "@velloo/codegen";
+import {
+  DESIGN_MD_SECTIONS,
+  designMdSection,
+  markdownSections,
+} from "@velloo/codegen/design-md-sections";
 import type { DesignFolder } from "./design-folder.ts";
 import { hostAppRootFrom } from "./live/bundle-core.ts";
 import { localDesignOf } from "./project-location.ts";

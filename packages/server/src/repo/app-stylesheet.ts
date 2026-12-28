@@ -110,7 +110,7 @@ function appsOf(value: unknown, out: Set<string | undefined>): void {
  * or the entry imports no stylesheet.
  */
 export async function appStylesheetFor(
-  repo: RepoComponents | undefined,
+  repo: Pick<RepoComponents, "catalog" | "host" | "preview"> | undefined,
   tree: Node,
 ): Promise<string> {
   if (!repo) return "";

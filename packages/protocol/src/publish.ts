@@ -14,7 +14,11 @@ import {
   ViewportSchema,
 } from "@velloo/schema";
 import { z } from "zod";
-import { DESIGN_BUNDLE_FORMAT, type DesignBundleMeta } from "./publish-meta.ts";
+import {
+  CloudDesignRefSchema,
+  DESIGN_BUNDLE_FORMAT,
+  type DesignBundleMeta,
+} from "./publish-meta.ts";
 
 const FROZEN_PATH = z.string().regex(/^frozen\/[a-z0-9]+\.json$/);
 
@@ -131,6 +135,13 @@ export const DesignBundleSchema = z.strictObject({
    * bookkeeping). Their images and references ship as the Looks' do.
    */
   sketchbooks: z.record(z.string(), SketchbookFileSchema).optional(),
+  /**
+   * A board published from a Velloo cloud design: the design and the version
+   * it shows. Its screens are drawn by the cloud from that version, mounting
+   * the design's uploaded component bundle in sandboxed frames, instead of
+   * from frozen markup or the tree.
+   */
+  cloudDesign: CloudDesignRefSchema.optional(),
   /** Static PNGs shipped alongside; the cloud uses them for og:image. */
   screenshots: z
     .object({

@@ -81,6 +81,20 @@ const operationEnum = <T extends z.ZodType>(names: T) => z.preprocess(currentNam
 const CORE_CALLS =
   'The changes most sessions make, with their arguments: `compose { screenId, mode: "append" | "replace", jsx | file, parentPath?, path?, boardId? }` (`file`: an app page to read instead of sending `jsx`; a whole-tree "replace" creates and frames the screen) · `import_theme { cssPath, apply: true }` · `set_theme { tokens?: { "colors.primary.DEFAULT": "#4f46e5" }, fonts?: [{ role: "sans", family: "Inter", google: true }] }` (`google` loads the face from Google Fonts) · `update_props { screenId, patches: [{ path, propPatch?, style? }] }` · `update_frame { screenId, h }` (a frame follows the height of its screen until you set one) · `add_board { name }` · `add_screen { name, id? }` · `add_frame { boardId, screenId }` · `connect_frames { edges: [{ from, to, label?, state? }] }` (arrows between frames, a board as a flow: `state` — "loading", "empty", "error", "success" — makes `to` that state of `from`\'s step instead of a next step).';
 
+/**
+ * A hint list with only the operations this server offers: on a surface
+ * limited by `allow`, naming one it lacks would send the agent after it.
+ * Entries are ` · `-separated and start with the operation in backticks.
+ */
+function onlyOffered(hints: string, offered: (operation: string) => boolean): string {
+  const [lead = "", ...rest] = hints.split(": ");
+  const entries = rest
+    .join(": ")
+    .split(" · ")
+    .filter((entry) => offered(/^`([a-z_]+)/.exec(entry)?.[1] ?? ""));
+  return entries.length > 0 ? `${lead}: ${entries.join(" · ").replace(/\.?$/, ".")}` : "";
+}
+
 /** The reads most sessions make — `read_velloo`'s counterpart of {@link CORE_CALLS}. */
 const CORE_READS =
   'The reads most sessions make: `get_screen { screenId, mode?: "jsx" | "outline" }` · `list_components { filter? }` · `screenshot { screenId }` · `compare_to_url { screenId, source: { url } }` · `emit_code { screenId }` · `get_sketchbook {}` when someone wants to see options for a redesign or a new look before anything is built: start there, and its `next` says what to do and what is theirs to choose.';
@@ -236,12 +250,22 @@ export function applyMcpToolSurface(
   mcp: McpServer,
   selection: McpSurfaceSelection,
   frames?: FrameIndex,
+  /**
+   * The native operations this server offers. Others are dropped as they
+   * register — not merely hidden — so no surface, plan or schema lookup can
+   * reach them. Velloo cloud offers only what edits the design.
+   */
+  allow?: (operation: string) => boolean,
 ): { finish(): void; nativeTools(): ReadonlyMap<string, RegisteredTool> } {
   const native = new Map<string, RegisteredNative>();
   let registeringNative = true;
 
   wrapRegisterTool(mcp, (original) => (name, config, handler) => {
     const registered = original(name, config, handler) as RegisteredNative;
+    if (registeringNative && allow && !allow(name)) {
+      registered.remove();
+      return registered;
+    }
     if (registeringNative) {
       native.set(name, registered);
       if (selection.mode !== "full") registered.disable();
@@ -362,7 +386,9 @@ export function applyMcpToolSurface(
         {
           title: "Read the Velloo design",
           _meta: LOAD_UPFRONT,
-          description: `Run one Velloo operation that only reads: the design, a render, a comparison, the code it emits. Changes go through call_velloo. Failed calls include the exact correction schema. ${CORE_READS}`,
+          description: allow
+            ? `Run one Velloo operation that only reads the design. Changes go through call_velloo. Failed calls include the exact correction schema. ${onlyOffered(CORE_READS, (name) => native.has(name))}`
+            : `Run one Velloo operation that only reads: the design, a render, a comparison, the code it emits. Changes go through call_velloo. Failed calls include the exact correction schema. ${CORE_READS}`,
           inputSchema: {
             operation: operationEnum(
               z.enum(
@@ -384,7 +410,7 @@ export function applyMcpToolSurface(
         {
           title: "Change the Velloo design",
           _meta: LOAD_UPFRONT,
-          description: `Run one Velloo operation that changes the design. Reads go through read_velloo. Failed calls include the exact correction schema. ${CORE_CALLS}`,
+          description: `Run one Velloo operation that changes the design. Reads go through read_velloo. Failed calls include the exact correction schema. ${allow ? onlyOffered(CORE_CALLS, (name) => native.has(name)) : CORE_CALLS}`,
           inputSchema: {
             operation: operationEnum(
               z.enum(

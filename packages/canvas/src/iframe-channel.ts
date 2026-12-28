@@ -176,6 +176,13 @@ export class IframeChannel {
       this.handlers.onReady?.({ renderError: msg.renderError ?? null });
       return;
     }
+    // A sandboxed frame runs an uploaded component bundle in the same realm as
+    // the runtime, so it can post on this port too. What it may tell the
+    // canvas is limited to what the person sees — selection, hover, sizes,
+    // zoom and scroll — never keystrokes, which drive edits like delete and
+    // undo. Focus stays on the canvas when a frame is clicked, so its
+    // shortcuts still work without them.
+    if (msg.type === "key" && this.sandboxed()) return;
     if (msg.type === "select") {
       const anchor = {
         ...(msg.bounds && { bounds: msg.bounds }),
@@ -195,6 +202,10 @@ export class IframeChannel {
       this.handlers.onParentZoom?.(msg.deltaY, msg.clientX, msg.clientY);
     else if (msg.type === "parentPan") this.handlers.onParentPan?.(msg.deltaX, msg.deltaY);
     else if (msg.type === "scrollPos") this.handlers.onScrollPos?.(msg.x, msg.y);
+  }
+
+  private sandboxed(): boolean {
+    return this.iframe.hasAttribute?.("sandbox") === true;
   }
 
   send(msg: ParentMessage): void {

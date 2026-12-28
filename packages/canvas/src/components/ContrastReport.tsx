@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { apiFetch } from "../backend.ts";
 import { useCanvas } from "../store.ts";
 
 type Tier = "AAA" | "AA" | "AAlarge" | "Fail";
@@ -49,7 +50,7 @@ export function ContrastReport({ bumpKey }: Props) {
     let alive = true;
     // Score the theme the board on screen renders with, not the folder default.
     const q = themeName === "default" ? "" : `?name=${encodeURIComponent(themeName)}`;
-    void fetch(`/api/theme/contrast${q}`)
+    void apiFetch(`/api/theme/contrast${q}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))
       .then((body: { results: ContrastEntry[] }) => {
         if (alive) setResults(body.results);

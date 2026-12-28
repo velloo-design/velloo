@@ -27,8 +27,12 @@ export interface MutationContext {
   defaultProvider: ComponentProvider;
   /** Repo-backed component bundle + fidelity diagnostics for MCP/setup flows. */
   canvasBundler?: CanvasBundler;
-  /** Components the host app renders, laid over the providers (see `repo/catalog.ts`). */
-  repo?: RepoComponents;
+  /**
+   * Components the host app renders, laid over the providers (see
+   * `repo/catalog.ts`). The daemon builds this from the repository; a host
+   * without one (Velloo cloud) backs it with the catalog setup uploaded.
+   */
+  repo?: RepoComponentsView;
   /**
    * Keeps the frames that follow their screen (`fit: "content"`) at its height.
    * One per folder, so an edit is measured once whoever made it — an agent, or
@@ -39,6 +43,24 @@ export interface MutationContext {
   pictures?: FramePictures;
   /** WatchEvents drive refresh; activity events are presentation metadata. */
   broadcast: (e: WatchEvent | ActivityEvent) => void;
+}
+
+/**
+ * What mutations and the frame render ask of the app's own components. The
+ * daemon's `RepoComponents` provides it from source; another host implements
+ * these four from uploaded data.
+ */
+export type RepoComponentsView = Pick<
+  RepoComponents,
+  "catalog" | "resolveName" | "host" | "preview"
+>;
+
+/**
+ * The daemon's context: the same, with the repository's full component index
+ * behind `repo` for the MCP tools and routes that inspect the app's source.
+ */
+export interface DaemonContext extends MutationContext {
+  repo?: RepoComponents;
 }
 
 /**

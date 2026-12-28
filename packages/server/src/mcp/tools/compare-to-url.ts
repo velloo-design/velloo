@@ -26,7 +26,7 @@ import { z } from "zod";
 import { pinnedThemeForScreen, resolveNamedTheme } from "../../design-folder.ts";
 import type { CanvasBundler } from "../../live/canvas-bundler.ts";
 import type { LiveBundler } from "../../live/component-bundler.ts";
-import type { MutationContext } from "../../mutations/index.ts";
+import type { DaemonContext } from "../../mutations/index.ts";
 import { pathAt } from "../../path.ts";
 import { unloadedStylesheetsFor } from "../../repo/app-stylesheet.ts";
 import type { TailwindJit } from "../../styles/tailwind-jit.ts";
@@ -394,7 +394,7 @@ function scoreReading(input: Parameters<typeof similarityNote>[0]): string | nul
 
 export function registerCompareToUrlTool(
   mcp: McpServer,
-  ctx: MutationContext,
+  ctx: DaemonContext,
   jit: TailwindJit,
   bundler: LiveBundler,
   canvasBundler: CanvasBundler,

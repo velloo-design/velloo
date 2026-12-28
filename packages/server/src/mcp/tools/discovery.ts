@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { McpServer } from "@modelcontextprotocol/server";
-import { detectTailwindMajor } from "@velloo/codegen";
+import { detectTailwindMajor } from "@velloo/codegen/detect-tailwind";
 import {
   COMPONENT_GROUPS,
   type ComponentDescriptor,
@@ -10,7 +10,7 @@ import {
   styleChannelOf,
   UNGROUPED_LABEL,
 } from "@velloo/provider";
-import { collectSerializedRefs, serializeTree } from "@velloo/renderer";
+import { collectSerializedRefs, serializeTree } from "@velloo/renderer/serialize-tree";
 import {
   DEFAULT_TYPESET_NAME,
   isComponentNode,
@@ -49,7 +49,7 @@ import {
   screenNotFound,
   snippetNotFound,
 } from "../../mutations/errors.ts";
-import type { MutationContext } from "../../mutations/index.ts";
+import type { DaemonContext } from "../../mutations/index.ts";
 import { libraryIdForScreen, providerForScreen } from "../../mutations/lookup.ts";
 import { unusedSnippetIds } from "../../mutations/snippet-refs.ts";
 import { pathAt, resolveLocator } from "../../path.ts";
@@ -61,8 +61,8 @@ import {
 } from "../../repo/catalog.ts";
 import { componentsTheAppGives } from "../../repo/library-files.ts";
 import { noteScreenRead } from "../../screen-reads.ts";
+import { readSketchbooks } from "../../sketchbook/files.ts";
 import { screenInspirations } from "../../sketchbook/links.ts";
-import { readSketchbooks } from "../../sketchbook/sketchbook.ts";
 import { sketchbooksUnderWay } from "../../sketchbook/under-way.ts";
 import { javaScriptTheme } from "../../theme/theme-source.ts";
 import { shadowedByVelloo, shadowedDiagnostics } from "../diagnostics.ts";
@@ -72,7 +72,7 @@ import { lookWithFiles, otherLooks } from "./looks.ts";
 import { ListComponentsOutput } from "./outputs.ts";
 import { errorResult, jsonResult, structuredResult } from "./result.ts";
 import { PathSchema } from "./schemas.ts";
-import { screenMount } from "./screenshot-helpers.ts";
+import { screenMount } from "./screen-mount.ts";
 
 /**
  * Snippets mark a param required by the *absence* of `default`/`optional`. Agents reliably
@@ -162,7 +162,7 @@ function toOutline(screen: Screen): { id: string; name: string; tree: OutlineNod
 }
 
 /** Read the design folder's on-disk manifest, falling back to the active provider's. */
-async function loadManifestForCtx(ctx: MutationContext): Promise<Manifest> {
+async function loadManifestForCtx(ctx: DaemonContext): Promise<Manifest> {
   const onDisk = join(ctx.folder.root, ".design", "manifest.json");
   try {
     const raw = await readFile(onDisk, "utf8");
@@ -327,7 +327,7 @@ function repoIndexNote(catalog: RepoCatalog, recipeNotes: string[]): Record<stri
  * (`FrameworkAdapter.mcpNotes`), and the Tailwind v3 caveat for a host app the
  * canvas's v4 compiler is ahead of.
  */
-function frameworkNotes(ctx: MutationContext): string[] {
+function frameworkNotes(ctx: DaemonContext): string[] {
   const provider = ctx.defaultProvider as FrameworkAdapter;
   const channel = styleChannelOf(provider, ctx.folder.config.styling?.framework);
   const v3 =
@@ -471,7 +471,7 @@ export function listBoardsPayload(
   }));
 }
 
-export function registerDiscoveryTools(mcp: McpServer, ctx: MutationContext): void {
+export function registerDiscoveryTools(mcp: McpServer, ctx: DaemonContext): void {
   mcp.registerTool(
     "list_screens",
     {

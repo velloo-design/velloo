@@ -1,6 +1,7 @@
 import { Search, SearchX } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { SnippetMeta } from "../api.ts";
+import { backend } from "../backend.ts";
 import { libraryCategories } from "../library-categories.ts";
 import { onRenderOrigin, useRenderOrigin } from "../render-origin.ts";
 import { type LibraryItemRef, useCanvas } from "../store.ts";
@@ -319,6 +320,7 @@ function TileButton({
         >
           <Skeleton className="absolute inset-0 rounded-none" />
           <iframe
+            sandbox={backend.frameSandbox}
             src={url}
             title={`${tile.label} preview`}
             loading="lazy"

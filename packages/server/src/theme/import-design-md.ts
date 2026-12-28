@@ -1,4 +1,5 @@
-import { markdownSections, paletteName } from "@velloo/codegen";
+import { markdownSections } from "@velloo/codegen/design-md-sections";
+import { paletteName } from "@velloo/codegen/parse-css";
 import { err, ok, type Result } from "@velloo/result";
 import {
   type ColorPair,

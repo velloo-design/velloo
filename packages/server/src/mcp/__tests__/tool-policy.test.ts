@@ -7,7 +7,7 @@ import { InMemoryTransport, McpServer } from "@modelcontextprotocol/server";
 import { createProvider as createShadcnProvider } from "@velloo/shadcn-snapshot";
 import { z } from "zod";
 import { loadDesignFolder } from "../../design-folder.ts";
-import type { MutationContext } from "../../mutations/index.ts";
+import type { DaemonContext } from "../../mutations/index.ts";
 import { registerScreenViewApp } from "../apps.ts";
 import { registerSketchbookViewApp } from "../apps-sketchbook.ts";
 import { registerGuideTool } from "../resources.ts";
@@ -108,7 +108,7 @@ beforeAll(async () => {
 
   const provider = createShadcnProvider();
   const folder = await loadDesignFolder(tmp);
-  const ctx: MutationContext = {
+  const ctx: DaemonContext = {
     folder,
     providers: { default: provider },
     defaultProvider: provider,

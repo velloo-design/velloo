@@ -1,8 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { detectTailwindMajor, v3ClassIssues } from "@velloo/codegen";
+import { detectTailwindMajor } from "@velloo/codegen/detect-tailwind";
+import { v3ClassIssues } from "@velloo/codegen/tailwind-compat";
 import { type FrameworkAdapter, styleChannelOf } from "@velloo/provider";
-import { paragraphBreaks, type RenderFailure, renderBodyGuarded } from "@velloo/renderer";
+import { paragraphBreaks } from "@velloo/renderer/paragraph-nesting";
+import type { RenderFailure } from "@velloo/renderer/render-guard";
+import { renderBodyGuarded } from "@velloo/renderer/render-to-html";
 import { isComponentNode, type Node, nodeShape, type Screen, type Snippet } from "@velloo/schema";
 import { hostAppRootFrom } from "../live/bundle-core.ts";
 import type { MutationContext } from "../mutations/context.ts";

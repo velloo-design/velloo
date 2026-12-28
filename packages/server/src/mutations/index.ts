@@ -57,7 +57,7 @@ export {
   setNodeId,
   updateProps,
 } from "./api/tree.ts";
-export type { MutationContext } from "./context.ts";
+export type { DaemonContext, MutationContext } from "./context.ts";
 export type { MutationError } from "./errors.ts";
 export { addExtension, removeExtension, updateExtension } from "./extensions.ts";
 export { findNodes } from "./find-nodes.ts";

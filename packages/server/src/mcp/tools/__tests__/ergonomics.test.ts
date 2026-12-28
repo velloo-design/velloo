@@ -16,7 +16,7 @@ import {
   screenIdConflict,
   unknownComponent,
 } from "../../../mutations/errors.ts";
-import type { MutationContext } from "../../../mutations/index.ts";
+import type { DaemonContext } from "../../../mutations/index.ts";
 import { designConfig, designTheme } from "../../../testing/design-folder.ts";
 
 import type { WatchEvent } from "../../../watcher.ts";
@@ -43,7 +43,7 @@ const sampleTheme = designTheme({
 
 let tmp: string;
 let folder: DesignFolder;
-let ctx: MutationContext;
+let ctx: DaemonContext;
 let events: (WatchEvent | ActivityEvent)[];
 
 const writeJson = (p: string, v: unknown) =>

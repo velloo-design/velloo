@@ -1,6 +1,6 @@
 import { sketchbookName } from "@velloo/schema";
+import { readSketchbooks } from "./files.ts";
 import { screensOwed } from "./next.ts";
-import { readSketchbooks } from "./sketchbook.ts";
 
 /**
  * The sketchbooks with work left in them, for an agent listing the design's

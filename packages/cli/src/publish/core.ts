@@ -275,7 +275,7 @@ function defaultPublishTitle(folderRoot: string): string {
  * folders get one on their first publish — written back through the raw file
  * (not the parsed Config) so unknown fields survive the round-trip.
  */
-async function ensureFolderId(
+export async function ensureFolderId(
   folder: string,
   existing: string | undefined,
   report: PublishReporter,
@@ -325,12 +325,28 @@ function gitProbe(folder: string): ExecFileSyncOptionsWithStringEncoding {
   return { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], env: designGitEnv(folder) };
 }
 
-function gitCommitSha(folder: string): string | null {
+export function gitCommitSha(folder: string): string | null {
   try {
     const probe = gitProbe(folder);
     const dirty = execFileSync("git", ["-C", folder, "status", "--porcelain"], probe);
     if (dirty.trim().length > 0) return null;
     return execFileSync("git", ["-C", folder, "rev-parse", "HEAD"], probe).trim();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Where `folder` sits inside its git repository, as `git rev-parse
+ * --show-prefix` says it ("velloo/", "" at the root). Null outside a repository.
+ */
+export function gitFolderPath(folder: string): string | null {
+  try {
+    return execFileSync(
+      "git",
+      ["-C", folder, "rev-parse", "--show-prefix"],
+      gitProbe(folder),
+    ).trim();
   } catch {
     return null;
   }

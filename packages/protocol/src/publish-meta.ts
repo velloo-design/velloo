@@ -38,6 +38,15 @@ export const BundleScreenshotsSchema = z.object({
 });
 export type BundleScreenshots = z.infer<typeof BundleScreenshotsSchema>;
 
+/** Which Velloo cloud design, at which version, a published board shows. */
+export const CloudDesignRefSchema = z.strictObject({
+  designId: z.uuid(),
+  versionId: z.uuid(),
+  /** The component kit it was published with, so the share keeps looking the same. */
+  kitId: z.uuid().nullable(),
+});
+export type CloudDesignRef = z.infer<typeof CloudDesignRefSchema>;
+
 /**
  * What the cloud reads out of an uploaded `design.json`.
  *
@@ -71,6 +80,7 @@ export const DesignBundleMetaSchema = z.object({
    */
   looks: z.record(z.string().min(1), z.object({}).loose()).optional(),
   sketchbooks: z.record(z.string().min(1), z.object({}).loose()).optional(),
+  cloudDesign: CloudDesignRefSchema.optional(),
 });
 export type DesignBundleMeta = z.infer<typeof DesignBundleMetaSchema>;
 

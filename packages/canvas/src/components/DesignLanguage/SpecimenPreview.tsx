@@ -1,6 +1,7 @@
 import { Maximize2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type SpecimenScheme, specimenSrc } from "../../api.ts";
+import { backend } from "../../backend.ts";
 import { IframeChannel } from "../../iframe-channel.ts";
 import { useRenderOrigin } from "../../render-origin.ts";
 import { useCanvas } from "../../store.ts";
@@ -230,6 +231,7 @@ export function SpecimenFrame({
       {([0, 1] as const).map((slot) =>
         srcs[slot] === null || origin === null ? null : (
           <iframe
+            sandbox={backend.frameSandbox}
             key={slot}
             ref={slotRefs[slot]}
             title={`Specimen, ${scheme}${slot === front ? "" : " — loading"}`}

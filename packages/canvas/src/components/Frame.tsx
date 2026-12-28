@@ -1,5 +1,6 @@
 import type { Frame as FrameT, ViewportPreset } from "@velloo/schema";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { backend } from "../backend.ts";
 import { frameRenderSrc } from "../frame-render-src.ts";
 import type { IframeChannel } from "../iframe-channel.ts";
 import { useRenderOrigin } from "../render-origin.ts";
@@ -299,6 +300,7 @@ export const Frame = memo(function Frame({
             {([0, 1] as const).map((slot) =>
               srcs[slot] === null || !live ? null : (
                 <iframe
+                  sandbox={backend.frameSandbox}
                   key={slot}
                   ref={slotRefs[slot]}
                   title={`${screen.name} (${frame.id})${slot === front ? "" : " — loading"}`}

@@ -107,32 +107,11 @@ export function scanModule(source: string): ModuleScan {
     return lo + 1;
   };
 
-  const imports: ImportDecl[] = [];
-  for (const match of code.matchAll(
-    /(^|[;\n}])\s*import\s+(type\s+)?([\w$*{}\s,]+?)\s+from\s*(['"])([^'"\n]+)\4/g,
-  )) {
-    imports.push({
-      specifier: match[5] ?? "",
-      bindings: parseImportClause(match[3] ?? ""),
-      sideEffect: false,
-      typeOnly: Boolean(match[2]),
-      // The match starts at the separator before `import` — on the previous line.
-      line: lineAt((match.index ?? 0) + match[0].indexOf("import")),
-    });
-  }
-  for (const match of code.matchAll(/(^|[;\n}])\s*import\s*(['"])([^'"\n]+)\2/g)) {
-    imports.push({
-      specifier: match[3] ?? "",
-      bindings: [],
-      sideEffect: true,
-      typeOnly: false,
-      line: lineAt((match.index ?? 0) + match[0].indexOf("import")),
-    });
-  }
+  const imports = scanImports(code, lineAt);
 
   const reExports: ReExportDecl[] = [];
   for (const match of code.matchAll(
-    /export\s+(?:type\s+)?(\*(?:\s+as\s+[\w$]+)?|\{([^}]*)\})\s*from\s*(['"])([^'"\n]+)\3/g,
+    /export\s+(?:type\s+)?(\*(?:\s+as\s+[\w$]+)?|\{([^{}]*)\})\s*from\s*(['"])([^'"\n]+)\3/g,
   )) {
     const list = match[2];
     reExports.push({
@@ -141,7 +120,7 @@ export function scanModule(source: string): ModuleScan {
         list === undefined
           ? null
           : splitList(list).map((part) => {
-              const [imported, exported] = part.split(/\s+as\s+/).map((s) => s.trim());
+              const [imported, exported] = splitAlias(part);
               return { imported: imported ?? "", exported: exported ?? imported ?? "" };
             }),
     });
@@ -162,9 +141,9 @@ export function scanModule(source: string): ModuleScan {
     defaultExportName ??= match[1];
     componentExports.add("default");
   }
-  for (const match of code.matchAll(/export\s*\{([^}]*)\}(?!\s*from)/g)) {
+  for (const match of code.matchAll(/export\s*\{([^{}]*)\}(?!\s*from)/g)) {
     for (const part of splitList(match[1] ?? "")) {
-      const [local, exported] = part.split(/\s+as\s+/).map((s) => s.trim());
+      const [local, exported] = splitAlias(part);
       const name = exported ?? local ?? "";
       if (name === "default" && local && /^[A-Z]/.test(local)) {
         defaultExportName ??= local;
@@ -186,6 +165,59 @@ export function scanModule(source: string): ModuleScan {
   };
 }
 
+/** `import` where a statement can start. A separator never needs the newlines after it: the last one is a separator too. */
+const IMPORT_HEAD = /(?:^|[;\n}])[^\S\n]*import/g;
+
+/**
+ * Import statements, the ones with bindings first. What sits between `import`
+ * and its quoted module is one run of names, braces and spaces, so each run is
+ * read once however many `import`s it holds: this also reads files nobody
+ * vouches for, and backtracking over a run takes minutes on a crafted one.
+ */
+function scanImports(code: string, lineAt: (offset: number) => number): ImportDecl[] {
+  const bound: ImportDecl[] = [];
+  const sideEffects: ImportDecl[] = [];
+  let runEnd = -1;
+  /** Where the run's text ends, its trailing spaces aside. */
+  let textEnd = -1;
+  IMPORT_HEAD.lastIndex = 0;
+  for (let head = IMPORT_HEAD.exec(code); head; head = IMPORT_HEAD.exec(code)) {
+    const start = IMPORT_HEAD.lastIndex;
+    // The next statement may start at this one's last character.
+    if (start > runEnd) {
+      runEnd = start;
+      while (runEnd < code.length && /[\w$*{}\s,]/.test(code[runEnd] ?? "")) runEnd++;
+      textEnd = runEnd;
+      while (textEnd > start && /\s/.test(code[textEnd - 1] ?? "")) textEnd--;
+    }
+    const quote = code[runEnd];
+    if (quote !== '"' && quote !== "'") continue;
+    const specifier = /[^'"\n]+/y;
+    specifier.lastIndex = runEnd + 1;
+    const name = specifier.exec(code)?.[0];
+    if (!name || code[specifier.lastIndex] !== quote) continue;
+    const line = lineAt(start - "import".length);
+    if (textEnd <= start) {
+      sideEffects.push({ specifier: name, bindings: [], sideEffect: true, typeOnly: false, line });
+    } else {
+      const fromAt = textEnd - "from".length;
+      const clause = code.slice(start, Math.max(start, fromAt));
+      if (!code.startsWith("from", fromAt) || !/^\s/.test(clause)) continue;
+      if (!/\s/.test(clause.at(-1) ?? "") || clause.trim() === "") continue;
+      const names = clause.trim().replace(/^type\s+/, "");
+      bound.push({
+        specifier: name,
+        bindings: parseImportClause(names),
+        sideEffect: false,
+        typeOnly: names !== clause.trim(),
+        line,
+      });
+    }
+    IMPORT_HEAD.lastIndex = specifier.lastIndex + 1;
+  }
+  return [...bound, ...sideEffects];
+}
+
 /**
  * Hooks each component calls. A declaration's body is taken as the text up to
  * the next top-level declaration — components are written one after another, and
@@ -199,7 +231,7 @@ function scanHooks(code: string, imports: ImportDecl[]): Record<string, HookCall
   }
   const declarations = [
     ...code.matchAll(
-      /(?:^|[;\n}])\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var)\s+([A-Z][\w$]*)/g,
+      /(?:^|[;\n}])[^\S\n]*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var)\s+([A-Z][\w$]*)/g,
     ),
   ].map((match) => ({ name: match[1] ?? "", at: match.index ?? 0 }));
   const out: Record<string, HookCall[]> = {};
@@ -227,7 +259,9 @@ const DECLARATION = (name: string): string =>
 
 /** Does this module declare `name` itself, rather than pass it on from another? */
 export function declaresName(source: string, name: string): boolean {
-  return new RegExp(String.raw`(?:^|[;\n}])\s*${DECLARATION(name)}`).test(blankComments(source));
+  return new RegExp(String.raw`(?:^|[;\n}])[^\S\n]*${DECLARATION(name)}`).test(
+    blankComments(source),
+  );
 }
 
 const MAX_DOC = 280;
@@ -258,7 +292,7 @@ const isComponentName = (name: string): boolean => /^[A-Z]/.test(name) && /[a-z]
  * no other component is declared between the two.
  */
 function leadingDocOf(source: string, name: string): string | undefined {
-  const declared = new RegExp(String.raw`(?:^|[;\n}])\s*${DECLARATION(name)}`).exec(
+  const declared = new RegExp(String.raw`(?:^|[;\n}])[^\S\n]*${DECLARATION(name)}`).exec(
     blankComments(source),
   );
   if (!declared) return undefined;
@@ -269,7 +303,7 @@ function leadingDocOf(source: string, name: string): string | undefined {
     if (isComponentName(match[2] ?? "")) continue;
     const between = blankComments(source.slice(at + match[0].length, declared.index));
     const other =
-      /(?:^|[;\n}])\s*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var)\s+([A-Za-z_$][\w$]*)/g;
+      /(?:^|[;\n}])[^\S\n]*(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var)\s+([A-Za-z_$][\w$]*)/g;
     const intervening = [...between.matchAll(other)].some((m) => isComponentName(m[1] ?? ""));
     doc = intervening ? undefined : match[1];
   }
@@ -290,8 +324,8 @@ function proseOf(body: string | undefined): string | undefined {
 
 function parseImportClause(clause: string): ImportBinding[] {
   const out: ImportBinding[] = [];
-  const braces = /\{([^}]*)\}/.exec(clause);
-  const outside = clause.replace(/\{[^}]*\}/, "").trim();
+  const braces = /\{([^{}]*)\}/.exec(clause);
+  const outside = clause.replace(/\{[^{}]*\}/, "").trim();
   for (const part of outside
     .split(",")
     .map((s) => s.trim())
@@ -303,11 +337,19 @@ function parseImportClause(clause: string): ImportBinding[] {
   if (braces) {
     for (const part of splitList(braces[1] ?? "")) {
       if (/^type\s/.test(part)) continue;
-      const [imported, local] = part.split(/\s+as\s+/).map((s) => s.trim());
+      const [imported, local] = splitAlias(part);
       if (imported) out.push({ local: local ?? imported, imported });
     }
   }
   return out;
+}
+
+/** `A as B` as its two names; the second is undefined without an `as`. */
+function splitAlias(part: string): [string, string | undefined] {
+  const words = part.trim().split(/\s+/);
+  const as = words.indexOf("as", 1);
+  if (as < 0 || as === words.length - 1) return [words.join(" "), undefined];
+  return [words.slice(0, as).join(" "), words.slice(as + 1).join(" ")];
 }
 
 function splitList(list: string): string[] {

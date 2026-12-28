@@ -1,6 +1,7 @@
 import type { Theme } from "@velloo/schema";
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
+import { apiFetch } from "../../backend.ts";
 import { useCanvas } from "../../store.ts";
 import { ContrastReport } from "../ContrastReport.tsx";
 import { SeedPalette } from "../ThemeColors.tsx";
@@ -29,7 +30,7 @@ export function useContrastFailures(): number {
     void themeVersion;
     let alive = true;
     const q = themeName === "default" ? "" : `?name=${encodeURIComponent(themeName)}`;
-    void fetch(`/api/theme/contrast${q}`)
+    void apiFetch(`/api/theme/contrast${q}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))
       .then((body: { results: Array<{ tier: string }> }) => {
         if (alive) setFailures(body.results.filter((r) => r.tier === "Fail").length);

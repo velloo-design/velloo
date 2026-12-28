@@ -21,7 +21,7 @@ import { boardLimitReached, signInRequired } from "../cloud.ts";
 import { type DesignFolder, loadDesignFolder } from "../design-folder.ts";
 import { CanvasBundler } from "../live/canvas-bundler.ts";
 import { LiveBundler, liveExtensions } from "../live/component-bundler.ts";
-import type { MutationContext } from "../mutations/index.ts";
+import type { DaemonContext } from "../mutations/index.ts";
 import { PublishRunner } from "../publish-run.ts";
 import { TailwindJit } from "../styles/tailwind-jit.ts";
 import { designConfig, designTheme } from "../testing/design-folder.ts";
@@ -79,7 +79,7 @@ function appWith(opts: { auth?: CanvasAuth; publish?: PublishRunner } = {}): Hon
     () => folder.config.hostApp,
     () => undefined,
   );
-  const ctx: MutationContext = {
+  const ctx: DaemonContext = {
     folder,
     providers: { default: provider },
     defaultProvider: provider,

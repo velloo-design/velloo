@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import { backend } from "./backend.ts";
 import { dismissToast, pushToast } from "./toast.ts";
 
 /**
@@ -11,6 +12,9 @@ import { dismissToast, pushToast } from "./toast.ts";
  * loaded in its place: never a render document on the canvas's own origin. The
  * daemon picks a new port every time it starts, so a reconnect asks again, and
  * every frame and channel follows the answer.
+ *
+ * A host that names its own frame URLs (`backend.frameUrl`, Velloo cloud) has
+ * no such origin to learn: its frames are sandboxed into opaque ones.
  */
 let origin: string | null = null;
 const listeners = new Set<() => void>();
@@ -80,6 +84,7 @@ function report(answer: Answer): boolean {
  * it answers. Resolves with whether this attempt did.
  */
 export function refreshRenderOrigin(): Promise<boolean> {
+  if (backend.frameUrl) return Promise.resolve(true);
   if (retryTimer !== null) {
     clearTimeout(retryTimer);
     retryTimer = null;
@@ -108,15 +113,17 @@ export function setRenderOrigin(next: string | null): void {
   set(next);
 }
 
+/** An opaque origin has no name, so a message to one can only be addressed to anyone. */
+const OPAQUE = "*";
+
+const current = (): string | null => (backend.frameUrl ? OPAQUE : origin);
+
 /** The render origin, re-rendering the caller whenever it changes; null while unknown. */
 export function useRenderOrigin(): string | null {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => origin,
-  );
+  return useSyncExternalStore((listener) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+  }, current);
 }
 
 /**
@@ -126,10 +133,11 @@ export function useRenderOrigin(): string | null {
  * {@link useRenderOrigin}, so they redraw with the real URL once it is known.
  */
 export function onRenderOrigin(path: string): string {
+  if (backend.frameUrl) return backend.frameUrl(path);
   return origin === null ? "about:blank" : origin + path;
 }
 
 /** The origin the canvas may hand a frame's channel to; null while unknown. */
 export function renderTargetOrigin(): string | null {
-  return origin;
+  return current();
 }

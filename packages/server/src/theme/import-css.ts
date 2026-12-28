@@ -1,15 +1,17 @@
 import {
-  type ContainerConfig,
-  importedRadius,
   paletteName,
-  parseTailwindContainer,
   parseThemeCss,
-  parseThemeExtend,
   resolveCssVars,
-  type ThemeExtend,
   undefinedVar,
+} from "@velloo/codegen/parse-css";
+import {
+  type ContainerConfig,
+  parseTailwindContainer,
+  parseThemeExtend,
+  type ThemeExtend,
   unreadThemeExtend,
-} from "@velloo/codegen";
+} from "@velloo/codegen/parse-tailwind-config";
+import { importedRadius } from "@velloo/codegen/radius";
 import { err, ok, type Result } from "@velloo/result";
 import { type ColorPair, ColorsSchema, type Theme, ThemeSchema } from "@velloo/schema";
 import { catalogFont } from "@velloo/schema/fonts";

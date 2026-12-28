@@ -1,3 +1,4 @@
+import { apiFetch } from "../backend.ts";
 import { ensureConnected } from "./connection.ts";
 
 export interface HistoryDepths {
@@ -19,19 +20,19 @@ export interface HistoryResponse extends HistoryDepths {
 }
 
 export async function fetchHistory(): Promise<HistoryDepths> {
-  const res = await fetch("/api/undo");
+  const res = await apiFetch("/api/undo");
   if (!res.ok) throw new Error(`fetchHistory: ${res.status}`);
   return (await res.json()) as HistoryDepths;
 }
 
 export async function undo(): Promise<HistoryResponse> {
   ensureConnected();
-  return step(await fetch("/api/undo", { method: "POST" }), "undo");
+  return step(await apiFetch("/api/undo", { method: "POST" }), "undo");
 }
 
 export async function redo(): Promise<HistoryResponse> {
   ensureConnected();
-  return step(await fetch("/api/undo/redo", { method: "POST" }), "redo");
+  return step(await apiFetch("/api/undo/redo", { method: "POST" }), "redo");
 }
 
 /**

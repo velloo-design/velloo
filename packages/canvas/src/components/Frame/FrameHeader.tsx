@@ -21,6 +21,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { backend } from "../../backend.ts";
 import { ICON_MENU_WIDTH } from "../../lib/utils.ts";
 import { SketchbookMark } from "../Sketchbook/SketchbookMark.tsx";
 import {
@@ -369,11 +370,13 @@ export function FrameHeader({
                 </DropdownMenuItem>
               </DropdownMenuSubContent>
             </DropdownMenuSub>
-            <DropdownMenuItem onSelect={onExport}>
-              <Download />
-              Export…
-            </DropdownMenuItem>
-            {sketchbook ? (
+            {backend.capabilities.export ? (
+              <DropdownMenuItem onSelect={onExport}>
+                <Download />
+                Export…
+              </DropdownMenuItem>
+            ) : null}
+            {sketchbook && backend.capabilities.sketchbook ? (
               <>
                 <DropdownMenuSeparator />
                 {sketchbook.onRestyle ? (

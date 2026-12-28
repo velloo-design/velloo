@@ -1,4 +1,3 @@
-import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
   AddBoardBody,
@@ -32,7 +31,7 @@ import type { Annotation, Board, CanvasNote, Screen, Snippet } from "@velloo/sch
 import type { z } from "zod";
 import type { ActivityEvent } from "../activity.ts";
 import type { DesignFolder } from "../design-folder.ts";
-import { writeJsonAtomic } from "../fs.ts";
+import { storeOf } from "../folder-store.ts";
 import { addNote, removeNote, updateNote } from "./api/annotations.ts";
 import { addBoard } from "./api/boards.ts";
 import { addFrame, connectFrames, removeFrame, updateFrames } from "./api/frames.ts";
@@ -377,14 +376,14 @@ export async function runBatch(
       if (snapshots.has(`${res.kind}:${res.id}`)) continue;
       await withResourceLock(res.kind, res.id, async () => {
         deleteResourceMemory(ctx.folder, res.kind, res.id);
-        await rm(resourceFile(ctx.folder, res.kind, res.id), { force: true });
+        await storeOf(ctx.folder).remove(resourceFile(ctx.folder, res.kind, res.id));
       });
     }
     for (const snap of snapshots.values()) {
       await withResourceLock(snap.kind, snap.id, async () => {
         if (!snap.existed) {
           deleteResourceMemory(ctx.folder, snap.kind, snap.id);
-          await rm(resourceFile(ctx.folder, snap.kind, snap.id), { force: true });
+          await storeOf(ctx.folder).remove(resourceFile(ctx.folder, snap.kind, snap.id));
           return;
         }
         writeResourceMemory(ctx.folder, snap.kind, snap.id, structuredClone(snap.value));
@@ -394,9 +393,12 @@ export async function runBatch(
           Array.isArray(snap.value) &&
           snap.value.length === 0
         ) {
-          await rm(resourceFile(ctx.folder, snap.kind, snap.id), { force: true });
+          await storeOf(ctx.folder).remove(resourceFile(ctx.folder, snap.kind, snap.id));
         } else {
-          await writeJsonAtomic(resourceFile(ctx.folder, snap.kind, snap.id), snap.value);
+          await storeOf(ctx.folder).writeJson(
+            resourceFile(ctx.folder, snap.kind, snap.id),
+            snap.value,
+          );
         }
       });
     }

@@ -4,7 +4,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/server";
 import type { CommentThreadView } from "@velloo/schema";
 import { withActor } from "../../activity.ts";
 import type { CreateLocalCommentInput, LocalCommentsService } from "../../local-comments.ts";
-import type { MutationContext } from "../../mutations/index.ts";
+import type { DaemonContext } from "../../mutations/index.ts";
 import { designBoard, designScreen, testContext } from "../../testing/design-folder.ts";
 import { clientRendersApps, SCREEN_VIEW_URI, threadsOnFrame } from "../apps.ts";
 import { buildMcpServer } from "../server.ts";
@@ -16,7 +16,7 @@ function initialize(capabilities: object) {
 }
 
 async function session(
-  ctx: MutationContext,
+  ctx: DaemonContext,
   rendersApps: boolean,
   browser: string | null = "/stand-in/chrome-headless-shell",
 ) {

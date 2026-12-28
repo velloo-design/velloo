@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { DragEvent } from "react";
 import type { BoardGroupMeta, BoardMeta } from "../../api.ts";
+import { backend } from "../../backend.ts";
 import { ICON_MENU_WIDTH } from "../../lib/utils.ts";
 import { latestPublishForBoard, useCanvas } from "../../store.ts";
 import { pushToast } from "../../toast.ts";
@@ -159,13 +160,15 @@ export function BoardRow({
           </DropdownMenuItem>
           {/* Who can see the link is the dialog's question, where every
               option (and what the plan allows) is laid out — not a submenu's. */}
-          <DropdownMenuItem
-            onSelect={() => useCanvas.getState().publishBoard({ id: b.id, name: b.name })}
-            data-testid="board-publish"
-          >
-            <Share2 />
-            Publish…
-          </DropdownMenuItem>
+          {backend.capabilities.publish ? (
+            <DropdownMenuItem
+              onSelect={() => useCanvas.getState().publishBoard({ id: b.id, name: b.name })}
+              data-testid="board-publish"
+            >
+              <Share2 />
+              Publish…
+            </DropdownMenuItem>
+          ) : null}
           {/* Only for a board that has actually shipped a version — the point
               is to reach what reviewers are looking at, and a publish this
               board was never part of is someone else's link. */}
@@ -211,14 +214,16 @@ export function BoardRow({
               </DropdownMenuItem>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
-          <DropdownMenuItem
-            onSelect={() =>
-              useCanvas.getState().setExportTarget({ kind: "board", id: b.id, name: b.name })
-            }
-          >
-            <Download />
-            Export board…
-          </DropdownMenuItem>
+          {backend.capabilities.export ? (
+            <DropdownMenuItem
+              onSelect={() =>
+                useCanvas.getState().setExportTarget({ kind: "board", id: b.id, name: b.name })
+              }
+            >
+              <Download />
+              Export board…
+            </DropdownMenuItem>
+          ) : null}
           <DropdownMenuItem disabled={!wsConnected} onSelect={onArchive}>
             <Archive />
             Archive board

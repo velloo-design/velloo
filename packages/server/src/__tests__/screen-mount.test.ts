@@ -11,7 +11,7 @@ import { extensionStaticRefs } from "../extensions/registry.ts";
 import { CanvasBundler } from "../live/canvas-bundler.ts";
 import { registerDiscoveryTools } from "../mcp/tools/discovery.ts";
 import { mountDiagnostics, screenMount } from "../mcp/tools/screenshot-helpers.ts";
-import type { MutationContext } from "../mutations/index.ts";
+import type { DaemonContext } from "../mutations/index.ts";
 
 /**
  * Mounting is per component. A ref the bundle has no source for — one of the
@@ -111,11 +111,11 @@ function fixture(
     defaultProvider: provider,
     canvasBundler,
     broadcast: () => undefined,
-  } as unknown as MutationContext;
+  } as unknown as DaemonContext;
   return { ctx, canvasBundler, screen };
 }
 
-async function componentStatus(ctx: MutationContext, args: Record<string, unknown>) {
+async function componentStatus(ctx: DaemonContext, args: Record<string, unknown>) {
   const mcp = new McpServer({ name: "screen-mount-test", version: "0.0.0" });
   registerDiscoveryTools(mcp, ctx);
   const client = new Client({ name: "test", version: "0.0.0" });

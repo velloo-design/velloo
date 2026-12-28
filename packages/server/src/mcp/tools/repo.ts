@@ -9,7 +9,7 @@ import { z } from "zod";
 import { themeByName } from "../../design-folder.ts";
 import { type CanvasBundler, UNREPORTED_BUNDLE } from "../../live/canvas-bundler.ts";
 import type { LiveBundler } from "../../live/component-bundler.ts";
-import type { MutationContext } from "../../mutations/index.ts";
+import type { DaemonContext } from "../../mutations/context.ts";
 import { buildingBlocks, type RepoCatalogEntry } from "../../repo/catalog.ts";
 import { libraryComponentsFromAppFiles } from "../../repo/library-files.ts";
 import { previewFileCandidates } from "../../repo/preview.ts";
@@ -56,7 +56,7 @@ const APP_ARG = z.string().min(1).optional().describe("A config.hostApps key; de
  */
 export function registerRepoTools(
   mcp: McpServer,
-  ctx: MutationContext,
+  ctx: DaemonContext,
   jit: TailwindJit,
   bundler: LiveBundler,
   canvasBundler: CanvasBundler,
@@ -452,7 +452,7 @@ const REASON_CHARS = 300;
  * here, where the line can be named. Anything else is the build's own reason.
  */
 async function unmountedReason(
-  ctx: MutationContext,
+  ctx: DaemonContext,
   canvasBundler: CanvasBundler,
   app: string | undefined,
   screen: Screen,
@@ -510,7 +510,7 @@ const SWEEP_FULL_SIZE = 8;
  * where its custom variants live — but it is the library's by name, so it is
  * on no Repo shelf.
  */
-async function libraryTargets(ctx: MutationContext): Promise<SweepTarget[]> {
+async function libraryTargets(ctx: DaemonContext): Promise<SweepTarget[]> {
   const installed = await libraryComponentsFromAppFiles(ctx);
   if (installed.size === 0) return [];
   const config = ctx.folder.config;
@@ -616,7 +616,7 @@ function unreported(
 }
 
 async function runProbe(
-  ctx: MutationContext,
+  ctx: DaemonContext,
   jit: TailwindJit,
   bundler: LiveBundler,
   canvasBundler: CanvasBundler,

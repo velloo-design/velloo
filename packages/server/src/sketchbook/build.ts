@@ -11,7 +11,7 @@ import {
 import { addBoard } from "../mutations/api/boards.ts";
 import { badRequest, type MutationError, sketchbookNotFound } from "../mutations/errors.ts";
 import type { MutationContext } from "../mutations/index.ts";
-import { lookFromSketchbook } from "../theme/looks.ts";
+import { lookFromSketchbook } from "./look.ts";
 import { readSketchbook, recordBuild, recordBuildBoards, updateSketchbook } from "./sketchbook.ts";
 
 /** Board names are short; the sketchbook's name and the direction's title are cut to fit. */

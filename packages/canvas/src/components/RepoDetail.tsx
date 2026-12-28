@@ -1,6 +1,7 @@
 import { ChevronRight, Copy, SearchX } from "lucide-react";
 import { useMemo, useState } from "react";
 import { type RepoPropDescriptor, repoImportLine, repoRenderUrl } from "../api.ts";
+import { backend } from "../backend.ts";
 import { useRenderOrigin } from "../render-origin.ts";
 import { useCanvas } from "../store.ts";
 import { pushToast } from "../toast.ts";
@@ -174,6 +175,7 @@ export function RepoDetail({ id }: { id: string }) {
               <Card key={state ? `${state.name}-${i}` : "default"} className="py-0 gap-0">
                 <div className={PREVIEW_INSET}>
                   <iframe
+                    sandbox={backend.frameSandbox}
                     src={repoRenderUrl(entry.id, {
                       state: i,
                       w: 480,

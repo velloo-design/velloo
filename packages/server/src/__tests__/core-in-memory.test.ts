@@ -1,0 +1,137 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { readdir, readFile, stat } from "node:fs/promises";
+import { join, relative, sep } from "node:path";
+import { createProvider as createShadcnProvider } from "@velloo/shadcn-snapshot";
+import {
+  collectingFolderStore,
+  frameCsp,
+  loadDesignFolder,
+  loadDesignFolderFromFiles,
+  type MutationContext,
+  renderFrame,
+  TailwindJit,
+  themeByName,
+  updateProps,
+} from "../core.ts";
+import { designBoard, designScreen, scaffoldDesignFolder } from "../testing/design-folder.ts";
+
+// Velloo cloud holds a design as a file map, not a folder: the same folder
+// model, mutations and frame document must work with nothing on disk.
+
+async function filesOf(root: string): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  async function walk(dir: string) {
+    for (const entry of await readdir(dir, { withFileTypes: true })) {
+      const abs = join(dir, entry.name);
+      if (entry.isDirectory()) await walk(abs);
+      else out.set(relative(root, abs).split(sep).join("/"), await readFile(abs, "utf8"));
+    }
+  }
+  await walk(root);
+  return out;
+}
+
+const scaffold = () =>
+  scaffoldDesignFolder({
+    screens: {
+      login: designScreen("login", {
+        tree: {
+          $ref: "Card",
+          props: { className: "p-6 rounded-3xl" },
+          children: [{ $ref: "Button", props: { children: "Sign in", className: "w-full" } }],
+        },
+      }),
+    },
+    boards: { main: designBoard("main", ["login"]) },
+  });
+
+let cleanup: (() => Promise<void>) | null = null;
+afterEach(async () => {
+  await cleanup?.();
+  cleanup = null;
+});
+
+describe("the design core with nothing on disk", () => {
+  test("a folder loads from a file map exactly as it does from disk", async () => {
+    const scaffolded = await scaffold();
+    cleanup = scaffolded.cleanup;
+    const fromDisk = await loadDesignFolder(scaffolded.root, { preferences: false });
+    const fromMemory = await loadDesignFolderFromFiles(
+      "/memory/design",
+      await filesOf(scaffolded.root),
+    );
+    expect(fromMemory.config).toEqual(fromDisk.config);
+    expect(fromMemory.theme).toEqual(fromDisk.theme);
+    expect([...fromMemory.screens]).toEqual([...fromDisk.screens]);
+    expect([...fromMemory.boards]).toEqual([...fromDisk.boards]);
+    expect([...fromMemory.snippets]).toEqual([...fromDisk.snippets]);
+    expect([...fromMemory.themes]).toEqual([...fromDisk.themes]);
+    expect([...fromMemory.annotations]).toEqual([...fromDisk.annotations]);
+    expect([...fromMemory.notes]).toEqual([...fromDisk.notes]);
+    expect(fromMemory.customCss).toBe(fromDisk.customCss);
+  });
+
+  test("a mutation becomes a changeset, and the frame renders it, without touching the filesystem", async () => {
+    const scaffolded = await scaffold();
+    cleanup = scaffolded.cleanup;
+    const files = await filesOf(scaffolded.root);
+    // A root that does not exist: any read or write that went to disk would fail.
+    const root = "/velloo-core-test/does-not-exist";
+    const folder = await loadDesignFolderFromFiles(root, files);
+    const collected = collectingFolderStore(root);
+    folder.store = collected.store;
+    const provider = createShadcnProvider();
+    const ctx: MutationContext = {
+      folder,
+      providers: { default: provider },
+      defaultProvider: provider,
+      broadcast: () => undefined,
+    };
+
+    const result = await updateProps(ctx, {
+      screenId: "login",
+      patches: [{ path: [0], propPatch: { children: "Continue", variant: "secondary" } }],
+    });
+    expect(result.ok).toBe(true);
+    expect([...collected.changes.keys()]).toEqual(["screens/login.json"]);
+    const written = JSON.parse(collected.changes.get("screens/login.json") ?? "{}");
+    expect(written.tree.children[0].props).toMatchObject({
+      children: "Continue",
+      variant: "secondary",
+    });
+    // The changeset serializes the way the daemon writes the file.
+    expect(collected.changes.get("screens/login.json")).toEndWith("}\n");
+    await expect(stat(root)).rejects.toThrow();
+
+    // Tailwind reads the design's classes from memory, and the frame shows the edit.
+    const jit = new TailwindJit(
+      [provider],
+      join(root, "screens"),
+      join(root, "snippets"),
+      undefined,
+      () => [],
+      () => null,
+      undefined,
+      () =>
+        [...files.entries()].map(([path, content]) => ({
+          content: collected.changes.get(path) ?? content,
+          extension: path.split(".").pop() ?? "json",
+        })),
+    );
+    const snapshotCss = await jit.build();
+    expect(snapshotCss).toContain("rounded-3xl");
+    const screen = folder.screens.get("login");
+    if (!screen) throw new Error("login screen missing");
+    const html = await renderFrame(ctx, {
+      screen,
+      theme: themeByName(folder),
+      dark: false,
+      viewport: { w: 1024, h: 768 },
+      snapshotCss,
+      nonce: "test-nonce",
+    });
+    expect(html).toContain("Continue");
+    expect(html).toContain('nonce="test-nonce"');
+    expect(frameCsp("n1")).toContain("'nonce-n1'");
+  });
+});

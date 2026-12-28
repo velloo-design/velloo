@@ -6,6 +6,7 @@ import {
 } from "@velloo/schema";
 import { useEffect, useState } from "react";
 import { fetchSnippet, mutate, type SnippetMeta } from "../api.ts";
+import { apiFetch } from "../backend.ts";
 import { useDebouncedCommit } from "../hooks/useDebouncedCommit.ts";
 import { useIconNames } from "../hooks/useIconNames.ts";
 import { pathFromString } from "../path.ts";
@@ -120,7 +121,7 @@ function SnippetInstances({ snippetId, selection }: { snippetId: string; selecti
   useEffect(() => {
     void screenVersion;
     let alive = true;
-    void fetch(`/api/snippets/${encodeURIComponent(snippetId)}/instances`)
+    void apiFetch(`/api/snippets/${encodeURIComponent(snippetId)}/instances`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`${r.status}`))))
       .then((body: { instances: InstanceLocation[] }) => {
         if (alive) setLocs(body.instances);

@@ -8,6 +8,7 @@ import {
 } from "@velloo/schema";
 import type { DesignFolder } from "../design-folder.ts";
 import { getNode } from "../mutations/lookup.ts";
+import { readSketchbook } from "../sketchbook/files.ts";
 import {
   briefStep,
   lookScreenStep,
@@ -15,7 +16,6 @@ import {
   restyleStep,
   screensStep,
 } from "../sketchbook/next.ts";
-import { readSketchbook } from "../sketchbook/sketchbook.ts";
 
 /** Replies quoted beside the attached message, newest first to go. */
 const MAX_THREAD_MESSAGES = 6;

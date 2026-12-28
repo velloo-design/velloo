@@ -1,4 +1,5 @@
-import { dynamicIconName, REMOVED_BRAND_ICONS } from "@velloo/codegen";
+import { dynamicIconName } from "@velloo/codegen/dynamic-icon";
+import { REMOVED_BRAND_ICONS } from "@velloo/codegen/velloo-primitives";
 import type { ComponentProvider, Manifest, PropDescriptor } from "@velloo/provider";
 import {
   isComponentNode,

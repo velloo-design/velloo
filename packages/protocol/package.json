@@ -14,6 +14,7 @@
     "./canvas": "./src/canvas.ts",
     "./cloud": "./src/cloud.ts",
     "./cloud-codes": "./src/cloud-codes.ts",
+    "./cloud-design": "./src/cloud-design.ts",
     "./comments": "./src/comments.ts",
     "./publish": "./src/publish.ts",
     "./publish-coverage": "./src/publish-coverage.ts",

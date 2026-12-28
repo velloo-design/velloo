@@ -1,4 +1,5 @@
 import type { IntentPrice } from "@velloo/protocol";
+import { apiFetch } from "../backend.ts";
 import { postJson } from "./http.ts";
 
 export type { IntentPrice };
@@ -40,7 +41,7 @@ export interface GenerateResult {
  * list just means no prices to show, never a broken picker.
  */
 export async function fetchIntents(): Promise<IntentPrice[]> {
-  const res = await fetch("/api/assets/intents");
+  const res = await apiFetch("/api/assets/intents");
   if (!res.ok) return [];
   return ((await res.json()) as { intents?: IntentPrice[] }).intents ?? [];
 }
@@ -52,7 +53,7 @@ export function deleteAsset(assetPath: string): Promise<{ deleted: string }> {
 
 /** Provenance for every asset velloo generated in this folder, keyed by path. */
 export async function fetchGeneratedAssets(): Promise<Record<string, GeneratedAsset>> {
-  const res = await fetch("/api/assets");
+  const res = await apiFetch("/api/assets");
   if (!res.ok) throw new Error(`assets: ${res.status}`);
   return ((await res.json()) as { generated: Record<string, GeneratedAsset> }).generated;
 }
@@ -76,7 +77,7 @@ export interface FolderAsset {
 
 /** Every file in the folder's assets/ store, for the image pane's reference picker. */
 export async function fetchFolderAssets(): Promise<FolderAsset[]> {
-  const res = await fetch("/api/assets/files");
+  const res = await apiFetch("/api/assets/files");
   if (!res.ok) throw new Error(`assets: ${res.status}`);
   return ((await res.json()) as { assets: FolderAsset[] }).assets;
 }
