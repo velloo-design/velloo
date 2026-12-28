@@ -10,7 +10,7 @@ import {
   readFailure,
 } from "@velloo/protocol";
 import { vellooCommand } from "@velloo/renderer/velloo-command";
-import { assertSecureCloudUrl, isSecureCloudUrl } from "./cloud.ts";
+import { assertSecureCloudUrl, cloudAppUrl, isSecureCloudUrl } from "./cloud.ts";
 import { openUrl } from "./open-url.ts";
 
 export type { DeviceLoginResult } from "@velloo/protocol";
@@ -158,17 +158,22 @@ export async function performDeviceLogin(
     throw new Error(`the auth service at ${issuer} answered something this velloo can't read`);
   }
   const device = deviceBody.data;
+  // The approval page belongs to the cloud being signed in to. The auth service
+  // names its own, which redirects to the one home it is configured with, and
+  // that is another server when this cloud runs elsewhere (a second local port).
+  const home = config.success ? cloudAppUrl(cloudUrl, config.data) : cloudUrl;
+  const verificationUrl = `${home}/device?user_code=${encodeURIComponent(device.user_code)}`;
 
   // Await the prompt so a caller can confirm (e.g. "press Enter") before we open
   // the browser; the browser opens only once it resolves.
   await onPrompt({
-    verificationUrl: device.verification_uri_complete,
+    verificationUrl,
     userCode: device.user_code,
     expiresIn: device.expires_in,
   });
   // Fire-and-forget: polling must start now, and the printed URL is the
   // fallback — never wait on the opener (some block until the browser closes).
-  void openUrl(device.verification_uri_complete);
+  void openUrl(verificationUrl);
 
   const deadline = Date.now() + device.expires_in * 1000;
   let intervalMs = Math.max(1, device.interval) * 1000;
