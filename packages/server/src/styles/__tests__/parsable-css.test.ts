@@ -87,7 +87,9 @@ describe("a sheet Bun can't parse", () => {
     const css = await result.outputs.find((output) => output.path.endsWith(".css"))?.text();
     expect(css).toContain(".btn");
     expect(css).toContain(".kept");
-    expect(css).not.toMatch(/-x|-icon/);
+    // Bun names each sheet's path in a comment, and the temp directory's random
+    // suffix can match.
+    expect(css?.replace(/\/\*.*?\*\//gs, "")).not.toMatch(/-x|-icon/);
   });
 
   test("an error that is not a stylesheet's is still the caller's", async () => {

@@ -1055,7 +1055,7 @@ function ContinueSessions(props: {
         ))}
       </div>
       <Dialog open={open !== null} onOpenChange={(o) => !o && setOpen(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Continue a {open?.label} session</DialogTitle>
             <DialogDescription>

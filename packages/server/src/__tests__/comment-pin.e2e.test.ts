@@ -61,6 +61,8 @@ describe.skipIf(!RUN)("comment pin hit-testing (Playwright)", () => {
   beforeAll(async () => {
     const build = Bun.spawn(["bun", "run", "build"], {
       cwd: CANVAS,
+      // Else it inherits `test`, and leaves a development React in the shared dist.
+      env: { ...process.env, NODE_ENV: "production" },
       stdout: "ignore",
       stderr: "pipe",
     });

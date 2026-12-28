@@ -329,6 +329,7 @@ export function TopBar() {
                 variant="outline"
                 size="icon-sm"
                 onClick={onUndo}
+                aria-label="Undo"
                 disabled={history.undo === 0}
               >
                 <Undo2 />
@@ -342,6 +343,7 @@ export function TopBar() {
                 variant="outline"
                 size="icon-sm"
                 onClick={onRedo}
+                aria-label="Redo"
                 disabled={history.redo === 0}
               >
                 <Redo2 />
@@ -357,6 +359,7 @@ export function TopBar() {
                 variant="outline"
                 size="icon-sm"
                 onClick={() => zoomAtViewportCenter({ factor: 1 / 1.1 })}
+                aria-label="Zoom out"
               >
                 <Minus />
               </Button>
@@ -376,6 +379,7 @@ export function TopBar() {
                 variant="outline"
                 size="icon-sm"
                 onClick={() => zoomAtViewportCenter({ factor: 1.1 })}
+                aria-label="Zoom in"
               >
                 <Plus />
               </Button>
@@ -402,7 +406,12 @@ function SearchButton() {
   const setSearchOpen = useCanvas((s) => s.setSearchOpen);
   return (
     <HotkeyTip label="Search boards, screens & text" hotkey="⌘K">
-      <Button variant="outline" size="icon-sm" onClick={() => setSearchOpen(true)}>
+      <Button
+        variant="outline"
+        size="icon-sm"
+        onClick={() => setSearchOpen(true)}
+        aria-label="Search"
+      >
         <Search />
       </Button>
     </HotkeyTip>
@@ -414,7 +423,12 @@ function MarkupToggle() {
   const setVisible = useCanvas((s) => s.setMarkupVisible);
   return (
     <HotkeyTip label={visible ? "Hide notes + comments" : "Show notes + comments"}>
-      <Button variant="outline" size="icon-sm" onClick={() => setVisible(!visible)}>
+      <Button
+        variant="outline"
+        size="icon-sm"
+        onClick={() => setVisible(!visible)}
+        aria-label={visible ? "Hide notes and comments" : "Show notes and comments"}
+      >
         {visible ? <Eye /> : <EyeOff />}
       </Button>
     </HotkeyTip>

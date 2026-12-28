@@ -202,6 +202,32 @@ domSuite("every large panel renders", () => {
       expect(nestingErrors).toEqual([]);
     });
   }
+
+  test("every TopBar button has a name", async () => {
+    const view = await mount(<TopBar />);
+    views.push(view);
+    const unnamed = [...view.host.querySelectorAll("button")]
+      .filter((b) => !b.getAttribute("aria-label") && !b.title && !b.textContent?.trim())
+      .map((b) => b.innerHTML);
+    expect(unnamed).toEqual([]);
+  });
+
+  test("BoardsSidebar with a board filed in a group", async () => {
+    useCanvas.setState({
+      design: { ...server.design, boardGroups: [{ id: "account", name: "Account" }] } as never,
+    });
+    const view = await mount(
+      <BoardsSidebar
+        boards={server.design.boards.map((b) => ({ ...b, group: "account" }))}
+        screens={server.design.screens}
+        currentBoardId="main"
+        currentScreenId="home"
+      />,
+    );
+    views.push(view);
+    expect(view.host.textContent).toContain("Account");
+    expect(nestingErrors).toEqual([]);
+  });
 });
 
 domSuite("a deep link opens its own view, not the board", () => {

@@ -304,7 +304,7 @@ export function NodeHud() {
       </div>
 
       <Dialog open={promptOpen} onOpenChange={setPromptOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>Image</DialogTitle>
           </DialogHeader>

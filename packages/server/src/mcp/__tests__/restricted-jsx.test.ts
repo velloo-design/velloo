@@ -798,6 +798,7 @@ describe("a screen read back as JSX", () => {
     expect(made.isError).toBeUndefined();
     const body = JSON.parse(made.content[0]?.text ?? "{}") as { created?: { screen: string } };
     expect(body.created?.screen).toBe("billing");
+    expect(body).not.toHaveProperty("replacedRootRef");
     expect(ctx.folder.screens.get("billing")?.tree).toMatchObject({ $ref: "Card" });
     expect(boards().length).toBe(framesBefore + 1);
   });

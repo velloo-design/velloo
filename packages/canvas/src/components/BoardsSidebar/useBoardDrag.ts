@@ -103,7 +103,7 @@ export function useBoardDrag({
   };
 
   /** Hovering a group header (or the Ungrouped header) files into that group. */
-  const onGroupDragOver = (e: DragEvent<HTMLLIElement>, groupId: string | null) => {
+  const onGroupDragOver = (e: DragEvent<HTMLElement>, groupId: string | null) => {
     if (!draggingId) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = "move";

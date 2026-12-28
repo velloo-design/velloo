@@ -33,7 +33,7 @@ interface GroupHeaderProps {
   dropTarget: boolean;
   disabled: boolean;
   onToggle: () => void;
-  onDragOver: (e: DragEvent<HTMLLIElement>) => void;
+  onDragOver: (e: DragEvent<HTMLElement>) => void;
   onRename: () => void;
   onRecolor: (color: string) => void;
   onDelete: () => void;
@@ -56,7 +56,9 @@ export function GroupHeader({
   onDelete,
 }: GroupHeaderProps) {
   return (
-    <li
+    // A row inside the group's own <li>, which also holds its boards.
+    // biome-ignore lint/a11y/noStaticElementInteractions: a drop target; the button inside is the control
+    <div
       onDragOver={onDragOver}
       className={`group/gr relative flex items-center rounded-md pr-7 ${dropTarget ? "bg-accent" : ""}`}
     >
@@ -118,6 +120,6 @@ export function GroupHeader({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-    </li>
+    </div>
   );
 }

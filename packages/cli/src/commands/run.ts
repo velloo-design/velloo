@@ -89,7 +89,10 @@ export default defineCommand({
     assertLoopbackHost(args.host ?? "127.0.0.1");
     const targets = await resolveRunTargets(args.design, {});
     const preferredPort = args.port ? Number(args.port) : undefined;
-    if (preferredPort !== undefined && (!Number.isFinite(preferredPort) || preferredPort < 0)) {
+    if (
+      preferredPort !== undefined &&
+      !(Number.isInteger(preferredPort) && preferredPort >= 0 && preferredPort <= 65_535)
+    ) {
       fail("run", `invalid --port ${JSON.stringify(args.port)}`);
     }
 
