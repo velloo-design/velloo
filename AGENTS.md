@@ -99,12 +99,16 @@ The cleanest packages (`schema`, `result`) have no internal runtime deps, and `p
 Before considering anything done:
 
 ```bash
-bun run typecheck    # tsc -b across the workspace + tsconfig.scripts.json
+bun run typecheck    # bun check across the workspace + tsconfig.scripts.json
 bun run lint         # biome check .
 bun run lint:dead    # knip — unused files, exports, dependencies
 bun run mcp:budget   # MCP boot context stays within the guided/full budgets
 bun test             # ~2500 tests across ~240 files, ~20s (--parallel)
 ```
+
+`typecheck` emits no declarations. velloo-cloud checks its share viewer against the
+`.d.ts` that `bun run types:build` (`tsc -b`) emits into `packages/*/dist` and
+`packages/canvas/dist-types`; nothing in this repo reads them.
 
 `lint:dead` is expected to print nothing. If an export is only reachable from
 velloo-cloud (its share viewer sibling-imports a few browser-safe modules by
