@@ -16,6 +16,7 @@
     "./cloud-codes": "./src/cloud-codes.ts",
     "./comments": "./src/comments.ts",
     "./publish": "./src/publish.ts",
+    "./publish-coverage": "./src/publish-coverage.ts",
     "./publish-meta": "./src/publish-meta.ts"
   },
   "dependencies": {

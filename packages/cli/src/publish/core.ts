@@ -21,6 +21,7 @@ import {
   type FrozenVariant as FrozenVariantFiles,
   frozenVariantKey,
 } from "@velloo/protocol/publish";
+import { shownVariants, uncoveredComponents } from "@velloo/protocol/publish-coverage";
 import type { ComponentProvider, FrameworkAdapter } from "@velloo/provider";
 import {
   captureMountedDocument,
@@ -65,6 +66,7 @@ import { buildLiveModule, createOneShotLiveBundler } from "../render-pipeline.ts
 import {
   bundleInvalid,
   cloudUnhealthy,
+  componentsNotRendered,
   noBoardScreens,
   noPublishableTeam,
   noScreens,
@@ -481,43 +483,28 @@ interface FrozenVariant {
 }
 
 /**
- * Every theme and scheme a share can show `screen` in: the design's theme and
- * each theme a board that places it is pinned to, light always, dark where a
- * viewer can get to it. That is the share viewer's own rule — its dark switch
- * is offered only for a theme with a dark palette, and otherwise a screen is
- * dark only in a frame pinned dark — so a dark copy nobody can be shown is
- * not mounted, shipped or stored.
+ * `shownVariants` over a loaded design: every theme and scheme a share can show
+ * `screen` in, so a copy nobody can be shown is not mounted, shipped or stored.
  */
 export function frozenVariantsOf(
   screen: Screen,
   design: Pick<DesignFolder, "theme" | "themes">,
   boards: readonly Board[],
 ): FrozenVariant[] {
-  const themes = new Map<string, { themeName: string | undefined; theme: Theme; dark: boolean }>();
-  const see = (themeName: string | undefined, pinnedDark: boolean): void => {
+  return shownVariants(screen.id, {
+    theme: design.theme,
+    themes: Object.fromEntries(design.themes),
+    boards,
+  }).map(({ themeName, scheme }) => {
     const theme = (themeName ? design.themes.get(themeName) : undefined) ?? design.theme;
-    const seen = themes.get(theme.name);
-    themes.set(theme.name, {
-      themeName: seen ? seen.themeName : themeName,
-      theme,
-      dark: Boolean(seen?.dark) || pinnedDark || Boolean(theme.colorsDark),
-    });
-  };
-  see(undefined, false);
-  for (const board of boards) {
-    for (const frame of board.frames) {
-      if (frame.screen === screen.id) see(board.theme, frame.scheme === "dark");
-    }
-  }
-  return [...themes.values()].flatMap(({ themeName, theme, dark }) =>
-    (dark ? (["light", "dark"] as const) : (["light"] as const)).map((scheme) => ({
+    return {
       key: `${screen.id}\u0000${theme.name}\u0000${scheme}`,
       screen,
       themeName,
       theme,
       scheme,
-    })),
-  );
+    };
+  });
 }
 
 export async function publishDesign(
@@ -915,12 +902,6 @@ export async function publishDesign(
     }
   }
   for (const f of shots?.files ?? []) addFile(f.path, f.bytes, "image/jpeg");
-  if (notFrozen.size > 0) {
-    report({
-      kind: "warn",
-      message: `the share will not match the canvas for ${[...notFrozen].sort().join(", ")}: the canvas draws ${notFrozen.size === 1 ? "it" : "them"} with the app's own components, which could not be mounted here, so a viewer sees velloo's stand-ins instead. ${browserMissing ? `Run \`${chromiumInstallCmd()}\` and publish again.` : "component_status says what stopped them mounting."}`,
-    });
-  }
 
   // An HTML design's copies of the app's files, shipped with it and every
   // reference re-pointed at the shipped copy.
@@ -992,6 +973,18 @@ export async function publishDesign(
   // check exists to prevent. So the literal is what travels.
   const validated = DesignBundleSchema.safeParse(designDoc);
   if (!validated.success) return err(bundleInvalid(z.prettifyError(validated.error)));
+  // A share that names a component instead of showing it is worth nothing to
+  // whoever opens it, so nothing is uploaded.
+  const uncovered = uncoveredComponents(designDoc, (path) => frozenFiles.get(path));
+  if (uncovered.length > 0) return err(componentsNotRendered(uncovered, browserMissing));
+  // What is left are the app's copies of a library's components and proxied
+  // ones: the viewer has something to draw for each, only not the app's own.
+  if (notFrozen.size > 0) {
+    report({
+      kind: "warn",
+      message: `the share will not match the canvas for ${[...notFrozen].sort().join(", ")}: the canvas draws ${notFrozen.size === 1 ? "it" : "them"} with the app's own code, which could not be mounted here, so a viewer sees velloo's version of its components instead. ${browserMissing ? `Run \`${chromiumInstallCmd()}\` and publish again.` : "component_status says what stopped them mounting."}`,
+    });
+  }
   addFile("design.json", JSON.stringify(designDoc), "application/json");
   // A folder with no CSS framework (styling.framework "none") compiles to no
   // stylesheet at all. The doc still names snapshot.css, so send a real —

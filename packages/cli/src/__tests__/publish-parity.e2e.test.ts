@@ -236,6 +236,104 @@ describe.if(hasChromium)("velloo publish --to (chromium)", () => {
   });
 });
 
+describe.if(hasChromium)("velloo publish of components that don't render (chromium)", () => {
+  let app: Awaited<ReturnType<typeof fixtureApp>>;
+  let folder: Awaited<ReturnType<typeof scaffoldDesignFolder>>;
+
+  beforeAll(async () => {
+    app = await fixtureApp();
+    await Bun.write(
+      join(app.root, "src/components/fragile.jsx"),
+      'export function Fragile() { throw new Error("no session"); }\n',
+    );
+    const fragile = { importPath: "./src/components/fragile", exportName: "Fragile" };
+    const statCard = {
+      $ref: "StatCard",
+      $repo: repo("StatCard"),
+      props: { label: "Uptime", value: "99.9%", tone: "positive" },
+    };
+    folder = await scaffoldDesignFolder({
+      label: "publish-stand-ins",
+      config: designConfig({
+        library: { id: "none", version: "t", source: "binary", componentsPath: "binary" },
+        styling: { framework: "none" },
+        hostApp: { root: app.root },
+      }),
+      snippets: {
+        "fragile-stand-in": {
+          id: "fragile-stand-in",
+          name: "Fragile stand-in",
+          params: [],
+          tree: { $ref: "Box", props: { children: "Signed in as Ana" } },
+        },
+      },
+      screens: {
+        fine: { id: "fine", name: "Fine", tree: statCard },
+        broken: {
+          id: "broken",
+          name: "Broken",
+          tree: { $ref: "Box", children: [statCard, { $ref: "Fragile", $repo: fragile }] },
+        },
+        proxied: {
+          id: "proxied",
+          name: "Proxied",
+          tree: { $ref: "Fragile", $repo: { ...fragile, proxy: "fragile-stand-in" } },
+        },
+      },
+      boards: {
+        broken: board("broken"),
+        fine: board("fine"),
+        proxied: board("proxied"),
+      },
+    });
+  });
+
+  afterAll(async () => {
+    await folder?.cleanup();
+    await app?.cleanup();
+  });
+
+  const board = (screen: string) => ({
+    id: screen,
+    name: screen,
+    groups: [],
+    frames: [{ id: `${screen}-frame`, screen, x: 0, y: 0, w: 800, h: 600 }],
+  });
+
+  const publish = async (boardId: string, env: Record<string, string> = {}) => {
+    const out = await mkdtemp(join(tmpdir(), "velloo-publish-stand-ins-"));
+    const run = Bun.spawn(
+      ["bun", cliPath, "publish", folder.root, "--to", out, "--boards", boardId],
+      { stdout: "pipe", stderr: "pipe", env: { ...process.env, ...env } },
+    );
+    const log = `${await new Response(run.stdout).text()}${await new Response(run.stderr).text()}`;
+    return { code: await run.exited, log, files: await readdir(out) };
+  };
+
+  test("one that throws stops the publish, though its screen mounted", async () => {
+    const { code, log, files } = await publish("broken");
+    expect(code, log).not.toBe(0);
+    expect(log).toContain("Fragile (on Broken)");
+    expect(log).not.toContain("StatCard (on");
+    expect(log).toContain("component_status");
+    expect(files).toEqual([]);
+  });
+
+  test("its proxy lets it through", async () => {
+    const { code, log } = await publish("proxied");
+    expect(code, log).toBe(0);
+  });
+
+  test("with no browser to draw in, publish says to install one", async () => {
+    const empty = await mkdtemp(join(tmpdir(), "velloo-no-browser-"));
+    const { code, log, files } = await publish("fine", { PLAYWRIGHT_BROWSERS_PATH: empty });
+    expect(code, log).not.toBe(0);
+    expect(log).toContain("StatCard (on Fine)");
+    expect(log).toContain("browser install");
+    expect(files).toEqual([]);
+  });
+});
+
 /** A JPEG's pixels, decoded by the browser the publish used: nothing else here reads one. */
 async function decodeJpeg(jpeg: Buffer): Promise<PNG> {
   const probe = PNG.sync.read(

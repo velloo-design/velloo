@@ -28,6 +28,8 @@ export const CLOUD_ERROR_CODES = [
   "not_found",
   "conflict",
   "payload_too_large",
+  /** A publish that would show frames in place of the app's own components. */
+  "components_not_rendered",
   "unsupported_media_type",
   "rate_limited",
   /** An upstream asset-generation provider failed; credits were refunded. */
