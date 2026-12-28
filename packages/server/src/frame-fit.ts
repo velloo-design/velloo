@@ -13,7 +13,7 @@
  * that a page got shorter: a `min-h-screen` root is always as tall as the
  * frame showing it.
  */
-import { isArchived, type Screen, type Viewport } from "@velloo/schema";
+import { isArchived, type Node, type Screen, type Viewport } from "@velloo/schema";
 import { updateFrames } from "./mutations/api/frames.ts";
 import type { MutationContext } from "./mutations/context.ts";
 
@@ -83,8 +83,30 @@ export async function fitFramesTo(
   return out;
 }
 
+/** The frames that follow `screenId` on live boards, as they are now. */
+function followingFrames(ctx: MutationContext, screenId: string): FittedFrame[] {
+  return [...ctx.folder.boards.values()]
+    .filter((board) => !isArchived(board))
+    .flatMap((board) =>
+      board.frames
+        .filter((frame) => frame.screen === screenId && frame.fit === "content")
+        .map((frame) => ({ board: board.id, frame: frame.id, h: frame.h })),
+    );
+}
+
+/**
+ * Whether two trees are the same content. The object alone can't say: the
+ * watcher reloads the daemon's own writes, which swaps in an equal tree.
+ */
+const sameTree = (a: Node | undefined, b: Node | undefined): boolean =>
+  a === b || JSON.stringify(a) === JSON.stringify(b);
+
 export interface FrameFitter {
-  /** Measure `screenId` now and size the frames that follow it. */
+  /**
+   * Measure `screenId` now and size the frames that follow it. Resolves to the
+   * frames whose height changed meanwhile, whichever measurement changed them:
+   * another one can be under way, and leave this one nothing to write.
+   */
   fit(screenId: string): Promise<FittedFrame[]>;
   /**
    * `screenId` may have just changed: fit it shortly, off the caller's path.
@@ -101,24 +123,31 @@ export function createFrameFitter(
   measure: MeasureScreen,
   delayMs = 400,
 ): FrameFitter {
-  // The tree each screen had when it was last measured: mutations replace the
-  // tree, so the same object is the same content.
-  const measured = new Map<string, unknown>();
+  // The tree each screen had when it was last measured.
+  const measured = new Map<string, Node>();
   const pending = new Map<string, ReturnType<typeof setTimeout>>();
   const current = (screenId: string): boolean => {
-    const screen = ctx.folder.screens.get(screenId);
-    return screen !== undefined && measured.get(screenId) === screen.tree;
+    const tree = measured.get(screenId);
+    return tree !== undefined && sameTree(tree, ctx.folder.screens.get(screenId)?.tree);
   };
   const fit = async (screenId: string): Promise<FittedFrame[]> => {
     const screen = ctx.folder.screens.get(screenId);
     if (!screen) return [];
     measured.set(screenId, screen.tree);
-    const out: FittedFrame[] = [];
+    const before = followingFrames(ctx, screenId);
     for (const w of followingWidths(ctx, screenId)) {
       const height = await measure(screen, { w, h: floorFor(ctx, w) || 900 });
-      if (height !== null) out.push(...(await fitFramesTo(ctx, screenId, height, w)));
+      // Edited while it rendered: this height is the old page's, and the edit
+      // has a measurement of its own coming.
+      if (!sameTree(screen.tree, ctx.folder.screens.get(screenId)?.tree)) {
+        if (measured.get(screenId) === screen.tree) measured.delete(screenId);
+        break;
+      }
+      if (height !== null) await fitFramesTo(ctx, screenId, height, w);
     }
-    return out;
+    return followingFrames(ctx, screenId).filter((now) =>
+      before.some((was) => was.board === now.board && was.frame === now.frame && was.h !== now.h),
+    );
   };
   return {
     fit,
