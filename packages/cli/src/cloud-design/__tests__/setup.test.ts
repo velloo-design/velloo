@@ -1,4 +1,7 @@
-import { afterAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { CloudDesignTermsStatus } from "@velloo/protocol/cloud-design";
 import { type CloudSetupPlan, describeCloudSetupError, runCloudSetup } from "../setup.ts";
 
@@ -137,6 +140,50 @@ describe("cloud setup consent", () => {
       expect(out.error.kind).toBe("KitFailed");
       expect(describeCloudSetupError(out.error)).toContain("@/lib/db");
     }
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("the first cloud setup of a design that was never published", () => {
+  let root: string;
+  const config = () => join(root, ".design", "config.json");
+  beforeEach(async () => {
+    calls.length = 0;
+    root = await mkdtemp(join(tmpdir(), "velloo-setup-"));
+    await mkdir(join(root, ".design"));
+    await writeFile(config(), '{"name":"Checkout"}\n');
+  });
+  afterEach(() => rm(root, { recursive: true, force: true }));
+
+  const unpublished = async (): Promise<CloudSetupPlan> => ({
+    ...plan(terms(true)),
+    root,
+    folderId: undefined,
+    design: {
+      files: [{ path: ".design/config.json", bytes: (await stat(config())).size, kind: "design" }],
+      skipped: [],
+    },
+  });
+  const run = (p: CloudSetupPlan) =>
+    runCloudSetup(p, cloud, { acceptTerms: false, fidelity: false });
+
+  test("gives the folder an id and uploads the file it wrote it to", async () => {
+    const reviewed = await unpublished();
+    const out = await run(reviewed);
+    expect(out.ok ? "" : describeCloudSetupError(out.error)).toBe("");
+    const { folderId } = JSON.parse(await readFile(config(), "utf8"));
+    const created = () => calls.filter((c) => c.path === "/v1/cloud-designs").map((c) => c.body);
+    expect(created()).toMatchObject([{ folderId }]);
+    // Trying again finds the same design.
+    expect((await run(reviewed)).ok).toBe(true);
+    expect(created()).toMatchObject([{ folderId }, { folderId }]);
+  });
+
+  test("still stops when the file was edited after the review", async () => {
+    const reviewed = await unpublished();
+    await writeFile(config(), '{"name":"Checkout, edited"}\n');
+    const out = await run(reviewed);
+    expect(out).toMatchObject({ ok: false, error: { kind: "ChangedSinceReview" } });
     expect(calls).toEqual([]);
   });
 });

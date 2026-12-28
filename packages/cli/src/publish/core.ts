@@ -283,6 +283,8 @@ export async function ensureFolderId(
   if (existing) return existing;
   const path = join(folder, ".design", "config.json");
   const raw = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
+  // Written since the caller read it, by an earlier try or another process.
+  if (typeof raw.folderId === "string" && raw.folderId) return raw.folderId;
   const folderId = crypto.randomUUID();
   await writeJsonAtomic(path, { ...raw, folderId });
   report({

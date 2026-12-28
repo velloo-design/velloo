@@ -9,13 +9,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { cloudFetch } from "@velloo/protocol";
-import {
-  captureUrlScreenshot,
-  closePooledBrowser,
-  diffPngs,
-  screenshotBuffer,
-  sideBySidePng,
-} from "@velloo/renderer";
+import { captureUrlScreenshot, diffPngs, screenshotBuffer, sideBySidePng } from "@velloo/renderer";
 import type { Screen } from "@velloo/schema";
 import { orderedBoards, renderFrame, themeByName } from "@velloo/server";
 import { z } from "zod";
@@ -67,6 +61,10 @@ async function sampleScreens(
   return [...mounting, ...rest].slice(0, SAMPLES);
 }
 
+/**
+ * Leaves the shared capture browser open: from the canvas this runs inside the
+ * daemon, whose own captures use it. A command closes it when it is done.
+ */
 export async function checkCloudFidelity(
   root: string,
   cloud: CloudTarget,
@@ -135,8 +133,6 @@ export async function checkCloudFidelity(
       ran: false,
       reason: `the screens couldn't be captured (${error instanceof Error ? error.message : String(error)}). Install the capture browser with \`velloo browser install\` to compare them.`,
     };
-  } finally {
-    await closePooledBrowser();
   }
 }
 

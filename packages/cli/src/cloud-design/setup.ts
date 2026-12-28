@@ -8,7 +8,8 @@
  * only after the terms are accepted. `velloo cloud setup` and the canvas's
  * "Design in the cloud" dialog both drive these two functions.
  */
-import { basename } from "node:path";
+import { stat } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { type CloudError, describeCloudError } from "@velloo/protocol";
 import type {
   CloudDesignSummary,
@@ -99,6 +100,30 @@ export interface CloudSetupResult {
   notes: string[];
 }
 
+const CONFIG_PATH = ".design/config.json";
+
+/**
+ * The folder's cloud id, given one when it never had one. That write is this
+ * setup's own change to a file it already measured for the upload, so the plan
+ * takes the file's new size; an edit made since the review still stops it.
+ */
+async function withFolderId(
+  plan: CloudSetupPlan,
+  notes: string[],
+): Promise<Result<string, CloudSetupError>> {
+  if (plan.folderId) return ok(plan.folderId);
+  const path = join(plan.root, CONFIG_PATH);
+  const planned = plan.design.files.find((file) => file.path === CONFIG_PATH);
+  if (planned && (await stat(path)).size !== planned.bytes) {
+    return err({ kind: "ChangedSinceReview", path: CONFIG_PATH });
+  }
+  plan.folderId = await ensureFolderId(plan.root, undefined, (event) => {
+    if (event.kind === "note") notes.push(event.message);
+  });
+  if (planned) planned.bytes = (await stat(path)).size;
+  return ok(plan.folderId);
+}
+
 export async function runCloudSetup(
   plan: CloudSetupPlan,
   cloud: CloudTarget,
@@ -118,9 +143,9 @@ export async function runCloudSetup(
     if (!accepted.ok) return accepted;
     acceptedTerms = plan.terms.version;
   }
-  const folderId = await ensureFolderId(plan.root, plan.folderId, (event) => {
-    if (event.kind === "note") notes.push(event.message);
-  });
+  const identified = await withFolderId(plan, notes);
+  if (!identified.ok) return identified;
+  const folderId = identified.value;
   const created = await createCloudDesign(cloud, {
     folderId,
     name: plan.name,

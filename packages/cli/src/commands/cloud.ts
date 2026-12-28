@@ -1,5 +1,6 @@
 import { confirm, isCancel } from "@clack/prompts";
 import type { CloudSetupManifest } from "@velloo/protocol/cloud-design";
+import { closePooledBrowser } from "@velloo/renderer";
 import { defineCommand } from "citty";
 import pc from "picocolors";
 import { defaultCloudUrl } from "../cloud.ts";
@@ -177,7 +178,7 @@ async function runSetup(cmd: "cloud setup" | "cloud sync", args: SetupArgs): Pro
     acceptTerms,
     teamId: args.team,
     fidelity: args["no-fidelity"] !== true,
-  });
+  }).finally(closePooledBrowser);
   if (!result.ok) fail(cmd, describeCloudSetupError(result.error));
   const out = result.value;
   for (const note of out.notes) console.log(pc.dim(`velloo ${cmd}: ${note}`));
