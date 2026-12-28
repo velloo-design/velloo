@@ -31,8 +31,9 @@ async function errorOffsets(path: string, css: string): Promise<number[]> {
     throw: false,
   });
   if (result.success) return [];
+  // CSS ends a line at a lone carriage return or a form feed too, and Bun counts them.
   const lineStarts = [0];
-  for (let i = css.indexOf("\n"); i !== -1; i = css.indexOf("\n", i + 1)) lineStarts.push(i + 1);
+  for (const end of css.matchAll(/\r\n|[\n\r\f]/g)) lineStarts.push(end.index + end[0].length);
   return result.logs.flatMap((log) => {
     if (log.level !== "error" || !log.position) return [];
     const line = lineStarts[log.position.line - 1];
@@ -81,7 +82,7 @@ export function statementAt(css: string, offset: number): Range | null {
 function stringEnd(css: string, from: number): number {
   for (let i = from + 1; i < css.length; i++) {
     if (css[i] === "\\") i++;
-    else if (css[i] === css[from] || css[i] === "\n") return i;
+    else if (css[i] === css[from] || /[\n\r\f]/.test(css[i] ?? "")) return i;
   }
   return css.length;
 }

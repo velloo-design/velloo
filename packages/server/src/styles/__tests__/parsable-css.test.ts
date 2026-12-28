@@ -28,6 +28,49 @@ describe("a sheet Bun can't parse", () => {
     expect(await clean(".a{top:0}\n}\n.b{top:0}\n.c{top:0}")).toBe(".a{top:0}\n.c{top:0}");
   });
 
+  test("lines are counted as CSS counts them", async () => {
+    for (const lineEnd of ["\f", "\r", "\r\n", "\n\f\n"]) {
+      const sheet = (broken: string) =>
+        ["/* section */", `.b{top:0;${broken}}`, ".c{top:0}", ".d{top:0}"].join(lineEnd);
+      expect(await clean(sheet("&-y{left:0}"))).toBe(sheet(""));
+    }
+  });
+
+  test("a build with more broken sheets than are remembered still finishes", async () => {
+    const names = Array.from({ length: 70 }, (_, i) => `many-${i}.css`);
+    const entry = join(tmpdir(), "many.ts");
+    await writeFile(entry, names.map((name) => `import "./${name}";`).join("\n"));
+    for (const [i, name] of names.entries()) {
+      await writeFile(join(tmpdir(), name), `.kept-${i} { top: 0; &-icon { left: 0; } }`);
+    }
+    let builds = 0;
+    const result = await buildWithHostStyles(() => {
+      if (++builds > 5) throw new Error("still rebuilding");
+      return Bun.build({ entrypoints: [entry], plugins: [hostStylesheetPlugin()], throw: false });
+    });
+    expect(result.success).toBe(true);
+    expect(builds).toBe(2);
+  });
+
+  test("a build that failed before another one's repair landed is run again", async () => {
+    const entry = join(tmpdir(), "shared.ts");
+    await writeFile(entry, 'import "./shared.css";');
+    await writeFile(join(tmpdir(), "shared.css"), ".shared { top: 0; &-icon { left: 0; } }");
+    const build = () =>
+      Bun.build({ entrypoints: [entry], plugins: [hostStylesheetPlugin()], throw: false });
+    let first = true;
+    const result = await buildWithHostStyles(async () => {
+      const output = await build();
+      if (first) {
+        first = false;
+        expect(output.success).toBe(false);
+        expect((await buildWithHostStyles(build)).success).toBe(true);
+      }
+      return output;
+    });
+    expect(result.success).toBe(true);
+  });
+
   test("a component's bundle still builds with one", async () => {
     const entry = join(tmpdir(), "entry.ts");
     await writeFile(entry, 'import "./app.css"; console.log("app");');

@@ -6,6 +6,8 @@ import { parsableCss } from "./parsable-css.ts";
 /** Sheets a build failed on, by the CSS it was given, with what to give it instead. */
 const repaired = new Map<string, string>();
 const REPAIRED_LIMIT = 64;
+/** Builds under way. Each may still need any repair, however many there are. */
+let building = 0;
 
 const keyOf = (path: string, css: string) => `${path}\0${Bun.hash(css)}`;
 
@@ -46,27 +48,44 @@ export function hostStylesheetPlugin(): BunPlugin {
 export async function buildWithHostStyles(
   build: () => Promise<Bun.BuildOutput>,
 ): Promise<Bun.BuildOutput> {
-  // Again after each repair: a sheet's imports are read only once it parses.
-  for (;;) {
-    let failure: { error: unknown } | undefined;
-    let output: Bun.BuildOutput | undefined;
-    let logs: readonly unknown[];
-    try {
-      output = await build();
-      if (output.success) return output;
-      logs = output.logs;
-    } catch (error) {
-      failure = { error };
-      logs = error instanceof AggregateError ? error.errors : [error];
+  const retried = new Set<string>();
+  building++;
+  try {
+    // Again after each repair: a sheet's imports are read only once it parses.
+    for (;;) {
+      let failure: { error: unknown } | undefined;
+      let output: Bun.BuildOutput | undefined;
+      let logs: readonly unknown[];
+      try {
+        output = await build();
+        if (output.success) return output;
+        logs = output.logs;
+      } catch (error) {
+        failure = { error };
+        logs = error instanceof AggregateError ? error.errors : [error];
+      }
+      if (await repairSheets(logs, retried)) continue;
+      if (failure) throw failure.error;
+      if (output) return output;
     }
-    if (await repairSheets(logs)) continue;
-    if (failure) throw failure.error;
-    if (output) return output;
+  } finally {
+    building--;
+    if (building === 0) forgetOldest();
   }
 }
 
-/** Whether any sheet the errors point into was repaired. */
-async function repairSheets(logs: readonly unknown[]): Promise<boolean> {
+function forgetOldest(): void {
+  for (const key of repaired.keys()) {
+    if (repaired.size <= REPAIRED_LIMIT) return;
+    repaired.delete(key);
+  }
+}
+
+/**
+ * Whether any sheet the errors point into has a repair this build hasn't been
+ * run with; `retried` holds the ones it has.
+ */
+async function repairSheets(logs: readonly unknown[], retried: Set<string>): Promise<boolean> {
   const paths = new Set(logs.map(errorFile).filter((file) => file?.endsWith(".css")));
   let any = false;
   for (const path of paths) {
@@ -75,16 +94,15 @@ async function repairSheets(logs: readonly unknown[]): Promise<boolean> {
     if (css === null) continue;
     const key = keyOf(path, css);
     // Failing again after its repair is some other error, which is the caller's.
-    if (repaired.has(key)) continue;
-    const parsable = await parsableCss(path, css);
-    if (parsable === css) continue;
-    repaired.set(key, parsable);
-    any = true;
-    while (repaired.size > REPAIRED_LIMIT) {
-      const oldest = repaired.keys().next();
-      if (oldest.done) break;
-      repaired.delete(oldest.value);
+    if (retried.has(key)) continue;
+    // Another build may have repaired it since this one read it.
+    if (!repaired.has(key)) {
+      const parsable = await parsableCss(path, css);
+      if (parsable === css) continue;
+      repaired.set(key, parsable);
     }
+    retried.add(key);
+    any = true;
   }
   return any;
 }
