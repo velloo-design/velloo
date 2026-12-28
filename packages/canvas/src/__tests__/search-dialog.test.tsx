@@ -109,6 +109,21 @@ domSuite("opening and querying", () => {
     }
   });
 
+  test("names the Tab key on one cap", async () => {
+    const { view } = await openWithResults();
+    try {
+      expect($$("[data-slot=kbd]").map((cap) => cap.textContent)).toEqual([
+        "esc",
+        "↑",
+        "↓",
+        "↵",
+        "tab",
+      ]);
+    } finally {
+      await view.unmount();
+    }
+  });
+
   test("prompts before a query and debounces the keystrokes into one fetch", async () => {
     respond = fullResults;
     const view = await mount(<SearchDialog />);

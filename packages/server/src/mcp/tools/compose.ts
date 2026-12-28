@@ -265,6 +265,8 @@ export function registerComposeTool(
       return jsonResult({
         mode,
         ...mutationValue,
+        // A screen this call made only ever held its placeholder root.
+        ...(made ? { replacedRootRef: undefined } : {}),
         ...(placed
           ? {
               [made ? "created" : "placed"]: {

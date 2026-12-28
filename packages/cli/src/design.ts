@@ -587,7 +587,12 @@ export async function pickScreen(
     const byId = screens.find((s) => s.id === arg);
     if (byId) return byId;
     // Treat the arg as a path (back-compat with the old `screen` positional).
-    return { id: arg, name: arg, path: resolve(arg) };
+    const path = resolve(arg);
+    if (!existsSync(path)) {
+      const ids = screens.map((s) => s.id).join(", ") || "none";
+      fail(cmd, `no screen "${arg}" in this design. Its screens: ${ids}`);
+    }
+    return { id: arg, name: arg, path };
   }
   if (screens.length === 0) fail(cmd, `no screens found in ${folder}/screens.`);
   if (screens.length === 1) return screens[0] as ScreenEntry;

@@ -178,7 +178,7 @@ export function SearchDialog() {
       <DialogContent
         aria-describedby={undefined}
         onKeyDown={onKeyDown}
-        className="top-[16%] max-w-[680px] translate-y-0 gap-0 overflow-hidden p-0 [&>[data-slot=dialog-close]]:hidden"
+        className="top-[16%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-[680px] [&>[data-slot=dialog-close]]:hidden"
       >
         <DialogTitle className="sr-only">Search boards, screens, and text</DialogTitle>
 
@@ -208,7 +208,7 @@ export function SearchDialog() {
               setActiveIndex(0);
             }}
             aria-label="Result filter"
-            className="justify-start gap-1.5 border-b px-3 py-2"
+            className="w-full justify-start gap-1.5 rounded-none border-b px-3 py-2"
           >
             {FILTER_CYCLE.map((f) => (
               <ToggleGroupItem
@@ -348,9 +348,9 @@ export function SearchDialog() {
         </div>
 
         <div className="flex h-10 items-center gap-4 border-t px-4 text-[11px] text-muted-foreground">
-          <Hint keys="↑↓">navigate</Hint>
-          <Hint keys="↵">jump to match</Hint>
-          <Hint keys="tab">switch filter</Hint>
+          <Hint keys={["↑", "↓"]}>navigate</Hint>
+          <Hint keys={["↵"]}>jump to match</Hint>
+          <Hint keys={["tab"]}>switch filter</Hint>
           {results ? (
             <span className="ml-auto">
               {total} match{total === 1 ? "" : "es"}
@@ -416,11 +416,11 @@ function Highlighted({ text, query }: { text: string; query: string }) {
   );
 }
 
-function Hint({ keys, children }: { keys: string; children: React.ReactNode }) {
+function Hint({ keys, children }: { keys: string[]; children: React.ReactNode }) {
   return (
     <span className="flex items-center gap-1.5">
       <KbdGroup>
-        {[...keys].map((key) => (
+        {keys.map((key) => (
           <Kbd key={key}>{key}</Kbd>
         ))}
       </KbdGroup>

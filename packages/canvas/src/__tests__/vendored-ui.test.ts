@@ -103,6 +103,23 @@ describe("the chrome's vendored shadcn", () => {
   });
 
   /**
+   * `DialogContent` caps itself with `sm:max-w-sm`. A bare `max-w-*` only
+   * replaces the narrow-window cap, so the dialog stays 384px wide on every
+   * real screen: the search dialog asked for 680 and never got it.
+   */
+  test("widens a dialog past the breakpoint its own cap applies at", async () => {
+    const offenders = (await callSites()).flatMap(({ file, source }) =>
+      source
+        .split(/<(?=[A-Z])/)
+        .filter((chunk) => chunk.startsWith("DialogContent"))
+        .map((chunk) => chunk.slice(0, chunk.search(/[^=]>\s*\n/) + 1))
+        .filter((tag) => /[\s"]max-w-/.test(tag) && !tag.includes("sm:max-w-"))
+        .map(() => file),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  /**
    * `AlertDialogAction` renders `<Button asChild>`, and Radix's Slot
    * *concatenates* the two className strings instead of running them through
    * tailwind-merge. A hand-rolled `bg-destructive` therefore lands on the

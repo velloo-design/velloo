@@ -191,3 +191,15 @@ test("the printed header names components the way the code spells them", async (
   expect(out).toContain("// components: Card, Typography.Text\n");
   expect(out).toContain("<Typography.Text>Hi</Typography.Text>");
 });
+
+test("a screen the design doesn't have is named, with the ones it does", async () => {
+  const design = await scaffold("none", { $ref: "Box", props: {} });
+  const proc = Bun.spawn(["bun", cliPath, "emit", "nope", "--design", design], {
+    stdout: "ignore",
+    stderr: "pipe",
+  });
+  const said = await new Response(proc.stderr).text();
+  expect(await proc.exited).toBe(1);
+  expect(said).toContain('no screen "nope" in this design. Its screens: home');
+  expect(said).not.toContain("ENOENT");
+});
