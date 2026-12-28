@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from "bun:test";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import type { AgentContextCard } from "@velloo/protocol/agent";
 import { type SketchbookFile, SketchbookFileSchema } from "@velloo/schema";
 import { expandPrompt } from "../../agent/context.ts";

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { emitCode } from "@velloo/codegen";
 import type { ComponentProvider, CssFramework, FrameworkAdapter } from "@velloo/provider";
 import { createProvider as createHtmlProvider } from "@velloo/provider-html";

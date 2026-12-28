@@ -83,7 +83,7 @@ describe("the public agent plugin", () => {
     }
 
     const stdio = Bun.resolveSync(
-      "@modelcontextprotocol/sdk/client/stdio.js",
+      "@modelcontextprotocol/client/stdio",
       join(repoRoot, "packages/server"),
     );
     const { StdioClientTransport } = (await import(stdio)) as {

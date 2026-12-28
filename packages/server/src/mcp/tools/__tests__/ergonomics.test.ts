@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { UpdateFrameBody, UpdatePropsBody } from "@velloo/protocol";
 import { createProvider as createShadcnProvider } from "@velloo/shadcn-snapshot";
 import { z } from "zod";

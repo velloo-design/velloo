@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { readDesignRules, writeDesignRules } from "../../design-rules.ts";
 import type { MutationContext } from "../../mutations/index.ts";

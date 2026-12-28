@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { closePooledBrowser } from "@velloo/renderer";
 import { CanvasBundler } from "../../live/canvas-bundler.ts";
 import { LiveBundler, liveExtensions } from "../../live/component-bundler.ts";

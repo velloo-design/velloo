@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { UpdateLookBodySchema } from "@velloo/protocol";
 import type { Look } from "@velloo/schema";
 import type { MutationContext } from "../../mutations/index.ts";

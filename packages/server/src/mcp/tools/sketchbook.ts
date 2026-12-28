@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import {
   BuildSketchbookBodySchema,
   type ContrastPair,
@@ -386,7 +386,7 @@ export function registerSketchbookTools(
         return toMcp(r);
       }
       const state = await sketchbookState(root, id);
-      if (starting) where.chat?.started(id, sketchbookChatId(request._meta));
+      if (starting) where.chat?.started(id, sketchbookChatId(request.mcpReq._meta));
       const proposed = new Set(body.directions?.filter((p) => p.proposal).map((p) => p.id));
       const kept = keptPairs(ctx, r.value);
       // The last screen recorded, or the choices handed back with every one designed:

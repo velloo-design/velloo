@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { createProvider as createNoneProvider } from "@velloo/provider-none";
 import { repoKey } from "@velloo/schema";
 import { registerComposeTool } from "../../mcp/tools/compose.ts";

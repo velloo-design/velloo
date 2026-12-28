@@ -12,8 +12,8 @@
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { Client } from "@modelcontextprotocol/client";
+import { InMemoryTransport } from "@modelcontextprotocol/server";
 import type { FrameworkAdapter } from "@velloo/provider";
 import { createProvider as createHtmlProvider } from "@velloo/provider-html";
 import { createProvider as createShadcnProvider } from "@velloo/provider-shadcn-upstream";

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { repoKey, type Snippet, type SnippetInstance } from "@velloo/schema";
 import { registerRenderSnippetTool } from "../../mcp/tools/render-snippet.ts";
 import type { McpResult } from "../../mcp/tools/result.ts";

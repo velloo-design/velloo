@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { join } from "node:path";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { Client } from "@modelcontextprotocol/client";
+import { InMemoryTransport } from "@modelcontextprotocol/server";
 import { closePooledBrowser } from "@velloo/renderer";
 import { type Browser, chromium, type FrameLocator, type Page } from "playwright-core";
 import { CanvasBundler } from "../../live/canvas-bundler.ts";

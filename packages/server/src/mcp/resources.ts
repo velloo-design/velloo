@@ -1,5 +1,9 @@
-import { type McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
+import {
+  type McpServer,
+  ProtocolError,
+  ProtocolErrorCode,
+  ResourceTemplate,
+} from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { CanvasAuth } from "../cloud.ts";
 import { freeAccountFacts } from "../free-account.ts";
@@ -805,8 +809,8 @@ export function registerGuideResources(mcp: McpServer, auth?: CanvasAuth): void 
       mimeType: "text/markdown",
     },
     async (uri) => {
-      throw new McpError(
-        ErrorCode.InvalidParams,
+      throw new ProtocolError(
+        ProtocolErrorCode.InvalidParams,
         `No guide at ${uri.href}. The guides are:\n${index}`,
       );
     },

@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { request as httpRequest } from "node:http";
 import { join } from "node:path";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { CanvasBundler } from "../live/canvas-bundler.ts";
 import { LiveBundler, liveExtensions } from "../live/component-bundler.ts";
 import { LocalCommentsService } from "../local-comments.ts";
@@ -106,6 +105,39 @@ describe("requests outside a session", () => {
     const garbled = await post("{not json");
     expect(garbled.status).toBe(400);
     expect(await garbled.json()).toMatchObject({ error: { code: -32700 } });
+  });
+});
+
+describe("ending a session", () => {
+  test("a client that ends its session is no longer counted, and its id is refused", async () => {
+    const before = handle.sessions();
+    const client = new Client({ name: "leaving", version: "0.0.0" });
+    const transport = new StreamableHTTPClientTransport(new URL(handle.url));
+    await client.connect(transport as Parameters<typeof client.connect>[0]);
+    expect(handle.sessions()).toBe(before + 1);
+    const session = transport.sessionId ?? "";
+    await transport.terminateSession();
+    expect(handle.sessions()).toBe(before);
+    await client.close();
+    const after = await fetch(handle.url, { headers: { "mcp-session-id": session } });
+    expect(after.status).toBe(404);
+  });
+});
+
+describe("large messages", () => {
+  test("an upload past the SDK's 4 MB body default still arrives", async () => {
+    const client = await connect("full");
+    try {
+      const bytes = Buffer.alloc(4.5 * 1024 * 1024, 1);
+      await client.callTool({
+        name: "upload_asset",
+        arguments: { filename: "large.png", data: bytes.toString("base64") },
+      });
+      const { size } = Bun.file(join(folder.root, "assets", "large.png"));
+      expect(size).toBe(bytes.byteLength);
+    } finally {
+      await client.close();
+    }
   });
 });
 

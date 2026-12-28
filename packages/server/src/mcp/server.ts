@@ -1,15 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
-import {
-  createServer as createHttpServer,
-  type Server as HttpServer,
-  type IncomingMessage,
-  type ServerResponse,
-} from "node:http";
 import { join } from "node:path";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { McpServer, WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/server";
 import { type FrameworkAdapter, styleChannelOf } from "@velloo/provider";
 import { chromiumExecutable } from "@velloo/renderer";
 import { withActor } from "../activity.ts";
@@ -34,7 +26,9 @@ import {
   type SessionDesigns,
   sessionDesigns,
 } from "./designs.ts";
+import { wrapRegisterTool } from "./register-tool.ts";
 import { registerGuideResources, registerGuideTool } from "./resources.ts";
+import { agentStdio, MAX_MCP_MESSAGE_BYTES } from "./stdio.ts";
 import {
   applyMcpToolSurface,
   DEFAULT_MCP_SURFACE,
@@ -97,7 +91,7 @@ export interface McpServerHandle {
 }
 
 interface Session {
-  transport: StreamableHTTPServerTransport;
+  transport: WebStandardStreamableHTTPServerTransport;
   server: McpServer;
   inCanvas: boolean;
 }
@@ -155,10 +149,8 @@ export const VISIBLE_INSTRUCTION_CHARS = 2048;
  * its count; any change sends the whole set again.
  */
 export function withDiagnosticsOnce(mcp: McpServer): McpServer {
-  const original = mcp.registerTool.bind(mcp);
   const sent = new Map<string, string>();
-  const patched: typeof original = (name, config, cb) => {
-    const handler = cb as (args: unknown, extra: unknown) => unknown;
+  wrapRegisterTool(mcp, (original) => (name, config, handler) => {
     const wrapped = async (args: unknown, extra: unknown): Promise<unknown> => {
       const result = await handler(args, extra);
       const given = (args ?? {}) as { screenId?: unknown; snippetId?: unknown };
@@ -192,9 +184,8 @@ export function withDiagnosticsOnce(mcp: McpServer): McpServer {
         content: [{ type: "text", text }, ...(content as unknown[]).slice(1)],
       };
     };
-    return original(name, config, wrapped as typeof cb);
-  };
-  (mcp as { registerTool: typeof original }).registerTool = patched;
+    return original(name, config, wrapped);
+  });
   return mcp;
 }
 
@@ -486,17 +477,8 @@ export function buildMcpServer(ctx: MutationContext, opts: SessionServerOptions)
 }
 
 /** An HTTP-level refusal as the JSON-RPC error a client's transport reads. */
-function sendRpcError(res: ServerResponse, status: number, code: number, message: string): void {
-  sendJson(res, status, { jsonrpc: "2.0", id: null, error: { code, message } });
-}
-
-async function readBody(req: IncomingMessage): Promise<unknown> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(chunk as Buffer);
-  if (chunks.length === 0) return undefined;
-  const raw = Buffer.concat(chunks).toString("utf8");
-  if (raw.length === 0) return undefined;
-  return JSON.parse(raw);
+function rpcError(status: number, code: number, message: string): Response {
+  return Response.json({ jsonrpc: "2.0", id: null, error: { code, message } }, { status });
 }
 
 function isInitializeRequest(body: unknown): boolean {
@@ -515,20 +497,15 @@ function trimTrailingSlashes(url: string): string {
   return url.slice(0, end);
 }
 
-function sendJson(res: ServerResponse, status: number, value: unknown): void {
-  res.statusCode = status;
-  res.setHeader("Content-Type", "application/json");
-  res.end(JSON.stringify(value));
-}
-
 /**
  * A request outside any session. The spec gives an ended one 404, which is
  * what tells a client connected over HTTP to `initialize` again after the
  * daemon restarts; 400 is for a request that named none.
  */
-function refuseSession(res: ServerResponse, sessionId: string | undefined): void {
-  if (sessionId) sendRpcError(res, 404, -32001, "Session not found: send `initialize` again");
-  else sendRpcError(res, 400, -32000, "Missing mcp-session-id: send `initialize` first");
+function refuseSession(sessionId: string | undefined): Response {
+  return sessionId
+    ? rpcError(404, -32001, "Session not found: send `initialize` again")
+    : rpcError(400, -32000, "Missing mcp-session-id: send `initialize` first");
 }
 
 export async function createMcpServer(
@@ -538,115 +515,102 @@ export async function createMcpServer(
   /** Per-session state. One McpServer + one transport per session, per the SDK's Protocol contract. */
   const sessions = new Map<string, Session>();
 
-  const httpServer: HttpServer = createHttpServer(async (req, res) => {
+  const openSession = async (url: string, body: unknown): Promise<Session | Response> => {
+    const parsedSurface = parseMcpSurfaceUrl(url);
+    if (!parsedSurface.ok) return Response.json({ error: parsedSurface.error }, { status: 400 });
+    // Fresh session: build a dedicated McpServer + transport pair.
+    const sessionOptions = parseMcpSessionUrl(url);
+    const { inCanvas } = sessionOptions;
+    const server = buildMcpServer(ctx, {
+      ...opts,
+      surface: parsedSurface.selection,
+      designs: await sessionDesigns(ctx.folder.root, ctx.folder.config.name, sessionOptions),
+      appComponents: await appHasComponents(ctx),
+      inCanvas,
+      rendersApps: clientRendersApps(body),
+    });
+    const transport = new WebStandardStreamableHTTPServerTransport({
+      sessionIdGenerator: () => randomUUID(),
+      enableJsonResponse: true,
+      onsessioninitialized: (id) => {
+        sessions.set(id, { transport, server, inCanvas });
+      },
+    });
+    transport.onclose = () => {
+      if (transport.sessionId) sessions.delete(transport.sessionId);
+      void server.close().catch(() => undefined);
+    };
+    await server.connect(transport);
+    return { transport, server, inCanvas };
+  };
+
+  const handle = async (req: Request): Promise<Response> => {
     // The same loopback guard the canvas API applies. Without it a DNS-rebound
     // page is same-origin with this port and reaches every mutating tool.
-    if (!requestIsLocal({ host: req.headers.host, origin: req.headers.origin })) {
-      sendJson(res, 403, { error: "forbidden: request is not from a local origin" });
-      return;
-    }
-    if (!req.url?.startsWith("/mcp")) {
-      sendJson(res, 404, { error: "expected /mcp" });
-      return;
-    }
-
-    const sessionId = req.headers["mcp-session-id"];
-    const sessionIdStr = Array.isArray(sessionId) ? sessionId[0] : sessionId;
-
-    try {
-      if (req.method === "POST") {
-        let body: unknown;
-        try {
-          body = await readBody(req);
-        } catch (err) {
-          if (!(err instanceof SyntaxError)) throw err;
-          sendRpcError(res, 400, -32700, "Parse error: the request body is not JSON");
-          return;
-        }
-        let session = sessionIdStr ? sessions.get(sessionIdStr) : undefined;
-
-        if (!session) {
-          if (!isInitializeRequest(body)) {
-            refuseSession(res, sessionIdStr);
-            return;
-          }
-          // Fresh session: build a dedicated McpServer + transport pair.
-          const sessionOptions = parseMcpSessionUrl(req.url);
-          const { inCanvas } = sessionOptions;
-          const transport = new StreamableHTTPServerTransport({
-            sessionIdGenerator: () => randomUUID(),
-            enableJsonResponse: true,
-            onsessioninitialized: (id) => {
-              sessions.set(id, { transport, server, inCanvas });
-            },
-          });
-          const parsedSurface = parseMcpSurfaceUrl(req.url);
-          if (!parsedSurface.ok) {
-            sendJson(res, 400, { error: parsedSurface.error });
-            return;
-          }
-          const server = buildMcpServer(ctx, {
-            ...opts,
-            surface: parsedSurface.selection,
-            designs: await sessionDesigns(ctx.folder.root, ctx.folder.config.name, sessionOptions),
-            appComponents: await appHasComponents(ctx),
-            inCanvas: sessionOptions.inCanvas,
-            rendersApps: clientRendersApps(body),
-          });
-          transport.onclose = () => {
-            if (transport.sessionId) sessions.delete(transport.sessionId);
-            void server.close().catch(() => undefined);
-          };
-          // The SDK's own `Transport` declares `onclose?: () => void` while
-          // its `StreamableHTTPServerTransport` implements it as
-          // `(() => void) | undefined` — internally inconsistent under
-          // exactOptionalPropertyTypes. The value is the SDK's own transport;
-          // only its declaration disagrees with itself.
-          await server.connect(transport as Parameters<typeof server.connect>[0]);
-          session = { transport, server, inCanvas };
-        }
-
-        // Actor attribution: every mutation this request triggers is
-        // agent activity, tagged with the MCP session. AsyncLocalStorage
-        // carries it into the tool handlers without threading a param.
-        const active = session;
-        await withActor(
-          { source: "mcp", session: sessionIdStr ?? active.transport.sessionId },
-          () => active.transport.handleRequest(req, res, body),
-        );
-        return;
-      }
-
-      if (req.method === "GET" || req.method === "DELETE") {
-        const session = sessionIdStr ? sessions.get(sessionIdStr) : undefined;
-        if (!session) {
-          refuseSession(res, sessionIdStr);
-          return;
-        }
-        await session.transport.handleRequest(req, res);
-        return;
-      }
-
-      sendJson(res, 405, { error: `method ${req.method} not allowed` });
-    } catch (err) {
-      console.error("velloo mcp: handler failed:", err);
-      if (!res.headersSent) {
-        sendJson(res, 500, { error: "internal error" });
-      }
-    }
-  });
-
-  await new Promise<void>((resolve, reject) => {
-    httpServer.once("error", reject);
-    httpServer.listen(opts.port, opts.host, () => {
-      httpServer.removeListener("error", reject);
-      resolve();
+    const local = requestIsLocal({
+      host: req.headers.get("host"),
+      origin: req.headers.get("origin"),
     });
-  });
+    if (!local) {
+      return Response.json(
+        { error: "forbidden: request is not from a local origin" },
+        { status: 403 },
+      );
+    }
+    if (!new URL(req.url).pathname.startsWith("/mcp")) {
+      return Response.json({ error: "expected /mcp" }, { status: 404 });
+    }
 
-  const addr = httpServer.address();
-  const boundPort =
-    typeof addr === "object" && addr !== null && "port" in addr ? addr.port : opts.port;
+    const sessionId = req.headers.get("mcp-session-id") ?? undefined;
+    const known = sessionId ? sessions.get(sessionId) : undefined;
+
+    if (req.method === "POST") {
+      let body: unknown;
+      try {
+        const raw = await req.text();
+        body = raw.length === 0 ? undefined : JSON.parse(raw);
+      } catch (err) {
+        if (!(err instanceof SyntaxError)) throw err;
+        return rpcError(400, -32700, "Parse error: the request body is not JSON");
+      }
+      if (!known && !isInitializeRequest(body)) return refuseSession(sessionId);
+      const session = known ?? (await openSession(req.url, body));
+      if (session instanceof Response) return session;
+
+      // Actor attribution: every mutation this request triggers is
+      // agent activity, tagged with the MCP session. AsyncLocalStorage
+      // carries it into the tool handlers without threading a param.
+      return withActor({ source: "mcp", session: sessionId ?? session.transport.sessionId }, () =>
+        // Parsed here, so the SDK's own 4 MB body limit never applies: an
+        // uploaded image arrives as base64 in one message.
+        session.transport.handleRequest(req, { parsedBody: body }),
+      );
+    }
+
+    if (req.method === "GET" || req.method === "DELETE") {
+      return known ? known.transport.handleRequest(req) : refuseSession(sessionId);
+    }
+
+    return Response.json({ error: `method ${req.method} not allowed` }, { status: 405 });
+  };
+
+  const httpServer = Bun.serve({
+    port: opts.port,
+    hostname: opts.host,
+    // A render or a comparison can run for minutes, and a session's event
+    // stream is silent for as long as nothing changes.
+    idleTimeout: 0,
+    maxRequestBodySize: MAX_MCP_MESSAGE_BYTES,
+    fetch: async (req) => {
+      try {
+        return await handle(req);
+      } catch (err) {
+        console.error("velloo mcp: handler failed:", err);
+        return Response.json({ error: "internal error" }, { status: 500 });
+      }
+    },
+  });
+  const boundPort = httpServer.port ?? opts.port;
 
   return {
     url: `http://${opts.host}:${boundPort}/mcp`,
@@ -659,7 +623,7 @@ export async function createMcpServer(
         await session.server.close().catch(() => undefined);
       }
       sessions.clear();
-      await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+      await httpServer.stop(true);
     },
   };
 }
@@ -700,7 +664,7 @@ export async function createStdioMcpServer(
     }),
     appComponents: await appHasComponents(ctx),
   });
-  const transport = new StdioServerTransport();
+  const transport = agentStdio();
   await server.connect(transport);
   return {
     async close() {

@@ -1,21 +1,21 @@
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import type {
-  JSONRPCError,
+  JSONRPCErrorResponse,
   JSONRPCMessage,
   JSONRPCRequest,
   JSONRPCResultResponse,
-} from "@modelcontextprotocol/sdk/types.js";
+  Transport,
+} from "@modelcontextprotocol/server";
 import {
-  isJSONRPCError,
+  isJSONRPCErrorResponse,
   isJSONRPCRequest,
-  isJSONRPCResponse,
+  isJSONRPCResultResponse,
   LATEST_PROTOCOL_VERSION,
   SUPPORTED_PROTOCOL_VERSIONS,
-} from "@modelcontextprotocol/sdk/types.js";
+} from "@modelcontextprotocol/server";
 import { MCP_SERVER_INFO } from "../version.ts";
 import { SWITCH_DESIGN_META, type SwitchDesignDirective } from "./designs.ts";
+import { agentStdio } from "./stdio.ts";
 import {
   missingDesignInstructions,
   OPEN_DESIGN_DEFINITION,
@@ -94,7 +94,7 @@ export async function runStdioMcpProxy(
   httpMcpUrl: string | null,
   opts: StdioMcpProxyOptions = {},
 ): Promise<StdioMcpProxyHandle> {
-  const stdio = opts.agentTransport ?? new StdioServerTransport();
+  const stdio = opts.agentTransport ?? agentStdio();
 
   let closing = false;
   // The agent's initialize request, replayed onto a fresh daemon on reconnect.
@@ -123,16 +123,16 @@ export async function runStdioMcpProxy(
 
   const wire = (transport: StreamableHTTPClientTransport): StreamableHTTPClientTransport => {
     transport.onmessage = (msg) => {
-      if ((isJSONRPCResponse(msg) || isJSONRPCError(msg)) && msg.id !== undefined) {
+      if ((isJSONRPCResultResponse(msg) || isJSONRPCErrorResponse(msg)) && msg.id !== undefined) {
         inFlight.delete(msg.id);
       }
-      if (isJSONRPCResponse(msg) && typeof msg.id === "string" && reinitIds.has(msg.id)) {
+      if (isJSONRPCResultResponse(msg) && typeof msg.id === "string" && reinitIds.has(msg.id)) {
         reinitIds.delete(msg.id);
         reinitResults.set(msg.id, msg.result);
         return;
       }
-      const directive = isJSONRPCResponse(msg) ? switchDirective(msg) : null;
-      if (directive && isJSONRPCResponse(msg)) {
+      const directive = isJSONRPCResultResponse(msg) ? switchDirective(msg) : null;
+      if (directive && isJSONRPCResultResponse(msg)) {
         performSwitch(msg, directive);
         return;
       }
@@ -237,7 +237,7 @@ export async function runStdioMcpProxy(
       });
     await reconnecting;
     for (const request of lost) {
-      const reply: JSONRPCError = {
+      const reply: JSONRPCErrorResponse = {
         jsonrpc: "2.0",
         id: request.id,
         error: {
@@ -412,7 +412,7 @@ export async function runStdioMcpProxy(
         return;
       }
       default: {
-        const error: JSONRPCError = {
+        const error: JSONRPCErrorResponse = {
           jsonrpc: "2.0",
           id: msg.id,
           error: {
@@ -463,7 +463,7 @@ export async function runStdioMcpProxy(
     if (isJSONRPCRequest(msg)) {
       inFlight.delete(msg.id);
       const detail = error instanceof Error ? error.message : String(error);
-      const reply: JSONRPCError = {
+      const reply: JSONRPCErrorResponse = {
         jsonrpc: "2.0",
         id: msg.id,
         error: {

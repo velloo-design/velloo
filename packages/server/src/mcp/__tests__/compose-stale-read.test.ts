@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import type { Node } from "@velloo/schema";
 import { withActor } from "../../activity.ts";
 import { updateProps } from "../../mutations/index.ts";

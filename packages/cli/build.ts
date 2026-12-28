@@ -55,10 +55,10 @@ const VERSION: string = cliPkg.version;
 
 /**
  * Versions declared across the workspace manifests — the fallback for
- * packages the resolver can't introspect (e.g. `@modelcontextprotocol/sdk`
- * is subpath-only with no `"."` export). Canvas is scanned last and never
- * overrides, so a server-side dep wins over the SPA's copy on conflict
- * (e.g. lucide-react), matching what the CLI bundle actually links.
+ * packages the resolver can't introspect (one that is subpath-only, with no
+ * `"."` export). Canvas is scanned last and never overrides, so a server-side
+ * dep wins over the SPA's copy on conflict (e.g. lucide-react), matching what
+ * the CLI bundle actually links.
  */
 function declaredVersions(): Map<string, string> {
   const map = new Map<string, string>();
@@ -295,7 +295,8 @@ const MUST_BE_INLINED = [
   "react",
   "zod",
   "hono",
-  "@modelcontextprotocol/sdk",
+  "@modelcontextprotocol/server",
+  "@modelcontextprotocol/client",
 ];
 const chunkNames = readdirSync(distDir).filter((f) => /^chunk-.*\.js$/.test(f));
 // Imported sample images live in assets/. JavaScript still stays flat.

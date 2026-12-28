@@ -36,17 +36,17 @@ The most directly redistributed surfaces are:
 
 ## npm packages
 
-276 packages, read from the bundler's metafile for the CLI and the canvas.
+270 packages, read from the bundler's metafile for the CLI and the canvas.
 **bundled** means inlined into `cli.js`, a `chunk-*.js` or the canvas SPA;
 **installed** means an npm-installed runtime dependency of the published
 package (or one of its own dependencies), shipped as-is in the direct-install
 archives.
 
-- MIT: 244
+- MIT: 236
 - MPL-2.0: 12
-- BSD-3-Clause: 7
-- ISC: 6
-- Apache-2.0: 5
+- Apache-2.0: 9
+- BSD-3-Clause: 6
+- ISC: 5
 - 0BSD: 2
 
 ### MIT
@@ -84,13 +84,11 @@ archives.
 | `@floating-ui/dom` | 1.8.0 | bundled | © 2021-present Floating UI contributors | https://github.com/floating-ui/floating-ui/tree/HEAD/packages/dom |
 | `@floating-ui/react-dom` | 2.1.9 | bundled | © 2021-present Floating UI contributors | https://github.com/floating-ui/floating-ui/tree/HEAD/packages/react-dom |
 | `@floating-ui/utils` | 0.2.12 | bundled | © 2021-present Floating UI contributors | https://github.com/floating-ui/floating-ui/tree/HEAD/packages/utils |
-| `@hono/node-server` | 2.1.11 | bundled | © 2022 - present, Yusuke Wada and Hono contributors | https://github.com/honojs/node-server |
 | `@jridgewell/gen-mapping` | 0.3.13 | installed | © 2024 Justin Ridgewell | https://github.com/jridgewell/sourcemaps/tree/HEAD/packages/gen-mapping |
 | `@jridgewell/remapping` | 2.3.5 | installed | © 2024 Justin Ridgewell | https://github.com/jridgewell/sourcemaps/tree/HEAD/packages/remapping |
 | `@jridgewell/resolve-uri` | 3.1.2 | installed | © 2019 Justin Ridgewell | https://github.com/jridgewell/resolve-uri |
 | `@jridgewell/sourcemap-codec` | 1.6.0 | installed | © 2024 Justin Ridgewell | https://github.com/jridgewell/sourcemaps/tree/HEAD/packages/sourcemap-codec |
 | `@jridgewell/trace-mapping` | 0.3.31 | installed | © 2024 Justin Ridgewell | https://github.com/jridgewell/sourcemaps/tree/HEAD/packages/trace-mapping |
-| `@modelcontextprotocol/sdk` | 1.32.3 | bundled | © 2024 Anthropic, PBC | https://github.com/modelcontextprotocol/typescript-sdk |
 | `@mui/material` | 9.6.0 | bundled | © 2014 Call-Em-All | https://github.com/mui/material-ui/tree/HEAD/packages/mui-material |
 | `@mui/private-theming` | 9.6.0 | bundled | © 2014 Call-Em-All | https://github.com/mui/material-ui/tree/HEAD/packages/mui-private-theming |
 | `@mui/styled-engine` | 9.6.0 | bundled | © 2014 Call-Em-All | https://github.com/mui/material-ui/tree/HEAD/packages/mui-styled-engine |
@@ -234,13 +232,10 @@ archives.
 | `@zag-js/tree-view` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/tree-view |
 | `@zag-js/types` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/utilities/types |
 | `@zag-js/utils` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/utilities/core |
-| `ajv` | 8.20.0 | bundled | © 2015-2021 Evgeny Poberezkin | https://github.com/ajv-validator/ajv |
-| `ajv-formats` | 3.0.1 | bundled | © 2020 Evgeny Poberezkin | https://github.com/ajv-validator/ajv-formats |
 | `antd` | 6.7.4 | bundled | © 2015-present Ant UED, https://xtech.antfin.com/ | https://github.com/ant-design/ant-design |
 | `buffer-from` | 0.1.2 | bundled | — | https://github.com/LinusU/buffer-from |
 | `citty` | 0.2.2 | bundled | © Pooya Parsa | https://github.com/unjs/citty |
 | `clsx` | 2.1.1 | bundled | © Luke Edwards (lukeed.com) | https://github.com/lukeed/clsx |
-| `content-type` | 1.0.5 | bundled | © 2015 Douglas Christopher Wilson | https://github.com/jshttp/content-type |
 | `core-util-is` | 1.0.3 | bundled | © Node.js contributors | https://github.com/isaacs/core-util-is |
 | `culori` | 4.0.2 | bundled | © 2018 Dan Burzo | https://github.com/Evercoder/culori |
 | `date-fns` | 4.4.0 | bundled | © 2021 Sasha Koss and Lesha Koss https://kossnocorp.mit-license.org | https://github.com/date-fns/date-fns |
@@ -249,19 +244,16 @@ archives.
 | `embla-carousel-reactive-utils` | 8.6.0 | bundled | © 2019-present | https://github.com/davidjerleke/embla-carousel |
 | `enhanced-resolve` | 5.27.1 | installed | © JS Foundation and other contributors | https://github.com/webpack/enhanced-resolve |
 | `eventsource-parser` | 3.1.1 | bundled | © 2026 Espen Hovlandsdal | https://github.com/rexxars/eventsource-parser |
-| `fast-deep-equal` | 3.1.3 | bundled | © 2017 Evgeny Poberezkin | https://github.com/epoberezkin/fast-deep-equal |
 | `fast-string-truncated-width` | 3.0.3 | bundled | © 2024-present Fabio Spampinato | https://github.com/fabiospampinato/fast-string-truncated-width |
 | `fast-string-width` | 3.0.2 | bundled | © 2024-present Fabio Spampinato | https://github.com/fabiospampinato/fast-string-width |
 | `fast-wrap-ansi` | 0.2.2 | bundled | © 2025 James Garbutt; © Sindre Sorhus (https://sindresorhus.com) | https://github.com/43081j/fast-wrap-ansi |
 | `get-nonce` | 1.0.1 | bundled | © 2020 Anton Korzunov | https://github.com/theKashey/get-nonce |
-| `hono` | 4.13.26 | bundled | © 2021 - present, Yusuke Wada and Hono contributors | https://github.com/honojs/hono |
 | `hono` | 5.0.3 | bundled | © 2021 - present, Yusuke Wada and Hono contributors | https://github.com/honojs/hono |
 | `html-tokenize` | 2.0.1 | bundled | © James Halliday | https://github.com/substack/html-tokenize |
 | `is-mobile` | 5.0.0 | bundled | © 2013 Julian Gruber | https://github.com/juliangruber/is-mobile |
 | `isarray` | 0.0.1 | bundled | © 2013 Julian Gruber | https://github.com/juliangruber/isarray |
 | `isarray` | 1.0.0 | bundled | © 2013 Julian Gruber | https://github.com/juliangruber/isarray |
 | `jiti` | 2.7.0 | installed | © Pooya Parsa | https://github.com/unjs/jiti |
-| `json-schema-traverse` | 1.0.0 | bundled | © 2017 Evgeny Poberezkin | https://github.com/epoberezkin/json-schema-traverse |
 | `magic-string` | 1.4.5 | installed | © 2018 Rich Harris | https://github.com/Rich-Harris/magic-string |
 | `multipipe` | 1.0.2 | bundled | © 2014 Segment.io Inc; © 2014 Julian Gruber | https://github.com/juliangruber/multipipe |
 | `object-assign` | 4.1.1 | bundled | © Sindre Sorhus (sindresorhus.com) | https://github.com/sindresorhus/object-assign |
@@ -315,13 +307,26 @@ archives.
 | `lightningcss-win32-arm64-msvc` (platform binary of `lightningcss`) | 1.33.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
 | `lightningcss-win32-x64-msvc` (platform binary of `lightningcss`) | 1.33.0 | installed | — | https://github.com/parcel-bundler/lightningcss |
 
+### Apache-2.0
+
+| Package | Version | Distribution | Copyright | Source |
+|---|---|---|---|---|
+| `@cloudflare/blindrsa-ts` | 0.4.6 | bundled | © 2023 Cloudflare, Inc | https://github.com/cloudflare/blindrsa-ts |
+| `@modelcontextprotocol/client` | 2.6.0 | bundled | © 2024-2025 Model Context Protocol a Series of LF Projects, LLC | https://github.com/modelcontextprotocol/typescript-sdk |
+| `@modelcontextprotocol/core` | 2.6.0 | bundled | © 2024-2025 Model Context Protocol a Series of LF Projects, LLC | https://github.com/modelcontextprotocol/typescript-sdk |
+| `@modelcontextprotocol/server` | 2.6.0 | bundled | © 2024-2025 Model Context Protocol a Series of LF Projects, LLC | https://github.com/modelcontextprotocol/typescript-sdk |
+| `@opentelemetry/api` | 1.9.1 | bundled | © OpenTelemetry Authors | https://github.com/open-telemetry/opentelemetry-js |
+| `class-variance-authority` | 0.7.1 | bundled | © 2022 Joe Bell | https://github.com/joe-bell/cva |
+| `detect-libc` | 2.1.2 | installed | © 2017 Lovell Fuller and others | https://github.com/lovell/detect-libc |
+| `echarts` | 6.1.0 | bundled | © 2017-2026 The Apache Software Foundation; © 2010-2016 Mike Bostock | https://github.com/apache/echarts |
+| `playwright-core` | 1.66.1 | installed | © Microsoft Corporation; © 2017 Google Inc | https://github.com/microsoft/playwright |
+
 ### BSD-3-Clause
 
 | Package | Version | Distribution | Copyright | Source |
 |---|---|---|---|---|
 | `diff` | 9.0.0 | bundled | © 2009-2015, Kevin Decker | https://github.com/kpdecker/jsdiff |
 | `duplexer2` | 0.1.4 | bundled | © 2013, Deoxxa Development | https://github.com/deoxxa/duplexer2 |
-| `fast-uri` | 3.1.9 | bundled | © 2011-2021, Gary Court until https://github.com/garycourt/uri-js/commit/a1acf730b4bba3f1097c9f52e7d9d3aba8cdcaae; © 2021-present The Fastify team | https://github.com/fastify/fast-uri |
 | `hoist-non-react-statics` | 3.3.2 | bundled | © 2015, Yahoo! Inc | https://github.com/mridgway/hoist-non-react-statics |
 | `react-transition-group` | 4.4.5 | bundled | © 2018, React Community; © 2013-present, Facebook, Inc | https://github.com/reactjs/react-transition-group |
 | `source-map-js` | 1.3.0 | installed | © 2009-2011, Mozilla Foundation and contributors | https://github.com/7rulnik/source-map-js |
@@ -336,17 +341,6 @@ archives.
 | `lucide-react` | 1.94.0 | bundled | © 2026 Lucide Icons and Contributors; © 2013-present Cole Bemis | https://github.com/lucide-icons/lucide/tree/HEAD/packages/lucide-react |
 | `picocolors` | 1.1.1 | bundled | © 2021-2024 Oleksii Raspopov, Kostiantyn Denysov, Anton Verinov | https://github.com/alexeyraspopov/picocolors |
 | `pixelmatch` | 8.0.0 | bundled | © 2025, Mapbox | https://github.com/mapbox/pixelmatch |
-| `zod-to-json-schema` | 3.25.2 | bundled | © 2020, Stefan Terdell | https://github.com/StefanTerdell/zod-to-json-schema |
-
-### Apache-2.0
-
-| Package | Version | Distribution | Copyright | Source |
-|---|---|---|---|---|
-| `@cloudflare/blindrsa-ts` | 0.4.6 | bundled | © 2023 Cloudflare, Inc | https://github.com/cloudflare/blindrsa-ts |
-| `class-variance-authority` | 0.7.1 | bundled | © 2022 Joe Bell | https://github.com/joe-bell/cva |
-| `detect-libc` | 2.1.2 | installed | © 2017 Lovell Fuller and others | https://github.com/lovell/detect-libc |
-| `echarts` | 6.1.0 | bundled | © 2017-2026 The Apache Software Foundation; © 2010-2016 Mike Bostock | https://github.com/apache/echarts |
-| `playwright-core` | 1.66.1 | installed | © Microsoft Corporation; © 2017 Google Inc | https://github.com/microsoft/playwright |
 
 ### 0BSD
 
@@ -473,9 +467,11 @@ PERFORMANCE OF THIS SOFTWARE.
 
 ### Apache-2.0
 
-Applies to `@cloudflare/blindrsa-ts`, `class-variance-authority`, `detect-libc`,
-`echarts`, `playwright-core`. The full text is the same as this package's own
-`LICENSE` file (Apache License, Version 2.0, January 2004,
+Applies to `@cloudflare/blindrsa-ts`, `@modelcontextprotocol/client`,
+`@modelcontextprotocol/core`, `@modelcontextprotocol/server`,
+`@opentelemetry/api`, `class-variance-authority`, `detect-libc`, `echarts`,
+`playwright-core`. The full text is the same as this package's own `LICENSE`
+file (Apache License, Version 2.0, January 2004,
 http://www.apache.org/licenses/LICENSE-2.0); any NOTICE file they ship is
 reproduced above.
 

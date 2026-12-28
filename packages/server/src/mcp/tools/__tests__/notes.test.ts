@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { type TestContext, testContext } from "../../../testing/design-folder.ts";
 import { registerDiscoveryTools } from "../discovery.ts";
 import { registerNoteTools } from "../notes.ts";

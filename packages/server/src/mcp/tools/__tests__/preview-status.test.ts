@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { rm, writeFile } from "node:fs/promises";
 import { join, relative } from "node:path";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { createProvider as createNoneProvider } from "@velloo/provider-none";
 import type { CanvasBundler } from "../../../live/canvas-bundler.ts";
 import type { LiveBundler } from "../../../live/component-bundler.ts";

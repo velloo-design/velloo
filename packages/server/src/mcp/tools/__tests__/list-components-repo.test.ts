@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { McpServer } from "@modelcontextprotocol/server";
 import { createProvider as createNoneProvider } from "@velloo/provider-none";
 import { createRepoComponents } from "../../../repo/store.ts";
 import { designConfig, type TestContext, testContext } from "../../../testing/design-folder.ts";
