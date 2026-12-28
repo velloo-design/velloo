@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { ComponentNode, Node, Screen, Snippet } from "@velloo/schema";
 import type { RepoCatalogEntry } from "../../repo/catalog.ts";
 import { designConfig, type TestContext, testContext } from "../../testing/design-folder.ts";
+import { runBatch } from "../batch.ts";
 import { addNode, addSnippet, removeSnippet, updateSnippet } from "../index.ts";
 import { componentsNeedingProxy, shareAdvice } from "../proxies.ts";
 
@@ -90,6 +91,21 @@ describe("a snippet declared as a component's proxy", () => {
       ok: false,
       error: { kind: "SnippetInUse", screenIds: ["home", "queue"] },
     });
+  });
+
+  test("leaves no element drawing it when the batch that declared it is rolled back", async () => {
+    const earlier = await declare("earlier");
+    const out = await runBatch(t.ctx, [
+      {
+        tool: "add_snippet",
+        args: { name: "Later", id: "later", tree: box(), proxyFor: "AiCard" },
+      },
+      { tool: "remove_screen", args: { screenId: "nope" } },
+    ]);
+    expect(out).toMatchObject({ completed: 1, rolledBack: true });
+    expect(t.folder.snippets.has("later")).toBe(false);
+    expect(t.folder.snippets.get(earlier.id)?.proxyFor).toBe(KEY);
+    for (const id of ["home", "queue"]) expect(proxiesOn(id)).toEqual([earlier.id, earlier.id]);
   });
 
   test("can't be drawn with the component itself, or stand in for one the app doesn't have", async () => {

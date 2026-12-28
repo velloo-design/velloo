@@ -41,6 +41,7 @@ import { addNode, moveNode, removeNode, setNodeId, updateProps } from "./api/tre
 import { type MutationContext, withBoardLock, withScreenLock, withSnippetLock } from "./context.ts";
 import { badRequest, type MutationError } from "./errors.ts";
 import { isSnippetTreeId, snippetIdFromTreeId } from "./lookup.ts";
+import { appElementsIn } from "./proxy-nodes.ts";
 import { updateSnippetInstance } from "./update-snippet-instance.ts";
 
 /**
@@ -257,6 +258,22 @@ function deleteResourceMemory(folder: DesignFolder, kind: ResourceKind, id: stri
   }
 }
 
+/**
+ * Everything declaring a proxy can rewrite: each screen and snippet drawn with
+ * the app's own components, and the snippet that stood in before (`applyProxy`).
+ */
+function proxyReach({ folder }: MutationContext): Array<{ kind: ResourceKind; id: string }> {
+  const drawsApp = (value: unknown) => appElementsIn(value, new Map()).length > 0;
+  return [
+    ...[...folder.screens.values()]
+      .filter(drawsApp)
+      .map(({ id }) => ({ kind: "screen" as const, id })),
+    ...[...folder.snippets.values()]
+      .filter((snippet) => snippet.proxyFor !== undefined || drawsApp(snippet))
+      .map(({ id }) => ({ kind: "snippet" as const, id })),
+  ];
+}
+
 /** Resources a call mutates that already exist before it runs. */
 function touchedResources(
   ctx: MutationContext,
@@ -293,7 +310,12 @@ function touchedResources(
       }
       return touched;
     }
-    case "update_snippet":
+    case "add_snippet":
+      return a.proxyFor ? proxyReach(ctx) : [];
+    case "update_snippet": {
+      const own = { kind: "snippet" as const, id: a.snippetId as string };
+      return "proxyFor" in a ? [own, ...proxyReach(ctx)] : [own];
+    }
     case "remove_snippet":
       return [{ kind: "snippet", id: a.snippetId as string }];
     case "add_frame":
