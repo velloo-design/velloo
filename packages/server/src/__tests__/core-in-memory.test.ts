@@ -1,18 +1,23 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
+import type { Screen, Snippet } from "@velloo/schema";
 import { createProvider as createShadcnProvider } from "@velloo/shadcn-snapshot";
 import {
   collectingFolderStore,
+  componentPreview,
   frameCsp,
   loadDesignFolder,
   loadDesignFolderFromFiles,
   type MutationContext,
   renderFrame,
+  snippetPreview,
+  specimenPreview,
   TailwindJit,
   themeByName,
   updateProps,
 } from "../core.ts";
+import { readDesignRules, writeDesignRules } from "../design-rules.ts";
 import { designBoard, designScreen, scaffoldDesignFolder } from "../testing/design-folder.ts";
 
 // Velloo cloud holds a design as a file map, not a folder: the same folder
@@ -44,6 +49,21 @@ const scaffold = () =>
     },
     boards: { main: designBoard("main", ["login"]) },
   });
+
+async function inMemory(files: Map<string, string>) {
+  const root = "/velloo-core-test/does-not-exist";
+  const folder = await loadDesignFolderFromFiles(root, files);
+  const { store, changes } = collectingFolderStore(root);
+  folder.store = store;
+  const provider = createShadcnProvider();
+  const ctx: MutationContext = {
+    folder,
+    providers: { default: provider },
+    defaultProvider: provider,
+    broadcast: () => undefined,
+  };
+  return { ctx, changes };
+}
 
 let cleanup: (() => Promise<void>) | null = null;
 afterEach(async () => {
@@ -133,5 +153,53 @@ describe("the design core with nothing on disk", () => {
     expect(html).toContain("Continue");
     expect(html).toContain('nonce="test-nonce"');
     expect(frameCsp("n1")).toContain("'nonce-n1'");
+  });
+
+  test("the design's rules are read from memory, so saving one keeps the others", async () => {
+    const scaffolded = await scaffold();
+    cleanup = scaffolded.cleanup;
+    const files = await filesOf(scaffolded.root);
+    files.set("guidance.md", "# Notes\n\n## Do's and Don'ts\n\n- Do keep one accent.\n");
+    const { ctx, changes } = await inMemory(files);
+    const before = await readDesignRules(ctx.folder);
+    expect(before.source?.path).toBe("guidance.md");
+    expect(before.rules.map((rule) => rule.text)).toEqual(["keep one accent."]);
+
+    const saved = await writeDesignRules(ctx, {
+      intent: before.intent,
+      rules: [...before.rules, { kind: "dont", text: "center long text." }],
+    });
+    expect(saved.ok).toBe(true);
+    expect(changes.get("guidance.md")).toContain("keep one accent.");
+    expect(changes.get("guidance.md")).toContain("center long text.");
+  });
+
+  test("library, snippet and specimen previews are built and drawn", async () => {
+    const scaffolded = await scaffold();
+    cleanup = scaffolded.cleanup;
+    const { ctx } = await inMemory(await filesOf(scaffolded.root));
+    ctx.folder.snippets.set("hello", {
+      id: "hello",
+      name: "Hello",
+      params: [{ name: "who", type: "string" }],
+      tree: { $ref: "Text", props: { children: { $param: "who" } } },
+    } as unknown as Snippet);
+    const button = componentPreview(ctx, "Button", '{"variant":"outline"}');
+    const snippet = snippetPreview(ctx, "hello");
+    if (!button.ok || !snippet.ok) throw new Error("a preview was refused");
+    const draw = (screen: Screen) =>
+      renderFrame(ctx, {
+        screen,
+        theme: themeByName(ctx.folder),
+        dark: false,
+        viewport: { w: 480, h: 200 },
+        snapshotCss: "",
+        nonce: "n",
+      });
+    expect(await draw(button.value.screen)).toContain('data-variant="outline"');
+    expect(await draw(snippet.value.screen)).toContain("$who");
+    expect(await draw((await specimenPreview(ctx)).screen)).toContain("<body");
+    expect(componentPreview(ctx, "Button", "{")).toMatchObject({ error: { status: 400 } });
+    expect(snippetPreview(ctx, "gone")).toMatchObject({ error: { status: 404 } });
   });
 });

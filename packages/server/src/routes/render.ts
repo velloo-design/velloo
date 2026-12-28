@@ -1,31 +1,27 @@
 import { randomBytes } from "node:crypto";
-import { resolveSnippetBodyForEdit, snippetParamPlaceholder } from "@velloo/renderer";
-import {
-  componentTypesIn,
-  isComponentNode,
-  isRepoNode,
-  isSnippetInstance,
-  type Node,
-  type Screen,
-  type Snippet,
-  type Theme,
-  type Viewport,
-} from "@velloo/schema";
+import { ok, type Result } from "@velloo/result";
+import type { Screen, Theme, Viewport } from "@velloo/schema";
 import { type Context, Hono } from "hono";
 import { themeByName } from "../design-folder.ts";
-import { buildShowcaseTree } from "../library/showcases.ts";
 import type { CanvasBundler } from "../live/canvas-bundler.ts";
 import type { LiveBundler } from "../live/component-bundler.ts";
 import { liveExtensions } from "../live/component-bundler.ts";
 import { makeCanvasBundle } from "../mcp/tools/screenshot-helpers.ts";
 import type { DaemonContext } from "../mutations/index.ts";
+import {
+  componentPreview,
+  type PreviewError,
+  type PreviewScreen,
+  repoPreview,
+  snippetBodyPreview,
+  snippetPreview,
+  specimenPreview,
+} from "../preview-screens.ts";
 import { frameErrorDocument, renderFrame } from "../render-frame.ts";
 import { canvasOriginsOf } from "../render-origin.ts";
 import { proposalTheme } from "../sketchbook/sketchbook.ts";
-import { classNamesIn, specimenScreen } from "../specimen.ts";
 import { StylesheetStore } from "../styles/stylesheet-store.ts";
 import type { TailwindJit } from "../styles/tailwind-jit.ts";
-import { surfaceComponent } from "../surface-component.ts";
 
 /**
  * Rendered documents inline design-authored SVG behind a sanitizer, and the
@@ -119,10 +115,9 @@ export function createRenderRouter(
    * The shared tail of every preview route: JIT css → theme (`?theme`) →
    * dark (`?mode`) → renderScreen → HTML, with what the render guard could not
    * contain as a 500 error document.
-   * `libraryOf` picks the registry/pass owner when it isn't the rendered
-   * screen (snippet previews resolve their snippet's library); `withBundles`
-   * mounts the live-island + installed-component bundles (screen frames only —
-   * snippet/component tiles keep the lean SSR path).
+   * `owner` picks the registry/pass owner when it isn't the rendered screen
+   * (snippet previews resolve their snippet's library); `mounts` mounts the
+   * installed-component bundle, and `liveIslands` the live-island one.
    */
   const renderPreview = async (
     c: Context,
@@ -130,20 +125,18 @@ export function createRenderRouter(
       ctx: DaemonContext;
       screen: Screen;
       viewport: Viewport;
-      libraryOf?: Pick<Screen, "library"> | Pick<Snippet, "library">;
-      withBundles?: boolean;
-      /** Client-mount only when the tree has repository components. */
-      repoMount?: boolean;
+      owner?: PreviewScreen["owner"];
+      mounts: boolean;
+      liveIslands?: boolean;
       selectionRing?: boolean;
-      /** Class names of a tree that exists only in memory, which the disk scan cannot see. */
-      extraCandidates?: string[];
+      candidates?: string[];
       /** A theme that exists only in memory, rendered instead of `?theme`'s. */
       theme?: Theme;
     },
   ): Promise<Response> => {
     const { ctx, screen, viewport } = opts;
     const f = ctx.folder;
-    const owner = opts.libraryOf ?? screen;
+    const owner = opts.owner ?? screen;
     const dark = c.req.query("mode") === "dark";
     const nonce = randomBytes(16).toString("base64");
     const canvasOrigins = canvasOriginsOf(c.req.raw);
@@ -153,13 +146,11 @@ export function createRenderRouter(
     };
     if (canvasOrigins.length === 0) headers["X-Frame-Options"] = "DENY";
     try {
-      const snapshotCss = await jit.build(opts.extraCandidates);
+      const snapshotCss = await jit.build(opts.candidates);
       const theme = opts.theme ?? themeByName(f, c.req.query("theme"));
-      // Snippet tiles stay on the lean server render, except that a snippet
-      // built from repository components has nothing real to show without the
-      // browser mount.
-      const mount = opts.withBundles || (opts.repoMount && usesRepo(screen.tree, f.snippets));
-      const canvasBundle = mount ? await canvasBundleFor(ctx)(screen, theme, dark) : undefined;
+      const canvasBundle = opts.mounts
+        ? await canvasBundleFor(ctx)(screen, theme, dark)
+        : undefined;
       const html = await renderFrame(ctx, {
         screen,
         theme,
@@ -173,7 +164,7 @@ export function createRenderRouter(
         nonce,
         canvasOrigins,
         owner,
-        ...(opts.withBundles ? { liveBundleUrl: liveBundleUrl(ctx) } : {}),
+        ...(opts.liveIslands ? { liveBundleUrl: liveBundleUrl(ctx) } : {}),
         ...(canvasBundle ? { canvasBundle } : {}),
         ...(opts.selectionRing ? { selectionRing: true } : {}),
       });
@@ -189,184 +180,45 @@ export function createRenderRouter(
     }
   };
 
-  /**
-   * Render a snippet in isolation as live HTML. Wraps the snippet in a
-   * synthetic single-node screen (mirroring how the MCP render_snippet
-   * tool works) so the same renderer code path handles both. Defaults
-   * fill required params with placeholder strings — the agent can
-   * always override via ?arg.<name>=<value> in a future iteration.
-   *
-   * The snippet instance is wrapped in a centering Card so previews —
-   * library masonry tiles, snippet detail pages — render in the
-   * middle of their iframe with breathing room around them, instead
-   * of pinned to the top-left.
-   */
-  r.get("/snippet/:snippetId", async (c) => {
-    const ctx = ctxFor();
-    const f = ctx.folder;
-    const snippet = f.snippets.get(c.req.param("snippetId"));
-    if (!snippet) return c.json({ error: "snippet not found" }, 404);
-
-    const viewport = parseViewport(c, 480, 320);
-
-    /**
-     * Fill required params (no default) with placeholders so the thumbnail
-     * never crashes the renderer, using the same table the editor preview
-     * does — a slot reads as `$name` in both, not as content here and as a
-     * tag there. A param with a declared default is left out: the snippet
-     * body's own `$param` lookup supplies it.
-     */
-    const args: Record<string, unknown> = {};
-    for (const p of snippet.params) {
-      if (p.default !== undefined) continue;
-      args[p.name] = snippetParamPlaceholder(p);
-    }
-
-    const snippetInstance: Node = {
-      $snippet: snippet.id,
-      ...(Object.keys(args).length > 0 ? { args } : {}),
-    };
-    const screen: Screen = {
-      id: `${snippet.id}__preview`,
-      name: `${snippet.name} preview`,
-      tree: {
-        $ref: surfaceComponent(ctx.defaultProvider),
-        props: {
-          className:
-            "min-h-screen w-full flex items-center justify-center p-6 ring-0 shadow-none bg-transparent rounded-none",
-          "data-velloo-snippet-preview": "true",
-        },
-        children: [snippetInstance],
-      },
-    };
-
-    return renderPreview(c, { ctx, screen, viewport, libraryOf: snippet, repoMount: true });
-  });
-
-  /**
-   * Render a snippet *body* (not the instance wrapper) — used by the
-   * canvas's snippet editor view. Substitutes `$param` references in
-   * prop positions with their declared defaults, but leaves `$param`
-   * nodes as small placeholder tags so the body's path space stays
-   * intact. Clicks in the iframe report paths that match the snippet
-   * tree, which the canvas maps to `update_props` calls against the
-   * virtualized `snippet:<id>` screenId.
-   */
-  r.get("/snippet-body/:snippetId", async (c) => {
-    const ctx = ctxFor();
-    const f = ctx.folder;
-    const snippet = f.snippets.get(c.req.param("snippetId"));
-    if (!snippet) return c.json({ error: "snippet not found" }, 404);
-
-    const viewport = parseViewport(c, 480, 320);
-
-    const paramDefaults: Record<string, unknown> = {};
-    for (const p of snippet.params) {
-      paramDefaults[p.name] = snippetParamPlaceholder(p);
-    }
-
-    const tree = resolveSnippetBodyForEdit(snippet.tree, paramDefaults, snippet.id);
-    const screen: Screen = {
-      id: `${snippet.id}__body`,
-      name: `${snippet.name} body`,
-      tree,
-    };
-
-    // Nothing draws selection chrome over this iframe — there is no board
-    // frame around it — so the document draws its own.
+  /** One of the previews built in memory (`preview-screens.ts`), or why there is none. */
+  const respond = (
+    c: Context,
+    ctx: DaemonContext,
+    built: Result<PreviewScreen, PreviewError>,
+    extra: { theme?: Theme; liveIslands?: boolean; candidates?: string[] } = {},
+  ): Promise<Response> | Response => {
+    if (!built.ok) return c.json({ error: built.error.message }, built.error.status);
+    // Compiling a tile's own class names would skip the shared stylesheet, and a
+    // Library page asks for dozens of tiles.
+    const { viewport, candidates: _own, ...preview } = built.value;
     return renderPreview(c, {
       ctx,
-      screen,
-      viewport,
-      libraryOf: snippet,
-      repoMount: true,
-      selectionRing: true,
+      ...preview,
+      viewport: parseViewport(c, viewport.w, viewport.h),
+      ...extra,
     });
-  });
+  };
 
-  /**
-   * Render a single component in isolation. Used by Library tiles and the
-   * variant matrix on the detail page. The `?props` query carries a JSON
-   * object that overrides the top-level component's props — so the same
-   * endpoint serves the tile (default props) and every cell of the
-   * variants matrix (per-cell overrides).
-   *
-   * Routed before `/:screenId` so `/component/:id` doesn't get swallowed
-   * by the screen catch-all.
-   */
-  r.get("/component/:componentId", async (c) => {
+  // Routed before `/:screenId`, which would otherwise take these as screens.
+  r.get("/snippet/:snippetId", (c) => {
     const ctx = ctxFor();
-    const componentId = c.req.param("componentId");
-
-    const viewport = parseViewport(c, 480, 200);
-
-    const rawProps = c.req.query("props");
-    let propOverrides: Record<string, unknown> | undefined;
-    if (rawProps) {
-      try {
-        const parsed = JSON.parse(rawProps);
-        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          propOverrides = parsed as Record<string, unknown>;
-        }
-      } catch {
-        return c.json({ error: "invalid props JSON" }, 400);
-      }
-    }
-
-    const inner = buildShowcaseTree(componentId, propOverrides);
-    // Center the component inside the iframe — without this wrapper the
-    // Screen body lays out at the top-left and previews look stranded.
-    // `min-h-screen` makes the wrapper fill whatever viewport size the
-    // Library tile / variants matrix asked for via `?w` / `?h`.
-    const tree: Node = {
-      $ref: surfaceComponent(ctx.defaultProvider),
-      props: {
-        className:
-          "min-h-screen w-full flex items-center justify-center p-4 ring-0 shadow-none bg-transparent rounded-none",
-      },
-      children: [inner],
-    };
-
-    const screen: Screen = {
-      id: `${componentId}__preview`,
-      name: `${componentId} preview`,
-      tree,
-    };
-
-    // Component previews render against the folder default library —
-    // showcases live in the default-provider's surface today.
-    return renderPreview(c, { ctx, screen, viewport });
+    return respond(c, ctx, snippetPreview(ctx, c.req.param("snippetId")));
   });
 
-  /**
-   * One of the app's own components, mounted for real — the Library's Repo
-   * tiles and detail preview. `?state=` picks a catalog preview state by
-   * index; the component is centered like any other library tile.
-   */
+  r.get("/snippet-body/:snippetId", (c) => {
+    const ctx = ctxFor();
+    return respond(c, ctx, snippetBodyPreview(ctx, c.req.param("snippetId")));
+  });
+
+  r.get("/component/:componentId", (c) => {
+    const ctx = ctxFor();
+    return respond(c, ctx, componentPreview(ctx, c.req.param("componentId"), c.req.query("props")));
+  });
+
   r.get("/repo/:componentId", async (c) => {
     const ctx = ctxFor();
-    const catalog = ctx.repo ? await ctx.repo.catalog().catch(() => null) : null;
-    const entry = catalog?.byId.get(c.req.param("componentId"));
-    if (!entry) return c.json({ error: "repository component not found" }, 404);
-    const state = entry.states[Number(c.req.query("state") ?? 0)]?.props ?? {};
-    const props: Record<string, unknown> =
-      Object.keys(state).length > 0
-        ? { ...state }
-        : entry.acceptsChildren
-          ? { children: entry.name }
-          : {};
-    // A catalog key (`repo::./src/x#Name`) is not a valid screen id.
-    const screen: Screen = {
-      id: "repo-preview",
-      name: `${entry.name} preview`,
-      tree: { $ref: entry.name, $repo: entry.identity, props },
-    };
-    return renderPreview(c, {
-      ctx,
-      screen,
-      viewport: parseViewport(c, 480, 200),
-      repoMount: true,
-    });
+    const state = Number(c.req.query("state") ?? 0);
+    return respond(c, ctx, await repoPreview(ctx, c.req.param("componentId"), state));
   });
 
   /**
@@ -390,13 +242,10 @@ export function createRenderRouter(
       if (!proposed.ok) return c.json({ error: proposed.error }, 404);
       theme = proposed.value;
     }
-    const screen = await specimenScreen(ctx, c.req.query("theme"), theme);
-    return renderPreview(c, {
-      ctx,
-      screen,
-      viewport: parseViewport(c, 1280, 900),
-      withBundles: true,
-      extraCandidates: classNamesIn(screen.tree),
+    const specimen = await specimenPreview(ctx, c.req.query("theme"), theme);
+    return respond(c, ctx, ok(specimen), {
+      liveIslands: true,
+      candidates: specimen.candidates,
       ...(theme ? { theme } : {}),
     });
   });
@@ -440,22 +289,8 @@ export function createRenderRouter(
     const preset = f.config.viewportPresets[0] ?? { name: "default", w: 1440, h: 900 };
     const viewport = parseViewport(c, preset.w, preset.h);
 
-    return renderPreview(c, { ctx, screen, viewport, withBundles: true });
+    return renderPreview(c, { ctx, screen, viewport, mounts: true, liveIslands: true });
   });
 
   return r;
-}
-
-function usesRepo(node: Node, snippets: Map<string, Snippet>, seen = new Set<string>()): boolean {
-  if (isSnippetInstance(node)) {
-    const snippet = snippets.get(node.$snippet);
-    if (!snippet || seen.has(snippet.id)) return false;
-    return usesRepo(snippet.tree, snippets, new Set([...seen, snippet.id]));
-  }
-  if (!isComponentNode(node)) return false;
-  return (
-    isRepoNode(node) ||
-    componentTypesIn(node.props ?? {}).some((type) => type.$repo !== undefined) ||
-    (node.children ?? []).some((child) => usesRepo(child, snippets, seen))
-  );
 }

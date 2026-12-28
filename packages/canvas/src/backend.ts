@@ -38,6 +38,8 @@ interface CanvasCapabilities {
   feedback: boolean;
   /** Sketchbooks, which draw and build on the design from the daemon. */
   sketchbook: boolean;
+  /** Generate, edit and pick images, which are files in the design folder on this computer. */
+  images: boolean;
   /**
    * The Agent tab's agents are CLIs on this computer (Codex, Claude Code, ACP
    * agents). Off in the cloud, where the one agent is Velloo's own.
@@ -77,6 +79,7 @@ const LOCAL: CanvasBackend = {
     export: true,
     feedback: true,
     sketchbook: true,
+    images: true,
     localAgents: true,
   },
 };

@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
   DESIGN_MD_SECTIONS,
@@ -7,6 +5,7 @@ import {
   markdownSections,
 } from "@velloo/codegen/design-md-sections";
 import type { DesignFolder } from "./design-folder.ts";
+import { type FolderReader, fsFolderReader, readerOf } from "./folder-store.ts";
 import { hostAppRootFrom } from "./live/bundle-core.ts";
 import { localDesignOf } from "./project-location.ts";
 
@@ -78,11 +77,12 @@ function frontmatterOf(text: string): string | null {
  */
 const SNIFF_BYTES = 256 * 1024;
 
-function sniff(absolutePath: string): boolean {
+/** The start of a file, or null when it is gone or unreadable. */
+function head(reader: FolderReader, absolutePath: string): string | null {
   try {
-    return looksLikeDesignSystem(readFileSync(absolutePath, "utf8").slice(0, SNIFF_BYTES));
+    return reader.readSync(absolutePath)?.slice(0, SNIFF_BYTES) ?? null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -91,13 +91,11 @@ function sniff(absolutePath: string): boolean {
  * so nothing else is filed under it. Any one of the spec's sections is enough
  * — a design that has only stated its rules has still stated them.
  */
-function isGuidance(absolutePath: string): boolean {
-  try {
-    const sections = markdownSections(readFileSync(absolutePath, "utf8").slice(0, SNIFF_BYTES));
-    return DESIGN_MD_SECTIONS.some((section) => designMdSection(sections, section) !== undefined);
-  } catch {
-    return false;
-  }
+function isGuidance(reader: FolderReader, absolutePath: string): boolean {
+  const text = head(reader, absolutePath);
+  if (text === null) return false;
+  const sections = markdownSections(text);
+  return DESIGN_MD_SECTIONS.some((section) => designMdSection(sections, section) !== undefined);
 }
 
 /**
@@ -105,11 +103,15 @@ function isGuidance(absolutePath: string): boolean {
  * `velloo init` looks with it before any design folder exists, so the file it
  * offers is one the folder will go on to follow.
  */
-export function findDesignSystemIn(dirs: readonly string[]): string | null {
+export function findDesignSystemIn(
+  dirs: readonly string[],
+  reader: FolderReader = fsFolderReader,
+): string | null {
   for (const dir of dirs) {
     for (const name of DESIGN_MD_NAMES) {
       const candidate = join(dir, name);
-      if (sniff(candidate)) return candidate;
+      const text = head(reader, candidate);
+      if (text !== null && looksLikeDesignSystem(text)) return candidate;
     }
   }
   return null;
@@ -155,15 +157,18 @@ export function designSystemDoc(folder: DesignFolder): DesignSystemDoc | null {
   // A local design lives in ~/.velloo, whose parent is nobody's repo.
   const repoDir = localDesignOf(folder.root) ? null : dirname(folder.root);
   const dirs = [...new Set([appRoot, repoDir].filter((d): d is string => d !== null))];
-  const found = findDesignSystemIn([...dirs, folder.root]);
+  const reader = readerOf(folder);
+  const found = findDesignSystemIn([...dirs, folder.root], reader);
   if (found) return doc(folder, found);
   const guidance = join(folder.root, GUIDANCE_FILENAME);
-  return isGuidance(guidance) ? doc(folder, guidance) : null;
+  return isGuidance(reader, guidance) ? doc(folder, guidance) : null;
 }
 
 /** The document's current text, read fresh. Null when it is gone or unreadable. */
 export async function readDesignSystemDoc(folder: DesignFolder): Promise<string | null> {
   const found = designSystemDoc(folder);
   if (!found) return null;
-  return readFile(found.absolutePath, "utf8").catch(() => null);
+  return readerOf(folder)
+    .read(found.absolutePath)
+    .catch(() => null);
 }

@@ -2,6 +2,7 @@ import { isComponentNode, isRepoNode, isSnippetInstance, isTextNode, nodeId } fr
 import { Braces, MousePointerClick, Unlink } from "lucide-react";
 import { useEffect, useMemo } from "react";
 import { mutate } from "../api.ts";
+import { backend } from "../backend.ts";
 import { useDebouncedCommit } from "../hooks/useDebouncedCommit.ts";
 import { useSelectionRects } from "../hooks/useSelectionRects.ts";
 import { computedValues } from "../hud/computed.ts";
@@ -216,7 +217,9 @@ export function Inspector() {
     channelProp,
     ...repoStyleProps,
     ...resolveControls({ node, descriptor })
-      .controls.map((c) => (c.slot.via === "prop" ? c.slot.name : null))
+      // Without the image panel, an image's address is a plain field.
+      .controls.filter((c) => c.kind !== "prompt" || backend.capabilities.images)
+      .map((c) => (c.slot.via === "prop" ? c.slot.name : null))
       .filter((n): n is string => n !== null),
   ]);
 
@@ -334,7 +337,7 @@ export function Inspector() {
           />
         ) : null}
 
-        {imageSrc !== null ? (
+        {imageSrc !== null && backend.capabilities.images ? (
           <ImagePanel
             key={`${selectionKey}:image`}
             screenId={selection.screenId}

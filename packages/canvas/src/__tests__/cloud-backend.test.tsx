@@ -63,6 +63,7 @@ const cloud = () =>
       export: false,
       feedback: false,
       sketchbook: false,
+      images: false,
       localAgents: false,
     },
   });
@@ -172,5 +173,24 @@ domSuite("local-only surfaces", () => {
     } finally {
       await remote.unmount();
     }
+  });
+
+  test("a cloud build offers no image tools on an image; the daemon's canvas does", async () => {
+    const { Inspector } = await import("../components/Inspector.tsx");
+    const tree = { $ref: "Image", props: { src: "https://example.test/a.png" } };
+    useCanvas.setState({
+      screens: { home: { id: "home", name: "Home", tree } },
+      selection: { screenId: "home", path: "" },
+    } as never);
+    const shown = async () => {
+      const view = await mount(<Inspector />);
+      const out = text(view.host);
+      await view.unmount();
+      return out;
+    };
+    expect(await shown()).toContain("assets/ store");
+    cloud();
+    expect(await shown()).not.toContain("assets/ store");
+    useCanvas.setState({ selection: null } as never);
   });
 });

@@ -52,6 +52,15 @@ export type { RepoComponentsView } from "./mutations/context.ts";
 export * from "./mutations/index.ts";
 export { libraryIdForScreen, providerForScreen } from "./mutations/lookup.ts";
 export { resolveLocator } from "./path.ts";
+export {
+  componentPreview,
+  type PreviewError,
+  type PreviewScreen,
+  repoPreview,
+  snippetBodyPreview,
+  snippetPreview,
+  specimenPreview,
+} from "./preview-screens.ts";
 export { createServerProviderLoader, resolveProviders } from "./providers.ts";
 export {
   type FrameRenderInput,

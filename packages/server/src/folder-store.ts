@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { readdir, readFile, rename, rm } from "node:fs/promises";
 import { relative, resolve, sep } from "node:path";
 import { writeJsonAtomic, writeText } from "./fs.ts";
@@ -69,6 +70,8 @@ export function collectingFolderStore(root: string): {
 export interface FolderReader {
   /** The file's text, or null when there is none. */
   read(path: string): Promise<string | null>;
+  /** `read`, for the callers that can't wait. */
+  readSync(path: string): string | null;
   /** A directory's entry names, or null when there is no such directory. */
   list(dir: string): Promise<string[] | null>;
 }
@@ -79,6 +82,14 @@ export const fsFolderReader: FolderReader = {
   async read(path) {
     try {
       return await readFile(path, "utf8");
+    } catch (err) {
+      if (missing(err)) return null;
+      throw err;
+    }
+  },
+  readSync(path) {
+    try {
+      return readFileSync(path, "utf8");
     } catch (err) {
       if (missing(err)) return null;
       throw err;
@@ -99,6 +110,7 @@ export function memoryFolderReader(root: string, files: ReadonlyMap<string, stri
   const base = resolve(root);
   return {
     read: async (path) => files.get(relativeTo(base, path)) ?? null,
+    readSync: (path) => files.get(relativeTo(base, path)) ?? null,
     async list(dir) {
       const prefix = relativeTo(base, dir);
       const names = new Set<string>();

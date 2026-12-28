@@ -643,9 +643,11 @@ function appComponentsFor(
   const blocks = buildingBlocks(catalog);
   const app = catalog.apps.find((summary) => summary.app === undefined);
   const wrapped = (app?.wrappers.length ?? 0) > 0;
-  const entry = ctx.repo.preview(undefined).kind;
-  if (wrapped && (entry === "none" || entry === "stylesheets")) {
-    return { appComponents: [], appComponentsPending: appSpecimenNodes(blocks).length > 0 };
+  if (wrapped) {
+    const entry = ctx.repo.preview(undefined).kind;
+    if (entry === "none" || entry === "stylesheets") {
+      return { appComponents: [], appComponentsPending: appSpecimenNodes(blocks).length > 0 };
+    }
   }
   const seen = new Map(
     (ctx.canvasBundler?.runtimeForComponents(blocks.map((entry) => entry.key)) ?? []).map(
@@ -653,6 +655,7 @@ function appComponentsFor(
     ),
   );
   const drawable = blocks.filter((entry) => {
+    if (ctx.cantRender?.has(entry.key)) return false;
     const status = seen.get(entry.key);
     return status === undefined || status === "exact" || status === "adapted";
   });

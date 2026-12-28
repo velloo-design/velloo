@@ -11,6 +11,7 @@
 import { isComponentNode, isSnippetInstance, isTextNode } from "@velloo/schema";
 import { Component, Image as ImageIcon, PenLine, Shapes, Square, Type } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
+import { backend } from "../../backend.ts";
 import { useIconNames } from "../../hooks/useIconNames.ts";
 import { useSelectionRects } from "../../hooks/useSelectionRects.ts";
 import { computedValues } from "../../hud/computed.ts";
@@ -112,7 +113,11 @@ export function NodeHud() {
   const resolved = useMemo(() => {
     if (!node) return null;
     const all = resolveControls({ node, descriptor, snippet: snippetMeta });
-    const usable = classChannel ? all.controls : all.controls.filter((c) => c.slot.via !== "style");
+    const usable = all.controls.filter(
+      (c) =>
+        (classChannel || c.slot.via !== "style") &&
+        (c.kind !== "prompt" || backend.capabilities.images),
+    );
     return { ...all, controls: barControls(usable) };
   }, [node, descriptor, snippetMeta, classChannel]);
 
