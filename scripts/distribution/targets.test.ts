@@ -2,8 +2,8 @@ import { describe, expect, test } from "bun:test";
 import { BUN_VERSION, currentRuntimeTarget, RUNTIME_TARGETS, runtimeTarget } from "./targets.ts";
 
 describe("official Bun runtime targets", () => {
-  test("pins Bun 1.4 and covers npm's macOS, Linux, musl, and Windows matrix", () => {
-    expect(BUN_VERSION).toBe("1.4.5");
+  test("pins Bun 1.5 and covers npm's macOS, Linux, musl, and Windows matrix", () => {
+    expect(BUN_VERSION).toBe("1.5.0");
     expect(RUNTIME_TARGETS.map((target) => target.id)).toEqual([
       "darwin-arm64",
       "darwin-x64",

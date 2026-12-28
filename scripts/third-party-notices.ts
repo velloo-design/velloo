@@ -281,6 +281,9 @@ const cli = await bundle("CLI", {
   target: "bun",
   format: "esm",
   splitting: true,
+  // As packages/cli/build.ts builds it: a production build drops packages the
+  // shipped CLI carries.
+  development: true,
   plugins: [
     {
       name: "externalize-runtime-deps",

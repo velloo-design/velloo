@@ -2,8 +2,8 @@ import { existsSync, statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import type { Node } from "@velloo/schema";
 import { pathKey } from "../live/bundle-core.ts";
-import { hostStylesheetPlugin } from "../live/canvas-bundle.ts";
 import { tailwindConfigFor } from "../styles/host-stylesheet.ts";
+import { buildWithHostStyles, hostStylesheetPlugin } from "../styles/host-stylesheet-plugin.ts";
 import type { RepoComponents } from "./catalog.ts";
 import {
   entryStylesheets,
@@ -33,12 +33,14 @@ async function buildSheet(path: string): Promise<BuiltSheet> {
   const config = tailwindConfigFor(path);
   const inputs = new Set([path, ...(config ? [config] : [])]);
   try {
-    const result = await Bun.build({
-      entrypoints: [path],
-      plugins: [hostStylesheetPlugin(), sheetFilesPlugin()],
-      metafile: true,
-      throw: false,
-    });
+    const result = await buildWithHostStyles(() =>
+      Bun.build({
+        entrypoints: [path],
+        plugins: [hostStylesheetPlugin(), sheetFilesPlugin()],
+        metafile: true,
+        throw: false,
+      }),
+    );
     const output = result.outputs.find((artifact) => artifact.path.endsWith(".css"));
     if (result.success && output) {
       // `pathKey`, not `resolve`: the metafile names inputs relative to the

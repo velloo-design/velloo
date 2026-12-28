@@ -48,16 +48,16 @@ describe("publish privacy selection", () => {
   });
 
   test("non-interactive publish requires an explicit mode", async () => {
-    expect(resolvePublishPrivacy({}, false)).rejects.toThrow("privacy mode is required");
+    await expect(resolvePublishPrivacy({}, false)).rejects.toThrow("privacy mode is required");
   });
 
   test("rejects conflicting explicit flags", async () => {
-    expect(resolvePublishPrivacy({ private: true, public: true }, false)).rejects.toThrow(
+    await expect(resolvePublishPrivacy({ private: true, public: true }, false)).rejects.toThrow(
       "cannot be used together",
     );
-    expect(resolvePublishPrivacy({ private: true, visibility: "public" }, false)).rejects.toThrow(
-      "conflicts",
-    );
+    await expect(
+      resolvePublishPrivacy({ private: true, visibility: "public" }, false),
+    ).rejects.toThrow("conflicts");
   });
 });
 
@@ -98,7 +98,7 @@ describe("publish privacy on a free plan", () => {
   });
 
   test("a protected answer the plan cannot honor never reaches the cloud", async () => {
-    expect(
+    await expect(
       resolvePublishPrivacy({}, true, { protectedShares: false, choose: async () => "password" }),
     ).rejects.toThrow("need a paid plan");
   });
@@ -126,7 +126,7 @@ describe("team-only links", () => {
   });
 
   test("--team-only needs a team, a paid plan, and no --public", async () => {
-    expect(resolvePublishPrivacy({ "team-only": true }, false)).rejects.toThrow(
+    await expect(resolvePublishPrivacy({ "team-only": true }, false)).rejects.toThrow(
       "needs an organization team",
     );
     expect(privacyFlagsError({ "team-only": true }, false)).toContain("paid plan");

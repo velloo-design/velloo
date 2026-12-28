@@ -69,6 +69,26 @@ describe("the app's stylesheet", () => {
     expect(css).toContain('url("/not-in-the-app.png")');
   });
 
+  test("loses only the statements a browser would drop, not its imports", async () => {
+    const { repo } = await appDesign({
+      ...APP,
+      "../styles/globals.css": `@import "./tokens.css";
+.btn { color: red; &-icon { color: blue; } }
+@media print { @import "./nested.css"; .kept { color: green; } }
+@media screen and { .query { color: red; } }
+.hero { background: var(--brand); }
+`,
+    });
+    const css = await appStylesheetFor(repo, hero.tree);
+    expect(css).toContain("--brand: rebeccapurple");
+    expect(css).toContain(".btn");
+    expect(css).toContain(".kept");
+    expect(css).toContain(".hero");
+    expect(css).not.toContain("icon");
+    expect(css).not.toContain("@import");
+    expect(css).not.toContain(".query");
+  });
+
   test("is empty when the design has no preview entry", async () => {
     const { repo } = await appDesign({ "../styles/globals.css": APP["../styles/globals.css"] });
     expect(await appStylesheetFor(repo, hero.tree)).toBe("");

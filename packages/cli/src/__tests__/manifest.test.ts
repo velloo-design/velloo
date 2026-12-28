@@ -72,14 +72,14 @@ describe("findManifest", () => {
 
   test("malformed JSON fails loud with the manifest path", async () => {
     await writeFile(join(tmp, "velloo.json"), "{ nope", "utf8");
-    expect(findManifest(tmp)).rejects.toThrow(join(tmp, "velloo.json"));
+    await expect(findManifest(tmp)).rejects.toThrow(join(tmp, "velloo.json"));
   });
 
   test("invalid shape fails loud (duplicate path, bad defaultDesign)", async () => {
     await writeManifest(tmp, { designs: ["x", "x"] });
-    expect(findManifest(tmp)).rejects.toThrow("not a valid velloo manifest");
+    await expect(findManifest(tmp)).rejects.toThrow("not a valid velloo manifest");
     await writeManifest(tmp, { designs: ["x"], defaultDesign: "a/b" });
-    expect(findManifest(tmp)).rejects.toThrow("defaultDesign");
+    await expect(findManifest(tmp)).rejects.toThrow("defaultDesign");
   });
 
   test("the pre-designs `projects` map still reads, keeping its names", async () => {
@@ -114,7 +114,7 @@ describe("findDesigns", () => {
     await makeDesignFolder(join(tmp, "b"), "same");
     const set = await findDesigns(tmp);
     expect(set?.conflicts.get("same")?.length).toBe(2);
-    expect(resolveDesign("same", "run", { cwd: tmp, onFail })).rejects.toThrow(
+    await expect(resolveDesign("same", "run", { cwd: tmp, onFail })).rejects.toThrow(
       /2 designs are named "same"/,
     );
     expect(await resolveDesign("./b", "run", { cwd: tmp, onFail })).toBe(join(tmp, "b"));
@@ -127,7 +127,7 @@ describe("findDesigns", () => {
     await makeDesignFolder(join(tmp, "outside"), "outside");
     const set = await findDesigns(repo);
     expect(set?.designs[0]?.outsideRepo).toBe(true);
-    expect(resolveDesign("outside", "run", { cwd: repo, onFail })).rejects.toThrow(
+    await expect(resolveDesign("outside", "run", { cwd: repo, onFail })).rejects.toThrow(
       "points outside the repository",
     );
   });
@@ -161,9 +161,9 @@ describe("resolveDesign with a manifest", () => {
   test("requireConfig still suggests design names on a typo'd bare name", async () => {
     await writeManifest(tmp, { designs: ["apps/web/velloo"] });
     await makeDesignFolder(join(tmp, "apps/web/velloo"), "web");
-    expect(resolveDesign("wbe", "ci", { cwd: tmp, onFail, requireConfig: true })).rejects.toThrow(
-      /unknown design "wbe".*lists: web/,
-    );
+    await expect(
+      resolveDesign("wbe", "ci", { cwd: tmp, onFail, requireConfig: true }),
+    ).rejects.toThrow(/unknown design "wbe".*lists: web/);
   });
 
   test("a design name arg resolves to its folder", async () => {
@@ -190,7 +190,7 @@ describe("resolveDesign with a manifest", () => {
     expect(await resolveDesign(undefined, "run", { cwd: site, onFail })).toBe(site);
     const inside = join(site, "screens");
     await mkdir(inside, { recursive: true });
-    expect(resolveDesign(undefined, "run", { cwd: inside, onFail })).rejects.toThrow(
+    await expect(resolveDesign(undefined, "run", { cwd: inside, onFail })).rejects.toThrow(
       "no velloo.json or design folder",
     );
   });
@@ -222,7 +222,7 @@ describe("resolveDesign with a manifest", () => {
     await makeDesignFolder(join(tmp, "velloo"), "app");
     const admin = join(tmp, "admin");
     await mkdir(admin, { recursive: true });
-    expect(resolveDesign(undefined, "run", { cwd: admin, onFail })).rejects.toThrow(
+    await expect(resolveDesign(undefined, "run", { cwd: admin, onFail })).rejects.toThrow(
       "no velloo.json or design folder",
     );
     await writeManifest(admin, { designs: ["velloo"] });
@@ -247,14 +247,14 @@ describe("resolveDesign with a manifest", () => {
     await writeManifest(tmp, { designs: ["apps/web/velloo", "apps/site/velloo"] });
     await makeDesignFolder(join(tmp, "apps/web/velloo"), "web");
     await makeDesignFolder(join(tmp, "apps/site/velloo"), "site");
-    expect(resolveDesign(undefined, "design move", { cwd: tmp, onFail })).rejects.toThrow(
+    await expect(resolveDesign(undefined, "design move", { cwd: tmp, onFail })).rejects.toThrow(
       /several designs: site, web.*velloo design move --id 1` for site/,
     );
   });
 
   test("a stale manifest entry fails naming the manifest", async () => {
     await writeManifest(tmp, { designs: ["apps/web/velloo"] });
-    expect(resolveDesign("velloo", "run", { cwd: tmp, onFail })).rejects.toThrow(
+    await expect(resolveDesign("velloo", "run", { cwd: tmp, onFail })).rejects.toThrow(
       join(tmp, "velloo.json"),
     );
   });
@@ -322,21 +322,21 @@ describe("resolveDesign without a manifest (legacy chain)", () => {
 
     const nested = join(asFolder, "screens");
     await mkdir(nested, { recursive: true });
-    expect(resolveDesign(undefined, "run", { cwd: nested, onFail })).rejects.toThrow(
+    await expect(resolveDesign(undefined, "run", { cwd: nested, onFail })).rejects.toThrow(
       "no velloo.json or design folder",
     );
   });
 
   test("nothing found fails with guidance", async () => {
-    expect(resolveDesign(undefined, "run", { cwd: tmp, onFail })).rejects.toThrow(
+    await expect(resolveDesign(undefined, "run", { cwd: tmp, onFail })).rejects.toThrow(
       "Run from the directory that has your velloo.json",
     );
   });
 
   test("an explicit path with no design folder fails when required", async () => {
-    expect(resolveDesign(tmp, "run", { cwd: tmp, onFail, requireConfig: true })).rejects.toThrow(
-      "is not a velloo design folder",
-    );
+    await expect(
+      resolveDesign(tmp, "run", { cwd: tmp, onFail, requireConfig: true }),
+    ).rejects.toThrow("is not a velloo design folder");
   });
 });
 
@@ -426,7 +426,7 @@ describe("chooseDesignName", () => {
       checkout: tmp,
     });
     expect(suffixed).toBe("web-2");
-    expect(
+    await expect(
       chooseDesignName({
         folder: join(tmp, "brand"),
         appRoot: tmp,
@@ -447,7 +447,7 @@ describe("chooseDesignName", () => {
       checkout: tmp,
     });
     expect(name).toBe("site");
-    expect(
+    await expect(
       chooseDesignName({
         folder: join(tmp, "x"),
         appRoot: tmp,
@@ -459,7 +459,7 @@ describe("chooseDesignName", () => {
   });
 
   test("an invalid requested name throws", async () => {
-    expect(
+    await expect(
       chooseDesignName({
         folder: join(tmp, "velloo"),
         appRoot: tmp,
@@ -501,7 +501,7 @@ describe("registerDesign", () => {
     await makeDesignFolder(join(tmp, "a"), "same");
     await registerDesign(join(tmp, "a"), tmp);
     await makeDesignFolder(join(tmp, "b"), "same");
-    expect(registerDesign(join(tmp, "b"), tmp)).rejects.toThrow('"same" already exists');
+    await expect(registerDesign(join(tmp, "b"), tmp)).rejects.toThrow('"same" already exists');
   });
 
   test("creating the manifest adopts design folders already in the repo", async () => {
@@ -550,7 +550,7 @@ describe("registerDesign", () => {
   test("a pre-designs manifest is refused until upgraded", async () => {
     await writeManifest(tmp, { projects: { web: "apps/web/velloo" } });
     await makeDesignFolder(join(tmp, "brand"), "brand");
-    expect(registerDesign(join(tmp, "brand"), tmp)).rejects.toThrow("velloo upgrade");
+    await expect(registerDesign(join(tmp, "brand"), tmp)).rejects.toThrow("velloo upgrade");
   });
 });
 

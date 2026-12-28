@@ -438,7 +438,7 @@ test("nested application roots follow a monorepo checkout that moves", async () 
   // the repository root's own design.
   expect(await resolveProjectRoot(folder)).toBe(nested);
   expect(localDesignOf(folder)).toMatchObject({ root: nested, appRoot: nested });
-  expect(resolveDesign(undefined, "test", { cwd: app, onFail })).resolves.not.toBe(folder);
+  await expect(resolveDesign(undefined, "test", { cwd: app, onFail })).resolves.not.toBe(folder);
   const clone = join(root, "new-checkout");
   await cp(app, clone, { recursive: true });
   const bound = await command(["design", "bind", folder, "--yes"], join(clone, "apps/admin"));
