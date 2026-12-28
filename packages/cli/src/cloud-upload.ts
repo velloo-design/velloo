@@ -249,6 +249,37 @@ interface VersionUploadAttempt {
   transientFailures: number;
 }
 
+/** How much of an upload the socket had taken, and when. */
+export interface UploadMark {
+  at: number;
+  sent: number;
+}
+
+/**
+ * Twice the time the socket's buffers need to empty after the last pull, given
+ * the pulls that had to wait.
+ *
+ * A wait means the buffers are full, or only that this process was held up for
+ * a moment, and after the second kind they go on filling at once. So the most
+ * taken without a wait is what they hold, and the network's rate is measured
+ * from the end of that run.
+ */
+export function drainMs(pauses: readonly UploadMark[], last: UploadMark): number {
+  let held = 0;
+  let filled: UploadMark | undefined;
+  let before = 0;
+  for (const pause of pauses) {
+    if (pause.sent - before > held) {
+      held = pause.sent - before;
+      filled = pause;
+    }
+    before = pause.sent;
+  }
+  if (!filled || last.at <= filled.at) return 0;
+  const rate = (last.sent - filled.sent) / (last.at - filled.at);
+  return rate > 0 ? (2 * held) / rate : 0;
+}
+
 /** Retry only failures that can plausibly recover without changing the request. */
 async function uploadVersionWithRetry(opts: {
   url: string;
@@ -292,16 +323,11 @@ async function uploadVersionWithRetry(opts: {
     // one, so a pull is the closest the client gets to "these bytes left".
     // The socket's buffers take the first few MB at once, though, so after
     // the last pull those are still draining with nothing to show for it —
-    // on a slow uplink for longer than the deadline. The last pull gets twice
-    // the time they need at the rate measured since they filled.
+    // on a slow uplink for longer than the deadline. The last pull gets the
+    // time they need on top.
     let sent = 0;
     let lastPullAt = performance.now();
-    let buffered: { at: number; sent: number } | null = null;
-    const drainMs = (now: number): number => {
-      if (!buffered || now <= buffered.at) return 0;
-      const rate = (sent - buffered.sent) / (now - buffered.at);
-      return rate > 0 ? (2 * buffered.sent) / rate : 0;
-    };
+    const pauses: UploadMark[] = [];
     const body = new ReadableStream<Uint8Array>(
       {
         pull(stream) {
@@ -310,12 +336,12 @@ async function uploadVersionWithRetry(opts: {
             return;
           }
           const now = performance.now();
-          if (!buffered && now - lastPullAt > 20) buffered = { at: now, sent };
+          if (now - lastPullAt > 20) pauses.push({ at: now, sent });
           lastPullAt = now;
           const chunk = bundle.subarray(sent, sent + UPLOAD_CHUNK_BYTES);
           stream.enqueue(chunk);
           sent += chunk.byteLength;
-          stillGoing(sent >= bundle.byteLength ? drainMs(now) : 0);
+          stillGoing(sent >= bundle.byteLength ? drainMs(pauses, { at: now, sent }) : 0);
           opts.onProgress({ stage: "sending", done: sent, total: bundle.byteLength });
         },
       },
