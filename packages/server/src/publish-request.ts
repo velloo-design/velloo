@@ -22,6 +22,7 @@ export type PublishRequestOutcome =
       message: string;
       signInRequired?: "signed-out" | "expired";
       boardLimit?: BoardLimit;
+      componentsNotRendered?: true;
     }
   /** The person closed the dialog without publishing. */
   | { state: "dismissed" }
@@ -98,6 +99,7 @@ export class PublishRequests {
         message: run.message,
         ...(run.signInRequired ? { signInRequired: run.signInRequired } : {}),
         ...(run.boardLimit ? { boardLimit: run.boardLimit } : {}),
+        ...(run.componentsNotRendered ? { componentsNotRendered: true as const } : {}),
       });
     }
   }

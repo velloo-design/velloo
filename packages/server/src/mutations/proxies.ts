@@ -1,5 +1,5 @@
 import { err, ok, type Result } from "@velloo/result";
-import { type Node, repoKey } from "@velloo/schema";
+import { type Node, repoKey, type Screen } from "@velloo/schema";
 import {
   broadcastTreeChange,
   type MutationContext,
@@ -109,9 +109,58 @@ export function componentsNeedingProxy(ctx: MutationContext, roots: readonly unk
   return [...new Set(elements.filter((e) => broken.has(e.key)).map((e) => e.name))].sort();
 }
 
-/** What an agent is told about them. */
-export function proxyAdvice(names: readonly string[]): string {
-  const shown =
-    names.slice(0, 8).join(", ") + (names.length > 8 ? ` and ${names.length - 8} more` : "");
-  return `${shown} can't render outside the app here, so a share showing ${names.length === 1 ? "it" : "them"} is refused. component_status says why: fix that (usually the preview entry), or stand in for ${names.length === 1 ? "it" : "each"} with add_snippet { proxyFor: "${names[0]}" }.`;
+const checked = new WeakMap<object, number>();
+
+/**
+ * What an agent is told when a share of these screens would be refused, or
+ * null. A screen holding a component nothing has drawn yet is drawn first: in
+ * a fresh session nobody has looked, and silence would read as a yes. With
+ * `confirm` so is one holding a known failure, which may have been another
+ * screen's props: a verdict that stops a publish has to be about this one.
+ */
+export async function shareAdvice(
+  ctx: MutationContext,
+  screens: readonly (Screen | undefined)[],
+  { confirm = false }: { confirm?: boolean } = {},
+): Promise<{ browserMissing: boolean; message: string } | null> {
+  const open = screens.flatMap((screen) => {
+    if (!screen) return [];
+    const elements = appElementsIn(screen, ctx.folder.snippets).filter((e) => !e.proxied);
+    return elements.length > 0 ? [{ screen, elements }] : [];
+  });
+  if (open.length === 0) return null;
+  const { screenCheck, canvasBundler } = ctx;
+  if (screenCheck && !(await screenCheck.browserInstalled())) {
+    const names = new Set(open.flatMap(({ elements }) => elements.map((e) => e.name)));
+    return {
+      browserMissing: true,
+      message: browserAdvice([...names].sort(), screenCheck.installCommand),
+    };
+  }
+  const failing = await Promise.all(
+    open.map(async ({ screen, elements }) => {
+      const known = () => componentsNeedingProxy(ctx, [screen]);
+      if (!screenCheck || !canvasBundler) return known();
+      const seen = canvasBundler.runtimeForComponents(elements.map((e) => e.key)).length;
+      const unseen = seen < elements.length && checked.get(screen.tree) !== canvasBundler.version;
+      if (!unseen && !(confirm && known().length > 0)) return known();
+      checked.set(screen.tree, canvasBundler.version);
+      const failed = await screenCheck.run(screen);
+      return failed ? elements.filter((e) => failed.includes(e.key)).map((e) => e.name) : known();
+    }),
+  );
+  const names = [...new Set(failing.flat())].sort();
+  return names.length > 0 ? { browserMissing: false, message: proxyAdvice(names) } : null;
+}
+
+const listed = (names: readonly string[]): string =>
+  names.slice(0, 8).join(", ") + (names.length > 8 ? ` and ${names.length - 8} more` : "");
+
+function browserAdvice(names: readonly string[], installCommand: string): string {
+  const it = names.length === 1 ? "it" : "them";
+  return `Velloo's browser isn't installed, so nothing here has checked that ${listed(names)} can render, and a share showing ${it} is refused even if the user's canvas looks right. Ask the user to run \`${installCommand}\`, or to let you: a one-time download.`;
+}
+
+function proxyAdvice(names: readonly string[]): string {
+  return `${listed(names)} can't render outside the app here, so a share showing ${names.length === 1 ? "it" : "them"} is refused. component_status says why: fix that (usually the preview entry), or stand in for ${names.length === 1 ? "it" : "each"} with add_snippet { proxyFor: "${names[0]}" }.`;
 }

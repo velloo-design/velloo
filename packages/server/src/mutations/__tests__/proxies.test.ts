@@ -3,7 +3,7 @@ import type { ComponentNode, Node, Screen, Snippet } from "@velloo/schema";
 import type { RepoCatalogEntry } from "../../repo/catalog.ts";
 import { designConfig, type TestContext, testContext } from "../../testing/design-folder.ts";
 import { addNode, addSnippet, removeSnippet, updateSnippet } from "../index.ts";
-import { componentsNeedingProxy } from "../proxies.ts";
+import { componentsNeedingProxy, shareAdvice } from "../proxies.ts";
 
 /**
  * A component that can't render outside the app shows as an empty frame in a
@@ -117,4 +117,67 @@ test("only a component found unable to render, with nothing standing in, needs a
   expect(componentsNeedingProxy(t.ctx, home())).toEqual(["AiCard"]);
   await declare("ai-card");
   expect(componentsNeedingProxy(t.ctx, home())).toEqual([]);
+});
+
+describe("what an agent hears about a share", () => {
+  const verdicts = new Map<string, string>();
+  let drawn: string[];
+  let failsOn: string[];
+  const advise = (ids: string[], confirm = false) =>
+    shareAdvice(
+      t.ctx,
+      ids.map((id) => t.folder.screens.get(id)),
+      { confirm },
+    );
+
+  beforeEach(() => {
+    verdicts.clear();
+    drawn = [];
+    failsOn = [];
+    t.ctx.canvasBundler = {
+      version: 1,
+      runtimeForComponents: (keys: string[]) =>
+        keys.flatMap((id) => (verdicts.has(id) ? [{ id, status: verdicts.get(id) }] : [])),
+    } as unknown as NonNullable<typeof t.ctx.canvasBundler>;
+    t.ctx.screenCheck = {
+      browserInstalled: async () => true,
+      installCommand: "velloo browser install",
+      run: async (screen) => {
+        drawn.push(screen.id);
+        const failed = failsOn.includes(screen.id);
+        verdicts.set(KEY, failed ? "unavailable" : "exact");
+        return failed ? [KEY] : [];
+      },
+    };
+  });
+
+  test("a screen nothing has drawn is drawn before it is called fine", async () => {
+    failsOn = ["home"];
+    expect((await advise(["home"]))?.message).toContain("AiCard");
+    expect(drawn).toEqual(["home"]);
+  });
+
+  test("one screen's failure doesn't refuse a share of another", async () => {
+    verdicts.set(KEY, "unavailable");
+    expect(await advise(["queue"], true)).toBeNull();
+    expect(drawn).toEqual(["queue"]);
+  });
+
+  test("a failure is reported whichever screen was drawn last", async () => {
+    failsOn = ["home"];
+    expect((await advise(["home", "queue"]))?.message).toContain("AiCard");
+  });
+
+  test("a screen already drawn isn't drawn again on every edit", async () => {
+    verdicts.set(KEY, "exact");
+    expect(await advise(["home"])).toBeNull();
+    expect(drawn).toEqual([]);
+  });
+
+  test("a component with a proxy needs neither a check nor the browser", async () => {
+    await declare("summary");
+    if (t.ctx.screenCheck) t.ctx.screenCheck.browserInstalled = async () => false;
+    expect(await advise(["home"], true)).toBeNull();
+    expect(drawn).toEqual([]);
+  });
 });

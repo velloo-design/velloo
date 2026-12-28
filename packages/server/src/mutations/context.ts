@@ -1,4 +1,5 @@
 import type { ComponentProvider } from "@velloo/provider";
+import type { Screen } from "@velloo/schema";
 import type { ActivityEvent } from "../activity.ts";
 import type { DesignFolder } from "../design-folder.ts";
 import type { FrameFitter } from "../frame-fit.ts";
@@ -32,6 +33,8 @@ export interface MutationContext {
    * no bundler to find out (Velloo cloud) gives what setup's build recorded.
    */
   cantRender?: ReadonlySet<string>;
+  /** Draws a screen as a publish will, to learn what can't be drawn. Absent where nothing can. */
+  screenCheck?: ScreenCheck;
   /**
    * Components the host app renders, laid over the providers (see
    * `repo/catalog.ts`). The daemon builds this from the repository; a host
@@ -48,6 +51,15 @@ export interface MutationContext {
   pictures?: FramePictures;
   /** WatchEvents drive refresh; activity events are presentation metadata. */
   broadcast: (e: WatchEvent | ActivityEvent) => void;
+}
+
+interface ScreenCheck {
+  /** Whether the browser a publish draws app components with is installed. */
+  browserInstalled(): Promise<boolean>;
+  /** What the user runs to install it. */
+  installCommand: string;
+  /** The components (`repoKey`) that failed on this screen; null when it couldn't be drawn. */
+  run(screen: Screen): Promise<string[] | null>;
 }
 
 /**

@@ -564,7 +564,7 @@ Velloo works without an account. Velloo Cloud is for what leaves this machine: a
 
 Only when the user asks to share. You ask; they publish.
 
-1. \`request_publish { boardIds, title? }\` opens the Publish dialog on their canvas, filled in. Nothing has left the machine yet.
+1. \`request_publish { boardIds, title? }\` opens the Publish dialog on their canvas, filled in. Nothing has left the machine yet. It refuses boards that would show an empty frame for one of the app's components, before the user is asked, and says what to fix.
 2. Tell them what you asked to share, and that they choose who can see it and click Publish. Reviewers outside their organization, such as a client, can comment only with **Let people outside your organization comment** switched on there; it is off by default, so mention it when they want feedback. Then stop and wait.
 3. When they say it's done, \`publish_status\` has the share URL. Give it to them.
 
