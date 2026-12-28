@@ -1,11 +1,11 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describeCloudError } from "@velloo/protocol";
 import type { Server } from "bun";
 import { checkCloudHealth } from "../cloud.ts";
-import { uploadLinkBundle } from "../cloud-upload.ts";
+import { drainMs, uploadLinkBundle } from "../cloud-upload.ts";
 
 /**
  * The 2026-07-09 outage spent minutes on screenshots before a dead
@@ -248,6 +248,29 @@ test("an upload that keeps moving outlasts the idle deadline", async () => {
   expect(request.accept).toContain("application/x-ndjson");
   expect(Number(request.length)).toBe(request.received);
   expect(sent.at(-1)).toBe(request.received);
+});
+
+describe("the time allowed for the socket's buffers to empty", () => {
+  const MB = 1024 * 1024;
+  // 4 MB of buffers fill at once, then the network takes 1 MB a second.
+  const steady = Array.from({ length: 12 }, (_, i) => ({ at: 1000 * (i + 1), sent: (i + 4) * MB }));
+  const last = { at: 13_000, sent: 16 * MB };
+
+  test("is twice what they hold at the network's rate", () => {
+    expect(drainMs(steady, last)).toBeCloseTo(8000);
+  });
+
+  test("is not cut short by a hiccup before they filled", () => {
+    expect(drainMs([{ at: 30, sent: MB / 2 }, ...steady], last)).toBeGreaterThan(5000);
+  });
+
+  test("is not stretched past reason by a stall near the end", () => {
+    expect(drainMs(steady, { at: 63_000, sent: 16 * MB })).toBeLessThan(60_000);
+  });
+
+  test("is nothing when no pull waited", () => {
+    expect(drainMs([], last)).toBe(0);
+  });
 });
 
 test("a cloud's progress lines keep the upload alive and end in its result", async () => {
