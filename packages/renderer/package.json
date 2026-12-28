@@ -20,10 +20,10 @@
   },
   "devDependencies": {
     "@types/pngjs": "6.0.5",
-    "@types/react": "19.3.3",
+    "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
     "@velloo/shadcn-snapshot": "workspace:*",
-    "playwright": "1.65.2",
-    "playwright-core": "1.65.2"
+    "playwright": "1.66.1",
+    "playwright-core": "1.66.1"
   }
 }

@@ -60,8 +60,7 @@ import {
  * writing its own wording.
  */
 export type Normalized<T> =
-  | { ok: true; args: T }
-  | { ok: false; message: string; issues?: unknown };
+  { ok: true; args: T } | { ok: false; message: string; issues?: unknown };
 
 const invalid = <T>(message: string, issues?: unknown): Normalized<T> =>
   issues === undefined ? { ok: false, message } : { ok: false, message, issues };

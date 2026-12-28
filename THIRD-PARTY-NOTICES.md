@@ -36,13 +36,13 @@ The most directly redistributed surfaces are:
 
 ## npm packages
 
-277 packages, read from the bundler's metafile for the CLI and the canvas.
+276 packages, read from the bundler's metafile for the CLI and the canvas.
 **bundled** means inlined into `cli.js`, a `chunk-*.js` or the canvas SPA;
 **installed** means an npm-installed runtime dependency of the published
 package (or one of its own dependencies), shipped as-is in the direct-install
 archives.
 
-- MIT: 245
+- MIT: 244
 - MPL-2.0: 12
 - BSD-3-Clause: 7
 - ISC: 6
@@ -55,7 +55,7 @@ archives.
 |---|---|---|---|---|
 | `@ant-design/colors` | 8.0.1 | bundled | © 2018-present Ant UED, https://xtech.antfin.com/ | https://github.com/ant-design/ant-design-colors |
 | `@ant-design/cssinjs` | 2.1.2 | bundled | © 2019-present afc163 | https://github.com/ant-design/cssinjs |
-| `@ant-design/cssinjs-utils` | 2.1.2 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/ant-design/cssinjs-util |
+| `@ant-design/cssinjs-utils` | 2.1.3 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/ant-design/cssinjs-util |
 | `@ant-design/fast-color` | 3.0.1 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/ant-design/fast-color |
 | `@ant-design/icons` | 6.3.4 | bundled | © 2018-present Ant UED, https://xtech.antfin.com/ | https://github.com/ant-design/ant-design-icons/tree/master/packages/icons-react |
 | `@ant-design/icons-svg` | 4.6.0 | bundled | — | https://github.com/ant-design/ant-design-icons |
@@ -90,7 +90,7 @@ archives.
 | `@jridgewell/resolve-uri` | 3.1.2 | installed | © 2019 Justin Ridgewell | https://github.com/jridgewell/resolve-uri |
 | `@jridgewell/sourcemap-codec` | 1.6.0 | installed | © 2024 Justin Ridgewell | https://github.com/jridgewell/sourcemaps/tree/HEAD/packages/sourcemap-codec |
 | `@jridgewell/trace-mapping` | 0.3.31 | installed | © 2024 Justin Ridgewell | https://github.com/jridgewell/sourcemaps/tree/HEAD/packages/trace-mapping |
-| `@modelcontextprotocol/sdk` | 1.32.2 | bundled | © 2024 Anthropic, PBC | https://github.com/modelcontextprotocol/typescript-sdk |
+| `@modelcontextprotocol/sdk` | 1.32.3 | bundled | © 2024 Anthropic, PBC | https://github.com/modelcontextprotocol/typescript-sdk |
 | `@mui/material` | 9.6.0 | bundled | © 2014 Call-Em-All | https://github.com/mui/material-ui/tree/HEAD/packages/mui-material |
 | `@mui/private-theming` | 9.6.0 | bundled | © 2014 Call-Em-All | https://github.com/mui/material-ui/tree/HEAD/packages/mui-private-theming |
 | `@mui/styled-engine` | 9.6.0 | bundled | © 2014 Call-Em-All | https://github.com/mui/material-ui/tree/HEAD/packages/mui-styled-engine |
@@ -98,62 +98,62 @@ archives.
 | `@mui/utils` | 9.6.0 | bundled | © 2014 Call-Em-All | https://github.com/mui/material-ui/tree/HEAD/packages/mui-utils |
 | `@pandacss/is-valid-prop` | 1.12.3 | bundled | © 2023 Segun Adebayo | https://github.com/chakra-ui/panda/tree/HEAD/packages/is-valid-prop |
 | `@popperjs/core` | 2.11.8 | bundled | © 2019 Federico Zivolo | https://github.com/popperjs/popper-core |
-| `@radix-ui/number` | 1.1.3 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/core/number |
-| `@radix-ui/primitive` | 1.2.0 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/core/primitive |
-| `@radix-ui/react-accordion` | 1.3.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/accordion |
-| `@radix-ui/react-alert-dialog` | 1.2.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/alert-dialog |
-| `@radix-ui/react-arrow` | 1.1.17 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/arrow |
-| `@radix-ui/react-aspect-ratio` | 1.2.0 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/aspect-ratio |
-| `@radix-ui/react-avatar` | 1.3.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/avatar |
-| `@radix-ui/react-checkbox` | 1.4.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/checkbox |
-| `@radix-ui/react-collapsible` | 1.2.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/collapsible |
-| `@radix-ui/react-collection` | 1.2.0 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/collection |
-| `@radix-ui/react-compose-refs` | 1.1.5 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/compose-refs |
-| `@radix-ui/react-context` | 1.3.0 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/context |
-| `@radix-ui/react-context-menu` | 2.4.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/context-menu |
-| `@radix-ui/react-dialog` | 1.3.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dialog |
-| `@radix-ui/react-direction` | 1.2.0 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/direction |
-| `@radix-ui/react-dismissable-layer` | 1.2.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dismissable-layer |
-| `@radix-ui/react-dropdown-menu` | 2.2.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dropdown-menu |
-| `@radix-ui/react-focus-guards` | 1.2.0 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/focus-guards |
-| `@radix-ui/react-focus-scope` | 1.3.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/focus-scope |
-| `@radix-ui/react-hover-card` | 1.2.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/hover-card |
-| `@radix-ui/react-id` | 1.1.4 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/id |
-| `@radix-ui/react-label` | 2.1.17 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/label |
-| `@radix-ui/react-menu` | 2.2.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/menu |
-| `@radix-ui/react-menubar` | 1.2.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/menubar |
-| `@radix-ui/react-navigation-menu` | 1.4.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/navigation-menu |
-| `@radix-ui/react-popover` | 1.3.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/popover |
-| `@radix-ui/react-popper` | 1.4.0 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/popper |
-| `@radix-ui/react-portal` | 1.2.0 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/portal |
-| `@radix-ui/react-presence` | 1.1.11 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/presence |
-| `@radix-ui/react-primitive` | 2.2.0 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/primitive |
-| `@radix-ui/react-progress` | 1.2.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/progress |
-| `@radix-ui/react-radio-group` | 1.5.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/radio-group |
-| `@radix-ui/react-roving-focus` | 1.2.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/roving-focus |
-| `@radix-ui/react-scroll-area` | 1.4.0 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/scroll-area |
-| `@radix-ui/react-select` | 2.4.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/select |
-| `@radix-ui/react-separator` | 1.2.0 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/separator |
-| `@radix-ui/react-slider` | 1.6.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/slider |
-| `@radix-ui/react-slot` | 1.5.0 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/slot |
-| `@radix-ui/react-switch` | 1.4.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/switch |
-| `@radix-ui/react-tabs` | 1.2.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/tabs |
-| `@radix-ui/react-toggle` | 1.2.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/toggle |
-| `@radix-ui/react-toggle-group` | 1.2.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/toggle-group |
-| `@radix-ui/react-tooltip` | 1.4.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/tooltip |
-| `@radix-ui/react-use-callback-ref` | 1.1.5 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-callback-ref |
-| `@radix-ui/react-use-controllable-state` | 1.3.0 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-controllable-state |
-| `@radix-ui/react-use-effect-event` | 0.0.5 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-effect-event |
-| `@radix-ui/react-use-is-hydrated` | 0.1.3 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-is-hydrated |
-| `@radix-ui/react-use-layout-effect` | 1.1.4 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-layout-effect |
-| `@radix-ui/react-use-previous` | 1.1.4 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-previous |
-| `@radix-ui/react-use-size` | 1.1.5 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-size |
-| `@radix-ui/react-visually-hidden` | 1.2.13 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/visually-hidden |
+| `@radix-ui/react-accordion` | 1.3.6 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/accordion |
+| `@radix-ui/react-alert-dialog` | 1.2.6 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/alert-dialog |
+| `@radix-ui/react-arrow` | 1.1.21 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/arrow |
+| `@radix-ui/react-aspect-ratio` | 1.2.4 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/aspect-ratio |
+| `@radix-ui/react-avatar` | 1.3.5 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/avatar |
+| `@radix-ui/react-checkbox` | 1.4.6 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/checkbox |
+| `@radix-ui/react-collapsible` | 1.2.6 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/collapsible |
+| `@radix-ui/react-collection` | 1.2.4 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/collection |
+| `@radix-ui/react-compose-refs` | 1.1.7 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/compose-refs |
+| `@radix-ui/react-context` | 1.3.2 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/context |
+| `@radix-ui/react-context-menu` | 2.5.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/context-menu |
+| `@radix-ui/react-dialog` | 1.3.6 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dialog |
+| `@radix-ui/react-direction` | 1.2.2 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/direction |
+| `@radix-ui/react-dismissable-layer` | 1.2.5 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dismissable-layer |
+| `@radix-ui/react-dropdown-menu` | 2.3.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/dropdown-menu |
+| `@radix-ui/react-focus-guards` | 1.2.2 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/focus-guards |
+| `@radix-ui/react-focus-scope` | 1.3.5 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/focus-scope |
+| `@radix-ui/react-hover-card` | 1.3.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/hover-card |
+| `@radix-ui/react-id` | 1.1.7 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/id |
+| `@radix-ui/react-label` | 2.1.21 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/label |
+| `@radix-ui/react-menu` | 2.3.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/menu |
+| `@radix-ui/react-menubar` | 1.3.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/menubar |
+| `@radix-ui/react-navigation-menu` | 1.4.6 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/navigation-menu |
+| `@radix-ui/react-popover` | 1.4.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/popover |
+| `@radix-ui/react-popper` | 1.5.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/popper |
+| `@radix-ui/react-portal` | 1.3.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/portal |
+| `@radix-ui/react-presence` | 1.1.15 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/presence |
+| `@radix-ui/react-primitive` | 2.2.4 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/primitive |
+| `@radix-ui/react-progress` | 1.2.5 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/progress |
+| `@radix-ui/react-radio-group` | 1.5.6 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/radio-group |
+| `@radix-ui/react-roving-focus` | 1.2.6 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/roving-focus |
+| `@radix-ui/react-scroll-area` | 1.4.5 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/scroll-area |
+| `@radix-ui/react-select` | 2.5.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/select |
+| `@radix-ui/react-separator` | 1.2.4 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/separator |
+| `@radix-ui/react-slider` | 1.7.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/slider |
+| `@radix-ui/react-slot` | 1.5.4 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/slot |
+| `@radix-ui/react-switch` | 1.4.6 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/switch |
+| `@radix-ui/react-tabs` | 1.2.6 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/tabs |
+| `@radix-ui/react-toggle` | 1.2.5 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/toggle |
+| `@radix-ui/react-toggle-group` | 1.2.6 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/toggle-group |
+| `@radix-ui/react-tooltip` | 1.5.1 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/tooltip |
+| `@radix-ui/react-use-callback-ref` | 1.1.7 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-callback-ref |
+| `@radix-ui/react-use-controllable-state` | 1.3.4 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-controllable-state |
+| `@radix-ui/react-use-effect-event` | 0.0.7 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-effect-event |
+| `@radix-ui/react-use-is-hydrated` | 0.1.5 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-is-hydrated |
+| `@radix-ui/react-use-layout-effect` | 1.1.6 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-layout-effect |
+| `@radix-ui/react-use-previous` | 1.1.6 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-previous |
+| `@radix-ui/react-use-size` | 1.1.8 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/use-size |
+| `@radix-ui/react-visually-hidden` | 1.2.17 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/react/visually-hidden |
+| `@radix-ui/utils` | 0.0.6 | bundled | © 2022 WorkOS | https://github.com/radix-ui/primitives/tree/HEAD/packages/core/utils |
 | `@rc-component/async-validator` | 6.0.0 | bundled | © 2014-present yiminghe | https://github.com/react-component/async-validator |
 | `@rc-component/checkbox` | 2.0.0 | bundled | © 2016 React Components | https://github.com/react-component/checkbox |
 | `@rc-component/color-picker` | 3.1.1 | bundled | © 2019-present alipay.com | https://github.com/react-component/color-picker |
 | `@rc-component/context` | 2.0.2 | bundled | © 2014-present yiminghe | https://github.com/react-component/context |
 | `@rc-component/dropdown` | 2.0.1 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/dropdown |
+| `@rc-component/dropdown` | 2.0.2 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/dropdown |
 | `@rc-component/form` | 1.8.6 | bundled | © 2019-present react-component | https://github.com/react-component/field-form |
 | `@rc-component/input` | 1.4.2 | bundled | © 2019-present react-component; © 2019-present afc163 | https://github.com/react-component/input |
 | `@rc-component/menu` | 1.6.3 | bundled | © 2019-present react-component; © 2014-present yiminghe | https://github.com/react-component/menu |
@@ -163,16 +163,16 @@ archives.
 | `@rc-component/picker` | 1.17.0 | bundled | © 2019-present react-component; © 2019-present afc163 | https://github.com/react-component/picker |
 | `@rc-component/portal` | 2.2.1 | bundled | © 2019-present react-component | https://github.com/react-component/portal |
 | `@rc-component/progress` | 1.1.0 | bundled | © 2019-present react-component; © 2014-present yiminghe | https://github.com/react-component/progress |
-| `@rc-component/rate` | 1.0.1 | bundled | © 2014-present yiminghe | https://github.com/react-component/rate |
+| `@rc-component/rate` | 1.0.2 | bundled | © 2019-present react-component; © 2014-present yiminghe | https://github.com/react-component/rate |
 | `@rc-component/resize-observer` | 1.1.2 | bundled | © 2019-present afc163 | https://github.com/react-component/resize-observer |
 | `@rc-component/segmented` | 1.4.0 | bundled | © 2019-present react-component; © 2019-present afc163 | https://github.com/react-component/segmented |
 | `@rc-component/select` | 1.12.1 | bundled | © 2019-present react-component; © 2014-present alipay.com | https://github.com/react-component/select |
 | `@rc-component/slider` | 1.2.2 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/slider |
 | `@rc-component/steps` | 1.2.5 | bundled | © 2019-present react-component; © 2014-present yiminghe | https://github.com/react-component/steps |
-| `@rc-component/switch` | 1.0.3 | bundled | © 2014-present yiminghe | https://github.com/react-component/switch |
-| `@rc-component/table` | 1.12.0 | bundled | © 2019-present react-component; © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/table |
+| `@rc-component/switch` | 1.0.4 | bundled | © 2019-present react-component; © 2014-present yiminghe | https://github.com/react-component/switch |
+| `@rc-component/table` | 1.12.1 | bundled | © 2019-present react-component; © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/table |
 | `@rc-component/tabs` | 2.0.0 | bundled | © 2019-present react-component; © 2014-present yiminghe | https://github.com/react-component/tabs |
-| `@rc-component/tooltip` | 1.5.2 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/tooltip |
+| `@rc-component/tooltip` | 1.5.3 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/tooltip |
 | `@rc-component/tree` | 1.5.3 | bundled | © 2019-present react-component; © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/tree |
 | `@rc-component/trigger` | 3.10.1 | bundled | © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/trigger |
 | `@rc-component/util` | 1.14.1 | bundled | © 2014-present yiminghe; © 2015-present Alipay.com, https://www.alipay.com/ | https://github.com/react-component/util |
@@ -236,8 +236,7 @@ archives.
 | `@zag-js/utils` | 1.47.0 | bundled | © 2021 Chakra UI | https://github.com/chakra-ui/zag/tree/main/packages/utilities/core |
 | `ajv` | 8.20.0 | bundled | © 2015-2021 Evgeny Poberezkin | https://github.com/ajv-validator/ajv |
 | `ajv-formats` | 3.0.1 | bundled | © 2020 Evgeny Poberezkin | https://github.com/ajv-validator/ajv-formats |
-| `antd` | 6.7.2 | bundled | © 2015-present Ant UED, https://xtech.antfin.com/ | https://github.com/ant-design/ant-design |
-| `aria-hidden` | 1.2.6 | bundled | © 2017 Anton Korzunov | https://github.com/theKashey/aria-hidden |
+| `antd` | 6.7.4 | bundled | © 2015-present Ant UED, https://xtech.antfin.com/ | https://github.com/ant-design/ant-design |
 | `buffer-from` | 0.1.2 | bundled | — | https://github.com/LinusU/buffer-from |
 | `citty` | 0.2.2 | bundled | © Pooya Parsa | https://github.com/unjs/citty |
 | `clsx` | 2.1.1 | bundled | © Luke Edwards (lukeed.com) | https://github.com/lukeed/clsx |
@@ -255,7 +254,8 @@ archives.
 | `fast-string-width` | 3.0.2 | bundled | © 2024-present Fabio Spampinato | https://github.com/fabiospampinato/fast-string-width |
 | `fast-wrap-ansi` | 0.2.2 | bundled | © 2025 James Garbutt; © Sindre Sorhus (https://sindresorhus.com) | https://github.com/43081j/fast-wrap-ansi |
 | `get-nonce` | 1.0.1 | bundled | © 2020 Anton Korzunov | https://github.com/theKashey/get-nonce |
-| `hono` | 4.13.23 | bundled | © 2021 - present, Yusuke Wada and Hono contributors | https://github.com/honojs/hono |
+| `hono` | 4.13.26 | bundled | © 2021 - present, Yusuke Wada and Hono contributors | https://github.com/honojs/hono |
+| `hono` | 5.0.3 | bundled | © 2021 - present, Yusuke Wada and Hono contributors | https://github.com/honojs/hono |
 | `html-tokenize` | 2.0.1 | bundled | © James Halliday | https://github.com/substack/html-tokenize |
 | `is-mobile` | 5.0.0 | bundled | © 2013 Julian Gruber | https://github.com/juliangruber/is-mobile |
 | `isarray` | 0.0.1 | bundled | © 2013 Julian Gruber | https://github.com/juliangruber/isarray |
@@ -270,7 +270,7 @@ archives.
 | `process-nextick-args` | 2.0.1 | bundled | © 2015 Calvin Metcalf | https://github.com/calvinmetcalf/process-nextick-args |
 | `prop-types` | 15.8.1 | bundled | © 2013-present, Facebook, Inc | https://github.com/facebook/prop-types |
 | `react` | 19.3.1 | bundled | © Meta Platforms, Inc. and affiliates | https://github.com/react/react/tree/HEAD/packages/react |
-| `react-day-picker` | 10.0.2 | bundled | © 2014-2026 Giampaolo Bellavite and contributors | https://github.com/gpbl/react-day-picker/tree/HEAD/packages/react-day-picker |
+| `react-day-picker` | 10.0.3 | bundled | © 2014-2026 Giampaolo Bellavite and contributors | https://github.com/gpbl/react-day-picker/tree/HEAD/packages/react-day-picker |
 | `react-dom` | 19.3.1 | bundled | © Meta Platforms, Inc. and affiliates | https://github.com/react/react/tree/HEAD/packages/react-dom |
 | `react-is` | 16.13.1 | bundled | © Facebook, Inc. and its affiliates | https://github.com/facebook/react/tree/HEAD/packages/react-is |
 | `react-is` | 19.3.1 | bundled | © Meta Platforms, Inc. and affiliates | https://github.com/react/react/tree/HEAD/packages/react-is |
@@ -290,9 +290,8 @@ archives.
 | `tailwind-merge` | 3.7.3 | bundled | © 2021 Dany Castillo | https://github.com/dcastil/tailwind-merge/tree/HEAD/packages/tailwind-merge |
 | `tailwindcss` | 4.3.5 | bundled, installed | © Tailwind Labs, Inc | https://github.com/tailwindlabs/tailwindcss/tree/HEAD/packages/tailwindcss |
 | `tapable` | 2.3.3 | installed | © JS Foundation and other contributors | http://github.com/webpack/tapable |
-| `throttle-debounce` | 5.0.2 | bundled | © Ivan Nikolić; © 2010 "Cowboy" Ben Alman | https://github.com/niksy/throttle-debounce |
 | `through` | 2.3.8 | bundled | © 2011 Dominic Tarr | https://github.com/dominictarr/through |
-| `tw-animate-css` | 1.4.0 | bundled, installed | © 2025 Wombosvideo | https://github.com/Wombosvideo/tw-animate-css |
+| `tw-animate-css` | 1.5.0 | bundled, installed | © 2025 Wombosvideo | https://github.com/Wombosvideo/tw-animate-css |
 | `use-callback-ref` | 1.3.3 | bundled | © 2017 Anton Korzunov | https://github.com/theKashey/use-callback-ref/ |
 | `use-sidecar` | 1.1.3 | bundled | © 2017 Anton Korzunov | https://github.com/theKashey/use-sidecar |
 | `util-deprecate` | 1.0.2 | bundled | © 2014 Nathan Rajlich | https://github.com/TooTallNate/util-deprecate |
@@ -334,7 +333,7 @@ archives.
 |---|---|---|---|---|
 | `graceful-fs` | 4.2.11 | installed | © 2011-2022 Isaac Z. Schlueter, Ben Noordhuis, and Contributors | https://github.com/isaacs/node-graceful-fs |
 | `inherits` | 2.0.4 | bundled | © Isaac Z. Schlueter | https://github.com/isaacs/inherits |
-| `lucide-react` | 1.86.0 | bundled | © 2026 Lucide Icons and Contributors; © 2013-present Cole Bemis | https://github.com/lucide-icons/lucide/tree/HEAD/packages/lucide-react |
+| `lucide-react` | 1.94.0 | bundled | © 2026 Lucide Icons and Contributors; © 2013-present Cole Bemis | https://github.com/lucide-icons/lucide/tree/HEAD/packages/lucide-react |
 | `picocolors` | 1.1.1 | bundled | © 2021-2024 Oleksii Raspopov, Kostiantyn Denysov, Anton Verinov | https://github.com/alexeyraspopov/picocolors |
 | `pixelmatch` | 8.0.0 | bundled | © 2025, Mapbox | https://github.com/mapbox/pixelmatch |
 | `zod-to-json-schema` | 3.25.2 | bundled | © 2020, Stefan Terdell | https://github.com/StefanTerdell/zod-to-json-schema |
@@ -347,7 +346,7 @@ archives.
 | `class-variance-authority` | 0.7.1 | bundled | © 2022 Joe Bell | https://github.com/joe-bell/cva |
 | `detect-libc` | 2.1.2 | installed | © 2017 Lovell Fuller and others | https://github.com/lovell/detect-libc |
 | `echarts` | 6.1.0 | bundled | © 2017-2026 The Apache Software Foundation; © 2010-2016 Mike Bostock | https://github.com/apache/echarts |
-| `playwright-core` | 1.65.2 | installed | © Microsoft Corporation; © 2017 Google Inc | https://github.com/microsoft/playwright |
+| `playwright-core` | 1.66.1 | installed | © Microsoft Corporation; © 2017 Google Inc | https://github.com/microsoft/playwright |
 
 ### 0BSD
 
@@ -370,7 +369,7 @@ This product includes software developed at
 The Apache Software Foundation (https://www.apache.org/).
 ```
 
-### playwright-core 1.65.2
+### playwright-core 1.66.1
 
 ```
 Playwright

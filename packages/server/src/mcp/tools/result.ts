@@ -8,8 +8,7 @@ import type { Result } from "@velloo/result";
  * uniformly across tools.
  */
 export type McpContent =
-  | { type: "text"; text: string }
-  | { type: "image"; data: string; mimeType: string };
+  { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
 
 export type McpResult = {
   content: McpContent[];

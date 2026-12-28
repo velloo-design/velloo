@@ -19,8 +19,7 @@ import { findGitRoot } from "../manifest.ts";
  * default) or `http` (the agent dials a running server's URL).
  */
 export type McpConnection =
-  | { transport: "stdio"; command: string; args: string[] }
-  | { transport: "http"; url: string };
+  { transport: "stdio"; command: string; args: string[] } | { transport: "http"; url: string };
 
 /** How the agent's config file is written — see write-config.ts for each merge. */
 export type AgentConfigFormat =

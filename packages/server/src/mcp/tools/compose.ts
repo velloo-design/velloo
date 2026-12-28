@@ -153,8 +153,7 @@ export function registerComposeTool(
       if (placed && "error" in placed) return placed.error;
 
       type Written =
-        | Awaited<ReturnType<typeof addNode>>
-        | Awaited<ReturnType<typeof instantiateSnippet>>;
+        Awaited<ReturnType<typeof addNode>> | Awaited<ReturnType<typeof instantiateSnippet>>;
       const append = async (node: Node, at: number | undefined): Promise<Written | null> => {
         if (isComponentNode(node)) {
           return addNode(ctx, {

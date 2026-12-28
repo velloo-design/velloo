@@ -387,8 +387,7 @@ function threadPreview(thread: CommentThreadView): string {
  * thread, and one dialog answers both.
  */
 export type PendingDelete =
-  | { kind: "thread"; threadId: string }
-  | { kind: "message"; threadId: string; id: string };
+  { kind: "thread"; threadId: string } | { kind: "message"; threadId: string; id: string };
 
 /**
  * Deleting is one click and no undo, so the confirmation has to say what is

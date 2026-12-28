@@ -77,16 +77,7 @@ export function isTypesetName(name: string): boolean {
  * than `muted` — `muted` is a semantic color slot in every velloo theme.
  */
 export type TypesetRole =
-  | "h1"
-  | "h2"
-  | "h3"
-  | "h4"
-  | "h5"
-  | "h6"
-  | "body"
-  | "lead"
-  | "small"
-  | "caption";
+  "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "body" | "lead" | "small" | "caption";
 
 export interface TypesetRatio {
   /** Multiplier on the typeset's base size. */
