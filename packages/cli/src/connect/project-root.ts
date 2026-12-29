@@ -1,7 +1,6 @@
-import { existsSync, realpathSync } from "node:fs";
 import { access } from "node:fs/promises";
 import { dirname, join, parse, relative, resolve, sep } from "node:path";
-import { type FoundRepoManifest, localDesignOf } from "@velloo/server";
+import { type FoundRepoManifest, localDesignOf, realOr } from "@velloo/server";
 import { findDesigns, manifestListing } from "../manifest.ts";
 
 /**
@@ -38,10 +37,6 @@ export async function designArgumentFor(
   return relative(projectRoot, designFolder).split(sep).join("/") || ".";
 }
 
-function realOr(path: string): string {
-  return existsSync(path) ? realpathSync(path) : resolve(path);
-}
-
 /**
  * Every root that may hold agent guidance for the folder: the current one, and
  * the `package.json` root older versions wired a monorepo app's folder into —
@@ -65,10 +60,8 @@ async function registeringManifest(designFolder: string): Promise<FoundRepoManif
     return null;
   }
   if (!found) return null;
-  const real = existsSync(abs) ? realpathSync(abs) : abs;
-  const listed = found.folders.some(
-    (folder) => folder === abs || (existsSync(folder) && realpathSync(folder) === real),
-  );
+  const real = realOr(abs);
+  const listed = found.folders.some((folder) => realOr(folder) === real);
   return listed ? found : null;
 }
 

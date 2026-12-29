@@ -15,8 +15,7 @@ import { errorResult, jsonResult, toMcp } from "./result.ts";
 /**
  * `generate_asset` — hosted, credit-metered image/SVG generation via
  * velloo-cloud. The offline-first stance holds: this is the ONE
- * deliberate paid path, registered unconditionally like `pull_comments` —
- * logged-out / feature-off / out-of-credits return clear agent-facing
+ * deliberate paid path, registered unconditionally — logged-out / feature-off / out-of-credits return clear agent-facing
  * messages instead of failing, and the local alternative (author the art,
  * `upload_asset`) is always named.
  *

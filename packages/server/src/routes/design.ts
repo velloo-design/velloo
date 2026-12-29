@@ -1,5 +1,3 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
 import { type Manifest, type StyleChannel, styleChannelOf } from "@velloo/provider";
 import { isArchived } from "@velloo/schema";
 import { Hono } from "hono";
@@ -217,24 +215,6 @@ export function createSnippetsRouter(folder: () => DesignFolder): Hono {
   return r;
 }
 
-/**
- * Returns the prop manifest for the current design folder. Prefers the
- * on-disk `.design/manifest.json` (generated at init / library upgrade
- * via ts-morph against the folder's actual components). Falls back to
- * the active provider's bundled manifest if the folder hasn't generated
- * one yet — keeps the canvas working on folders that predate per-folder
- * manifest generation.
- */
-async function loadManifestForCtx(ctx: MutationContext): Promise<Manifest> {
-  const onDisk = join(ctx.folder.root, ".design", "manifest.json");
-  try {
-    const raw = await readFile(onDisk, "utf8");
-    return JSON.parse(raw) as Manifest;
-  } catch {
-    return ctx.defaultProvider.loadManifest();
-  }
-}
-
 interface ComponentsResponse {
   manifest: Manifest;
   /** The default library's native style channel — drives the inspector's editor. */
@@ -251,7 +231,7 @@ export function createComponentsRouter(
 
   r.get("/", async (c) => {
     const ctx = ctxFor();
-    const manifest = await loadManifestForCtx(ctx);
+    const manifest = await ctx.defaultProvider.loadManifest();
     // Resolve each library's channel against the folder's CSS framework so a
     // none/none folder reports the inline-`style` channel (not Tailwind) — that
     // drives the inspector's editor + the agent's `update_props` style shape.

@@ -1,7 +1,5 @@
-import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { Theme } from "@velloo/schema";
-import { diffFile, type FileDiff } from "../diff.ts";
 import { emitDtcgFile } from "./dtcg.ts";
 import {
   emitGlobalsCss,
@@ -11,6 +9,9 @@ import {
 } from "./globals-css.ts";
 import { emitTailwindConfig } from "./tailwind-config.ts";
 import { emitThemeV3 } from "./v3.ts";
+import { type EmitThemeFile, emitFile } from "./write-file.ts";
+
+export type { EmitThemeFile } from "./write-file.ts";
 
 export interface EmitThemeOptions {
   /** Directory to write into (or diff against). e.g. ../my-app */
@@ -43,13 +44,6 @@ export interface EmitThemeOptions {
   tailwindMajor?: 3 | 4 | undefined;
 }
 
-export interface EmitThemeFile {
-  path: string;
-  contents: string;
-  diff: FileDiff;
-  applied: boolean;
-}
-
 export interface EmitThemeResult {
   files: EmitThemeFile[];
   /** Non-fatal notes about the emit — e.g. palette tokens shadowing semantic slots. */
@@ -73,48 +67,17 @@ export async function emitTheme(theme: Theme, options: EmitThemeOptions): Promis
 
   const cssPath = join(options.outputDir, options.cssPath ?? "app/globals.css");
   const cssRaw = emitGlobalsCss(theme, { customCss: options.customCss });
-  const cssDiff = await diffFile(cssPath, cssRaw);
-  let cssApplied = false;
-  if (options.apply && !cssDiff.identical) {
-    await mkdir(dirname(cssPath), { recursive: true });
-    await writeFile(cssPath, cssRaw, "utf8");
-    cssApplied = true;
-  }
-  files.push({ path: cssPath, contents: cssRaw, diff: cssDiff, applied: cssApplied });
+  files.push(await emitFile(cssPath, cssRaw, options.apply));
 
   // The typeset sheet, a sibling of globals.css (which @imports it).
   const typesetPath = join(dirname(cssPath), TYPESET_CSS_FILENAME);
   const typesetRaw = emitTypesetCss(theme);
-  const typesetDiff = await diffFile(typesetPath, typesetRaw);
-  let typesetApplied = false;
-  if (options.apply && !typesetDiff.identical) {
-    await mkdir(dirname(typesetPath), { recursive: true });
-    await writeFile(typesetPath, typesetRaw, "utf8");
-    typesetApplied = true;
-  }
-  files.push({
-    path: typesetPath,
-    contents: typesetRaw,
-    diff: typesetDiff,
-    applied: typesetApplied,
-  });
+  files.push(await emitFile(typesetPath, typesetRaw, options.apply));
 
   if (!options.cssOnly) {
     const tsPath = join(options.outputDir, "tailwind.config.ts");
     const tsRaw = emitTailwindConfig(options.contentGlobs);
-    const tsDiff = await diffFile(tsPath, tsRaw);
-    let tsApplied = false;
-    if (options.apply && !tsDiff.identical) {
-      await mkdir(dirname(tsPath), { recursive: true });
-      await writeFile(tsPath, tsRaw, "utf8");
-      tsApplied = true;
-    }
-    files.push({
-      path: tsPath,
-      contents: tsRaw,
-      diff: tsDiff,
-      applied: tsApplied,
-    });
+    files.push(await emitFile(tsPath, tsRaw, options.apply));
   }
 
   const dtcg = await emitDtcgFile(theme, options);

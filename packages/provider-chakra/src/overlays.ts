@@ -1,4 +1,5 @@
 import { Box, CloseButton, Separator } from "@chakra-ui/react";
+import { shimProps } from "@velloo/provider";
 import { createElement, Fragment, type ReactElement, type ReactNode } from "react";
 
 /**
@@ -19,19 +20,6 @@ import { createElement, Fragment, type ReactElement, type ReactNode } from "reac
 type Props = Record<string, unknown> & { children?: ReactNode };
 type Css = Record<string, unknown>;
 
-/** Pass-through props every node carries — className for styling, data-node-path for canvas selection. */
-function chrome(props: Props): { className?: string; "data-node-path"?: string } {
-  // Only the keys that are actually present: the return type says these may be
-  // *absent*, and under `exactOptionalPropertyTypes` an explicit `undefined` is
-  // a different thing from an omitted key.
-  const className = typeof props.className === "string" ? props.className : undefined;
-  const nodePath = props["data-node-path"];
-  return {
-    ...(className !== undefined ? { className } : {}),
-    ...(typeof nodePath === "string" ? { "data-node-path": nodePath } : {}),
-  };
-}
-
 /** Merge the node's authored `css` (this provider's style channel) over the shim's base. */
 function mergeCss(baseCss: Css, css: unknown): Css {
   return css && typeof css === "object" && !Array.isArray(css)
@@ -42,7 +30,7 @@ function mergeCss(baseCss: Css, css: unknown): Css {
 function surface(props: Props, baseCss: Css): ReactElement {
   return createElement(
     Box,
-    { ...chrome(props), css: mergeCss(baseCss, props.css) },
+    { ...shimProps(props), css: mergeCss(baseCss, props.css) },
     props.children,
   );
 }
@@ -122,7 +110,7 @@ export function DialogFooter(props: Props): ReactElement {
 /** Chakra's own CloseButton is context-free — pin it where the dialog puts it. */
 export function DialogCloseTrigger(props: Props): ReactElement {
   return createElement(CloseButton, {
-    ...chrome(props),
+    ...shimProps(props),
     size: "sm",
     css: mergeCss({ position: "absolute", top: 2, insetEnd: 2 }, props.css),
   });
@@ -228,7 +216,7 @@ export function MenuItem(props: Props): ReactElement {
 }
 
 export function MenuSeparator(props: Props): ReactElement {
-  return createElement(Separator, { ...chrome(props), css: mergeCss({ my: 1 }, props.css) });
+  return createElement(Separator, { ...shimProps(props), css: mergeCss({ my: 1 }, props.css) });
 }
 
 // --- Tooltip ---
@@ -245,7 +233,7 @@ export function TooltipContent(props: Props): ReactElement {
     Box,
     {
       as: "span",
-      ...chrome(props),
+      ...shimProps(props),
       css: mergeCss(
         {
           display: "inline-block",

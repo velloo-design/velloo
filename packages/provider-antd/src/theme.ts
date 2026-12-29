@@ -1,4 +1,4 @@
-import { identifierRef } from "@velloo/provider";
+import { identifierRef, radiusPx } from "@velloo/provider";
 import {
   type ColorPair,
   DEFAULT_TYPESET_NAME,
@@ -35,17 +35,6 @@ function base(slot: ColorPair | undefined, fallback: string): string {
   return antdColor(fallback);
 }
 
-/** antd's `borderRadius` token is a px number; coerce velloo's radius.md (number or CSS len). */
-function radiusPx(theme: VellooTheme): number {
-  const md = (theme.radius as Record<string, unknown> | undefined)?.md;
-  if (typeof md === "number") return md;
-  if (typeof md === "string") {
-    const n = Number.parseFloat(md);
-    return Number.isFinite(n) ? (md.includes("rem") ? n * 16 : n) : 8;
-  }
-  return 8;
-}
-
 /**
  * Project velloo's unified token tree onto antd's seed tokens — the SINGLE
  * source of the velloo→antd mapping shared by the runtime render pass and
@@ -60,7 +49,7 @@ function antdTokens(theme: VellooTheme, dark: boolean): NonNullable<ThemeConfig[
     colorBgBase: antdColor(c.background),
     colorTextBase: antdColor(c.foreground),
     colorError: base(c.destructive, "#dc2626"),
-    borderRadius: radiusPx(theme),
+    borderRadius: radiusPx(theme) ?? 8,
     ...antdTypography(theme),
     ...(c.card ? { colorBgContainer: base(c.card, c.background) } : {}),
   };

@@ -3,7 +3,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { existingDesignFolder, trySessionDesign } from "../design.ts";
+import { trySessionDesign } from "../design.ts";
 import { unregisterDesign } from "../manifest.ts";
 import { buildDefaultConfig } from "../scaffold/default-config.ts";
 
@@ -135,23 +135,6 @@ describe("unregisterDesign", () => {
     const result = await unregisterDesign(join(repo, "elsewhere"));
     expect(result.name).toBeNull();
     expect(existsSync(join(repo, "velloo.json"))).toBe(true);
-  });
-});
-
-describe("existingDesignFolder", () => {
-  test("finds the sibling a new folder should inherit from", async () => {
-    await makeDesignFolder(join(repo, "design"), "app");
-    await writeManifest({ designs: ["design"] });
-    expect(await existingDesignFolder(repo)).toBe(join(repo, "design"));
-  });
-
-  test("falls back to discovery when there's no manifest yet", async () => {
-    await makeDesignFolder(join(repo, "velloo"), "app");
-    expect(await existingDesignFolder(repo)).toBe(join(repo, "velloo"));
-  });
-
-  test("null when the repo has no design folder at all", async () => {
-    expect(await existingDesignFolder(repo)).toBeNull();
   });
 });
 

@@ -107,6 +107,23 @@ export function CommentsPanel() {
     setReplyDraft("");
   }, [activeId]);
 
+  const row = (thread: CommentThreadView, numbering: ReadonlyMap<string, number>) => (
+    <CommentThreadListItem
+      key={thread.id}
+      thread={thread}
+      number={numbering.get(thread.id) ?? 0}
+      onOpen={() => setActive(thread.id)}
+      onLocate={() => locateComment(thread.id)}
+      onAddToAgent={() => void addToAgent([{ threadId: thread.id }])}
+      onResolve={
+        canActOn(thread) ? () => void setResolved(thread.id, thread.status === "open") : undefined
+      }
+      onDelete={
+        canActOn(thread) ? () => setPending({ kind: "thread", threadId: thread.id }) : undefined
+      }
+    />
+  );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-velloo-comments-panel>
       <CommentListToolbar
@@ -176,26 +193,7 @@ export function CommentsPanel() {
                 </Button>
               </li>
             ) : null}
-            {threads.map((thread) => (
-              <CommentThreadListItem
-                key={thread.id}
-                thread={thread}
-                number={numbers.get(thread.id) ?? 0}
-                onOpen={() => setActive(thread.id)}
-                onLocate={() => locateComment(thread.id)}
-                onAddToAgent={() => void addToAgent([{ threadId: thread.id }])}
-                onResolve={
-                  canActOn(thread)
-                    ? () => void setResolved(thread.id, thread.status === "open")
-                    : undefined
-                }
-                onDelete={
-                  canActOn(thread)
-                    ? () => setPending({ kind: "thread", threadId: thread.id })
-                    : undefined
-                }
-              />
-            ))}
+            {threads.map((thread) => row(thread, numbers))}
           </ul>
         ) : placeShown.length === 0 ? (
           <CommentListEmpty status={status} />
@@ -205,28 +203,7 @@ export function CommentsPanel() {
             <h3 className="px-1 pb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
               On theme looks and sketchbooks
             </h3>
-            <ul className="space-y-1.5">
-              {placeShown.map((thread) => (
-                <CommentThreadListItem
-                  key={thread.id}
-                  thread={thread}
-                  number={placeNumbers.get(thread.id) ?? 0}
-                  onOpen={() => setActive(thread.id)}
-                  onLocate={() => locateComment(thread.id)}
-                  onAddToAgent={() => void addToAgent([{ threadId: thread.id }])}
-                  onResolve={
-                    canActOn(thread)
-                      ? () => void setResolved(thread.id, thread.status === "open")
-                      : undefined
-                  }
-                  onDelete={
-                    canActOn(thread)
-                      ? () => setPending({ kind: "thread", threadId: thread.id })
-                      : undefined
-                  }
-                />
-              ))}
-            </ul>
+            <ul className="space-y-1.5">{placeShown.map((thread) => row(thread, placeNumbers))}</ul>
           </section>
         ) : null}
       </div>

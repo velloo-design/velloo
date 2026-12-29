@@ -1,4 +1,4 @@
-import type { FrameworkRecipe } from "@velloo/provider";
+import { type FrameworkRecipe, radiusPx } from "@velloo/provider";
 import { type ColorPair, resolveColors, type Theme } from "@velloo/schema";
 import { clampChroma, converter, formatHex, parse, toGamut } from "culori";
 
@@ -142,13 +142,4 @@ function shades(primary: string): string[] {
           )(clampChroma({ mode: "oklch", l, c: base.c ?? 0, h: base.h ?? 0 }, "oklch")),
         ),
   );
-}
-
-function radiusPx(theme: Theme): number | undefined {
-  const md = theme.radius.md;
-  if (typeof md === "number") return md;
-  if (typeof md !== "string") return undefined;
-  const n = Number.parseFloat(md);
-  if (!Number.isFinite(n)) return undefined;
-  return md.endsWith("rem") ? n * 16 : n;
 }

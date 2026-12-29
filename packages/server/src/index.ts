@@ -837,7 +837,7 @@ export {
   renderPassForScreen,
 } from "./extensions/registry.ts";
 export { topUpTokens } from "./feedback-tokens.ts";
-export { writeJsonAtomic, writeText } from "./fs.ts";
+export { realOr, writeJsonAtomic, writeText } from "./fs.ts";
 export {
   appSourceHostFiles,
   captureHostSource,
@@ -870,6 +870,7 @@ export {
   type DarkModeAuditResult,
   darkModeAuditTree,
 } from "./mutations/dark-mode-audit.ts";
+export { reachableSnippetIds } from "./mutations/snippet-refs.ts";
 export { writeHostFiles } from "./mutations/store-host-files.ts";
 // Pre-flight render check, shared by the export and publish surfaces so a
 // broken component is caught before it ships as a placeholder.

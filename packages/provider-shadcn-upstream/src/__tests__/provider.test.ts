@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Manifest } from "@velloo/provider";
 import { createProvider } from "../index.ts";
 
 /**
@@ -10,8 +9,8 @@ import { createProvider } from "../index.ts";
  *
  *   1. The factory returns a ComponentProvider with id "shadcn-upstream",
  *      reusing the snapshot's registry.
- *   2. The provider's `loadManifest` reads from a per-cache manifest.json
- *      when present; falls back to the snapshot manifest when missing.
+ *   2. The provider's `loadManifest` is the snapshot manifest, enriched from
+ *      the app's own component files when there are any.
  */
 
 let tmp: string;
@@ -35,28 +34,11 @@ describe("createProvider", () => {
     expect(provider.registry.Heading).toBeDefined();
   });
 
-  test("loadManifest falls back to the snapshot manifest when no cache is provided", async () => {
+  test("loadManifest is the snapshot manifest when no components directory is given", async () => {
     const provider = createProvider();
     const manifest = await provider.loadManifest();
     expect(manifest.length).toBeGreaterThan(0);
     expect(manifest.find((c) => c.id === "Button")).toBeDefined();
-  });
-
-  test("loadManifest prefers a per-cache manifest.json when present", async () => {
-    await mkdir(tmp, { recursive: true });
-    const customManifest: Manifest = [
-      {
-        id: "CustomThing",
-        category: "ui",
-        source: "shadcn",
-        props: [],
-      },
-    ];
-    await writeFile(join(tmp, "manifest.json"), JSON.stringify(customManifest));
-    const provider = createProvider({ cacheDir: tmp });
-    const manifest = await provider.loadManifest();
-    expect(manifest.length).toBe(1);
-    expect(manifest[0]?.id).toBe("CustomThing");
   });
 
   test("loadManifest enriches custom CVA variants and explicit host props", async () => {

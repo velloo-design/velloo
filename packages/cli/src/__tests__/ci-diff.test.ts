@@ -8,7 +8,6 @@ import {
   classifyChanges,
   detectChangedScreens,
   diffDesignFolder,
-  materializeRef,
   type RawChange,
   resolveGitContext,
   snippetsUsedByScreen,
@@ -28,8 +27,8 @@ import {
  * commit, LFS filters spawn a helper per `git add`, and a credential helper
  * can block on a prompt that never comes — none of which this test is about,
  * and any of which can wedge a subprocess past the timeout. Set on the
- * process, not just the helper below, because `resolveGitContext` and
- * `materializeRef` spawn their own git.
+ * process, not just the helper below, because `resolveGitContext` spawns
+ * its own git.
  */
 process.env.GIT_CONFIG_GLOBAL = "/dev/null";
 process.env.GIT_CONFIG_SYSTEM = "/dev/null";
@@ -179,36 +178,6 @@ describe("git plumbing", () => {
     expect(ctx.headIsWorktree).toBe(false);
     expect(diffDesignFolder(ctx)).toEqual([{ status: "M", path: "screens/home.json" }]);
   });
-
-  test("materializeRef snapshots the base design folder without touching the tree", async () => {
-    const { design, git } = await newCase();
-    const base = git(["rev-parse", "HEAD"]).trim();
-    await writeFile(join(design, "screens", "home.json"), screenJson("home", "bg-card"));
-    git(["add", "-A"]);
-    git(["commit", "-qm", "changes"]);
-
-    const ctx = resolveGitContext(design, base, "HEAD");
-    const mat = await materializeRef(ctx, ctx.baseSha);
-    expect(mat).not.toBeNull();
-    if (!mat) return;
-    const snapshot = await Bun.file(join(mat.designDir, "screens", "home.json")).text();
-    expect(snapshot).toContain("bg-background"); // the base version, not the edit
-    const worktree = await Bun.file(join(design, "screens", "home.json")).text();
-    expect(worktree).toContain("bg-card"); // untouched
-    await rm(mat.root, { recursive: true, force: true });
-  });
-
-  test("materializeRef returns null when the ref has no design folder", async () => {
-    const { design, git } = await newCase();
-    git(["rm", "-rq", "velloo"]);
-    git(["commit", "-qm", "drop design"]);
-    const emptyBase = git(["rev-parse", "HEAD"]).trim();
-    await mkdir(join(design, ".design"), { recursive: true });
-    await writeFile(join(design, ".design", "config.json"), "{}");
-
-    const ctx = resolveGitContext(design, emptyBase, "HEAD");
-    expect(await materializeRef(ctx, ctx.baseSha)).toBeNull();
-  });
 });
 
 describe("classifyChanges", () => {
@@ -280,6 +249,19 @@ describe("detectChangedScreens — dependency rules", () => {
     );
     expect(out.map((s) => s.id).sort()).toEqual(["uses-card", "uses-hero"]);
     expect(out[0]?.reasons).toEqual(["snippet:card"]);
+  });
+
+  test("snippet change marks a screen whose app component is drawn as that snippet", () => {
+    const standIn = screen("stand-in", {
+      $ref: "Chart",
+      $repo: { importPath: "@/components/chart", exportName: "Chart", proxy: "card" },
+    });
+    const out = detectChangedScreens(
+      { screens: new Map(), global: false, snippets: new Set(["card"]), assets: new Set() },
+      new Map([["stand-in", standIn]]),
+      snippets,
+    );
+    expect(out.map((s) => s.id)).toEqual(["stand-in"]);
   });
 
   test("asset change marks only screens referencing it", () => {

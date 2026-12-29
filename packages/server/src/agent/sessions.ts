@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
-import { realpathSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import {
   AGENT_EVENT_TYPE,
   AGENT_PROTOCOL_VERSION,
@@ -24,9 +23,10 @@ import {
   type AgentStartBody,
   type AgentTurn,
   AgentTurnSchema,
+  withMovedMessage,
 } from "@velloo/protocol/agent";
 import { z } from "zod";
-import { writeJsonAtomic } from "../fs.ts";
+import { realOr, writeJsonAtomic } from "../fs.ts";
 import {
   type AgentAdapter,
   type AgentConnection,
@@ -55,14 +55,6 @@ export function legacyAgentSessionsDir(folderId: string): string {
 export function agentSessionsDir(folderId: string, root: string): string {
   const checkout = createHash("sha256").update(realOr(root)).digest("hex").slice(0, 16);
   return join(legacyAgentSessionsDir(folderId), checkout);
-}
-
-function realOr(path: string): string {
-  try {
-    return realpathSync(path);
-  } catch {
-    return resolve(path);
-  }
 }
 
 const PersistedSessionSchema = z.object({
@@ -144,16 +136,6 @@ function retitled(title: string, turns: AgentTurn[]): string {
 }
 const PROVIDER_CACHE_MS = 30_000;
 const PROBE_DEADLINE_MS = 5_000;
-
-/**
- * A person's message read in a later turn than it was sent into: ahead of the
- * messages at the turn's end, which were sent after it and are still unread.
- */
-function withMovedMessage(items: AgentItem[], item: AgentItem): AgentItem[] {
-  let at = items.length;
-  while (at > 0 && items[at - 1]?.kind === "user") at--;
-  return [...items.slice(0, at), item, ...items.slice(at)];
-}
 
 /**
  * Owns every local agent session for one design folder: the provider

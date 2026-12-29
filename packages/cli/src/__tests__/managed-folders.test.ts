@@ -28,7 +28,7 @@ import { connect } from "../connect/index.ts";
 import { resolveProjectRoot } from "../connect/project-root.ts";
 import { resolveDesign } from "../design.ts";
 import { planRelocation, relocateDesign } from "../managed-folders.ts";
-import { designLabel, findManifest } from "../manifest.ts";
+import { findManifest } from "../manifest.ts";
 import { changedPreviewsSince } from "../publish/changed-previews.ts";
 import { gitContext } from "../publish/core.ts";
 
@@ -117,7 +117,6 @@ test("external init records the design on this machine only, without Git", async
   expect(hostAppRootFrom(folder, design.config.hostApp)).toBe(app);
   expect(design.config.hostApp?.root).toBe("app:.");
   expect(existsSync(join(folder, ".git"))).toBe(false);
-  expect(await designLabel(folder)).toContain("web");
 });
 
 test("a managed design never borrows a repository from above its storage", async () => {

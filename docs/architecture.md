@@ -307,7 +307,7 @@ plus optional capabilities an adapter takes over from the defaults:
 interface FrameworkAdapter extends ComponentProvider {
   styleChannel?/styleChannels?      // the native styling channel(s): tailwind-classname | sx | style
   registryForChannel?(kind)         // per-channel runtime registry (none: Tailwind vs inline)
-  catalog?()/installComponent?()    // component catalog with installed-status + per-component install
+  catalog?()                       // component catalog with installed-status
   renderPass?(theme, dark)          // SSR provider wrapping + critical CSS (MUI: emotion)
   codegenModule?                    // the package its components import from ("@mui/material")
   themeToNative?(theme, dark)       // velloo tokens → the framework's theme options POJO

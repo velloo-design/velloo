@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { completionsInstalled, detectShell, installCompletions } from "../install.ts";
+import { detectShell, installCompletions } from "../install.ts";
 import { completionScript } from "../script.ts";
 import { commandSpecs } from "../spec.ts";
 
@@ -115,10 +115,8 @@ describe("installCompletions", () => {
     const home = await mkdtemp(join(tmpdir(), "velloo-comp-home-"));
     await writeFile(join(home, ".zshrc"), "export FOO=1\n");
 
-    expect(completionsInstalled(home)).toBe(false);
     const r = await installCompletions("zsh", home);
     expect(r.rcUpdated).toBe(true);
-    expect(completionsInstalled(home, "zsh")).toBe(true);
 
     const rc = await readFile(join(home, ".zshrc"), "utf8");
     expect(rc).toContain("export FOO=1");

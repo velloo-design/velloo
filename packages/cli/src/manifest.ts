@@ -1,7 +1,7 @@
-import { type Dirent, existsSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { readdir, readFile, rm, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { shellArg } from "@velloo/renderer/velloo-command";
 import { ConfigSchema, designNameIssue, type RepoManifest, toDesignName } from "@velloo/schema";
 import {
@@ -9,7 +9,6 @@ import {
   type FoundRepoManifest,
   findDesigns as findDesignsLenient,
   findOwningManifest,
-  localDesignOf,
   readRepoManifestAt,
   recordedDesignName,
   writeJsonAtomic,
@@ -53,30 +52,6 @@ function assertCurrent(found: FoundRepoManifest): void {
     throw new Error(
       `${found.path} is in the pre-designs format (\`projects\`) — run \`velloo upgrade\` to migrate it first.`,
     );
-}
-
-/**
- * Describe a design for display: "name — rel/path (in /repo/root)" for a
- * repository design, "name — /path (local, for /checkout)" for a local one;
- * null otherwise (callers fall back to the raw path). Display-only, so a broken
- * manifest degrades to the fallback.
- */
-export async function designLabel(folder: string): Promise<string | null> {
-  const abs = resolve(folder);
-  const name = recordedDesignName(abs);
-  const local = localDesignOf(abs);
-  if (local)
-    return `${name ?? local.legacyName ?? basename(abs)} — ${abs} (local, for ${local.root})`;
-  let found: FoundRepoManifest | null;
-  try {
-    found = await manifestListing(abs);
-  } catch {
-    return null;
-  }
-  const entry = found?.folders.find((path) => sameFolder(path, abs));
-  if (!found || !entry) return null;
-  const rel = relative(found.dir, abs).split(sep).join("/") || ".";
-  return `${name ?? found.legacyNames.get(entry) ?? basename(abs)} — ${rel} (in ${found.dir})`;
 }
 
 export interface UnregisterResult {
@@ -164,7 +139,7 @@ export async function findGitRoot(start: string): Promise<string | null> {
   return null;
 }
 
-/** Directories a repo scan should never descend into. */
+/** Directories that never hold a design folder of the repo's own. */
 const SCAN_SKIP = new Set([
   "node_modules",
   ".git",
@@ -177,36 +152,19 @@ const SCAN_SKIP = new Set([
 ]);
 
 /**
- * Design folders already sitting in the repo, found by a shallow walk. Used
- * only when {@link registerProject} *creates* the manifest: a repo that grew a
- * second design folder must not end up with a manifest naming only the new
- * one, because a manifest shadows the `./velloo` convention entirely — the
- * older folder would vanish from every command that resolves through it.
+ * Design folders already sitting directly in `root`, listed or not. A
+ * `velloo.json` shadows the `./velloo` convention entirely, so creating one has
+ * to list the folder that was there before — otherwise it would vanish from
+ * every command that resolves through it.
  */
-export async function discoverDesignFolders(root: string, maxDepth = 3): Promise<string[]> {
-  const out: string[] = [];
-  const walk = async (dir: string, depth: number): Promise<void> => {
-    let entries: Dirent[];
-    try {
-      entries = await readdir(dir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      if (!entry.isDirectory() || entry.name.startsWith(".") || SCAN_SKIP.has(entry.name)) continue;
-      const child = join(dir, entry.name);
-      try {
-        await stat(join(child, ".design", "config.json"));
-        out.push(child);
-        continue; // a design folder never nests another
-      } catch {
-        // not a design folder — keep descending
-      }
-      if (depth < maxDepth) await walk(child, depth + 1);
-    }
-  };
-  await walk(resolve(root), 1);
-  return out.sort();
+async function siblingDesignFolders(root: string): Promise<string[]> {
+  const dir = resolve(root);
+  const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+  return entries
+    .filter((e) => e.isDirectory() && !e.name.startsWith(".") && !SCAN_SKIP.has(e.name))
+    .map((e) => join(dir, e.name))
+    .filter((child) => existsSync(join(child, ".design", "config.json")))
+    .sort();
 }
 
 /**
@@ -291,7 +249,7 @@ async function takenNames(request: NameRequest, folder: string): Promise<Map<str
   // Design folders beside a project with no manifest yet are adopted when it
   // is created, so their names are spoken for too.
   if (!set?.repo) {
-    for (const sibling of await discoverDesignFolders(request.checkout, 1)) {
+    for (const sibling of await siblingDesignFolders(request.checkout)) {
       const name = recordedDesignName(sibling);
       if (name && !sameFolder(sibling, folder)) taken.set(name, sibling);
     }
@@ -349,7 +307,7 @@ export async function registerDesign(folder: string, projectDir: string): Promis
   // are already here, or they'd be shadowed the moment this file exists.
   let defaultDesign = found?.manifest.defaultDesign;
   if (!found) {
-    for (const sibling of await discoverDesignFolders(dir, 1)) {
+    for (const sibling of await siblingDesignFolders(dir)) {
       if (sibling === abs) continue;
       designs.push(rel(sibling));
       // The conventional `<root>/velloo` was what every command resolved to

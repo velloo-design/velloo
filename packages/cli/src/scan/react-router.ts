@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
-import { idFromRoutePath, nameFromRoutePath } from "./route-names.ts";
-import type { ScannedRoute, ScanResult } from "./types.ts";
+import { dedupeAndSort, toRoute } from "./route-names.ts";
+import type { ScanResult } from "./types.ts";
 import { dirExists, walkFiles } from "./walk.ts";
 
 /**
@@ -268,23 +268,6 @@ export async function scanReactRouter(appRoot: string): Promise<ScanResult | nul
   }
   if (paths.size === 0) return null;
 
-  const routes: ScannedRoute[] = [...paths.keys()].map((routePath) => ({
-    id: idFromRoutePath(routePath),
-    name: nameFromRoutePath(routePath),
-    routePath,
-    sourceFile: sources.get(routePath) ?? root,
-  }));
-  // Same policy as the other scanners: first id wins, index first then alpha.
-  const dedupedIds = new Set<string>();
-  const deduped = routes.filter((r) => {
-    if (dedupedIds.has(r.id)) return false;
-    dedupedIds.add(r.id);
-    return true;
-  });
-  deduped.sort((a, b) => {
-    if (a.id === "index") return -1;
-    if (b.id === "index") return 1;
-    return a.id.localeCompare(b.id);
-  });
-  return { framework: "react-router", routes: deduped, routesRoot: root };
+  const routes = [...paths.keys()].map((path) => toRoute(path, sources.get(path) ?? root));
+  return { framework: "react-router", routes: dedupeAndSort(routes), routesRoot: root };
 }

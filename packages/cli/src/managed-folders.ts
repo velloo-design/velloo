@@ -8,6 +8,7 @@ import {
   loadDesignFolder,
   managedDesignId,
   managedDesignPath,
+  realOr,
   recordedDesignName,
   removeLocalDesign,
   resolveAppPath,
@@ -194,10 +195,6 @@ export async function planRelocation(
     before,
     manifest,
   };
-}
-
-function realOr(path: string): string {
-  return existsSync(path) ? realpathSync(path) : resolve(path);
 }
 
 export async function relocateDesign(plan: RelocationPlan): Promise<void> {

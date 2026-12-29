@@ -1,6 +1,9 @@
+import type { ScannedRoute } from "./types.ts";
+
 /**
  * Route-path → screen id/name helpers shared by every scanner (JS
- * frameworks in `routes.ts`, server frameworks in `server-routes.ts`).
+ * frameworks in `routes.ts` and `react-router.ts`, server frameworks in
+ * `server-routes.ts`).
  */
 
 export function titleCaseFromSegment(segment: string): string {
@@ -40,8 +43,33 @@ export function idFromRoutePath(routePath: string): string {
   return out || "index";
 }
 
-export function nameFromRoutePath(routePath: string): string {
+function nameFromRoutePath(routePath: string): string {
   if (routePath === "/" || routePath === "") return "Home";
   const segments = routePath.replace(/^\//, "").split("/").map(titleCaseFromSegment);
   return segments.join(" / ");
+}
+
+export function toRoute(routePath: string, sourceFile: string): ScannedRoute {
+  return {
+    id: idFromRoutePath(routePath),
+    name: nameFromRoutePath(routePath),
+    routePath,
+    sourceFile,
+  };
+}
+
+/**
+ * Keep the first route per id — duplicates surface when a Next.js app dir and
+ * pages dir have the same route, or when a route has both `.tsx` and `.ts`
+ * siblings — index first, then alphabetical, so the generated frames land on
+ * the board in a predictable order.
+ */
+export function dedupeAndSort(routes: readonly ScannedRoute[]): ScannedRoute[] {
+  const byId = new Map<string, ScannedRoute>();
+  for (const route of routes) if (!byId.has(route.id)) byId.set(route.id, route);
+  return [...byId.values()].sort((a, b) => {
+    if (a.id === "index") return -1;
+    if (b.id === "index") return 1;
+    return a.id.localeCompare(b.id);
+  });
 }

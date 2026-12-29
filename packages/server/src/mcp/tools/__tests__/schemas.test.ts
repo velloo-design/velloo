@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { InnerPathSchema, NodeIdInputSchema, PathSchema, ViewportSchema } from "../schemas.ts";
+import { InnerPathSchema, PathSchema, ViewportSchema } from "../schemas.ts";
 
 describe("PathSchema", () => {
   test("accepts a path array, an @id, and the JSON string form of a path array", () => {
@@ -19,14 +19,6 @@ describe("PathSchema", () => {
   test("reads a dotted index path, the way a snippet body's innerPath is written", () => {
     expect(PathSchema.safeParse("0.2").data).toEqual([0, 2]);
     expect(PathSchema.safeParse("1").data).toEqual([1]);
-  });
-});
-
-describe("NodeIdInputSchema", () => {
-  test("requires a leading letter, no @ prefix", () => {
-    expect(NodeIdInputSchema.safeParse("hero-cta").success).toBe(true);
-    expect(NodeIdInputSchema.safeParse("2hero").success).toBe(false);
-    expect(NodeIdInputSchema.safeParse("@hero").success).toBe(false);
   });
 });
 

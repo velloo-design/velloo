@@ -1,7 +1,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { basename, dirname, join, relative, sep } from "node:path";
 import { scanReactRouter } from "./react-router.ts";
-import { idFromRoutePath, nameFromRoutePath } from "./route-names.ts";
+import { dedupeAndSort, toRoute } from "./route-names.ts";
 import { hasHtmxMarkup, isServerRenderedApp } from "./server-app.ts";
 import { scanServerRoutes } from "./server-routes.ts";
 import type { Framework, ScannedRoute, ScanResult } from "./types.ts";
@@ -23,6 +23,14 @@ function hasExt(file: string): boolean {
 function stripExt(file: string): string {
   const dot = file.lastIndexOf(".");
   return dot === -1 ? file : file.slice(0, dot);
+}
+
+/** The URL a pages-directory file serves: `blog/index.tsx` → `/blog`. */
+function fileRoutePath(rel: string): string {
+  const segments = rel.split("/");
+  const last = stripExt(segments.pop() ?? "");
+  const path = last === "index" ? segments : [...segments, last];
+  return path.length === 0 ? "/" : `/${path.join("/")}`;
 }
 
 async function fileExists(path: string): Promise<boolean> {
@@ -72,11 +80,11 @@ async function scanViteSpaRoot(appRoot: string): Promise<ScannedRoute[]> {
     const sourceFile = join(appRoot, rel);
     if (routeRelative(appRoot, dirname(sourceFile)).split("/").some(isTestDir)) continue;
     if (await fileExists(sourceFile)) {
-      return [{ id: "index", name: "Home", routePath: "/", sourceFile }];
+      return [toRoute("/", sourceFile)];
     }
   }
   // No script entry: a static site, whose page is the markup itself.
-  return [{ id: "index", name: "Home", routePath: "/", sourceFile: htmlPath }];
+  return [toRoute("/", htmlPath)];
 }
 
 /**
@@ -98,15 +106,9 @@ async function scanNextApp(appDir: string): Promise<ScannedRoute[]> {
         .split("/")
         .filter((s) => !s.startsWith("("))
         .join("/")}`.replace(/\/$/, "") || "/";
-    const id = idFromRoutePath(routePath);
-    out.push({
-      id,
-      name: nameFromRoutePath(routePath),
-      routePath,
-      sourceFile: file,
-    });
+    out.push(toRoute(routePath, file));
   }
-  return dedupe(out);
+  return dedupeAndSort(out);
 }
 
 /**
@@ -122,18 +124,9 @@ async function scanNextPages(pagesDir: string): Promise<ScannedRoute[]> {
     if (stem.startsWith("_")) continue;
     const rel = routeRelative(pagesDir, file);
     if (rel.startsWith("api/") || rel === "api") continue;
-    const segments = rel.split("/");
-    const last = stripExt(segments.pop() ?? "");
-    const path = last === "index" ? segments : [...segments, last];
-    const routePath = path.length === 0 ? "/" : `/${path.join("/")}`;
-    out.push({
-      id: idFromRoutePath(routePath),
-      name: nameFromRoutePath(routePath),
-      routePath,
-      sourceFile: file,
-    });
+    out.push(toRoute(fileRoutePath(rel), file));
   }
-  return dedupe(out);
+  return dedupeAndSort(out);
 }
 
 /**
@@ -160,18 +153,9 @@ async function scanGenericPagesDir(
     const base = basename(file);
     if (base.startsWith("_")) continue;
     const rel = routeRelative(dir, file);
-    const segments = rel.split("/");
-    const last = stripExt(segments.pop() ?? "");
-    const path = last === "index" ? segments : [...segments, last];
-    const routePath = path.length === 0 ? "/" : `/${path.join("/")}`;
-    out.push({
-      id: idFromRoutePath(routePath),
-      name: nameFromRoutePath(routePath),
-      routePath,
-      sourceFile: file,
-    });
+    out.push(toRoute(fileRoutePath(rel), file));
   }
-  return dedupe(out);
+  return dedupeAndSort(out);
 }
 
 /**
@@ -188,14 +172,9 @@ async function scanSvelteKit(dir: string): Promise<ScannedRoute[]> {
     const rel = routeRelative(dir, dirname(file));
     const segments = rel === "" ? [] : rel.split("/").filter((s) => !/^\(.*\)$/.test(s));
     const routePath = segments.length === 0 ? "/" : `/${segments.join("/")}`;
-    out.push({
-      id: idFromRoutePath(routePath),
-      name: nameFromRoutePath(routePath),
-      routePath,
-      sourceFile: file,
-    });
+    out.push(toRoute(routePath, file));
   }
-  return dedupe(out);
+  return dedupeAndSort(out);
 }
 
 /** Map one TanStack path segment: `$id` → `[id]`, splat `$` → `[splat]`. */
@@ -242,14 +221,9 @@ async function scanTanstackRouter(dir: string): Promise<ScannedRoute[]> {
       segments.push(tanstackSegment(seg));
     }
     const routePath = segments.length === 0 ? "/" : `/${segments.join("/")}`;
-    out.push({
-      id: idFromRoutePath(routePath),
-      name: nameFromRoutePath(routePath),
-      routePath,
-      sourceFile: file,
-    });
+    out.push(toRoute(routePath, file));
   }
-  return dedupe(out);
+  return dedupeAndSort(out);
 }
 
 /** Honor a `tsr.config.json` `routesDirectory` override, if present. */
@@ -266,29 +240,6 @@ async function tanstackRoutesDir(appRoot: string): Promise<string | null> {
     // No config (or unreadable) — fall back to the conventional locations.
   }
   return null;
-}
-
-/**
- * Keep the first route per id — duplicates surface when both a
- * Next.js app dir and pages dir have the same route, or when a route
- * has both `.tsx` and `.ts` siblings (unusual but possible).
- */
-function dedupe(routes: ScannedRoute[]): ScannedRoute[] {
-  const seen = new Set<string>();
-  const out: ScannedRoute[] = [];
-  for (const r of routes) {
-    if (seen.has(r.id)) continue;
-    seen.add(r.id);
-    out.push(r);
-  }
-  // Sort: index first, then alphabetical. Keeps the generated frames
-  // in a predictable order on the board.
-  out.sort((a, b) => {
-    if (a.id === "index") return -1;
-    if (b.id === "index") return 1;
-    return a.id.localeCompare(b.id);
-  });
-  return out;
 }
 
 async function readPackageJson(appRoot: string): Promise<Record<string, unknown> | null> {
@@ -450,7 +401,7 @@ export async function scanAppRoutes(appRoot: string): Promise<ScanResult> {
   if (await fileExists(staticPage)) {
     return {
       framework,
-      routes: [{ id: "index", name: "Home", routePath: "/", sourceFile: staticPage }],
+      routes: [toRoute("/", staticPage)],
       routesRoot: appRoot,
     };
   }

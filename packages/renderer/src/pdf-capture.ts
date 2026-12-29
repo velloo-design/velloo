@@ -1,7 +1,7 @@
 import type { Viewport } from "@velloo/schema";
 import { CAPTURE_TIMEOUT_MS, withContext } from "./browser-pool.ts";
 import { settleForCapture } from "./capture-settle.ts";
-import { escapeHtml } from "./document.ts";
+import { escapeHtml } from "./escape-html.ts";
 
 export interface PdfPageOptions {
   html: string;

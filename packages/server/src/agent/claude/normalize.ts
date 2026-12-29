@@ -6,7 +6,7 @@ import type {
   AgentQuestion,
 } from "@velloo/protocol/agent";
 import { summarize } from "../bounds.ts";
-import { asRecord } from "../json.ts";
+import { asRecord, prefixLines, str } from "../json.ts";
 
 /**
  * Claude Code's tools → the agent contract. Its tools are named, not typed, so
@@ -14,8 +14,6 @@ import { asRecord } from "../json.ts";
  * file changes, subagents and plans, and everything else — an MCP tool, a web
  * fetch — is a tool call with a short rendering of its arguments.
  */
-
-const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
 
 const FILE_TOOLS = new Set(["Edit", "MultiEdit", "Write", "NotebookEdit"]);
 const SUBAGENT_TOOLS = new Set(["Task", "Agent"]);
@@ -44,13 +42,6 @@ function headline(name: string, input: Record<string, unknown>): string | undefi
   }
 }
 
-function lines(text: string, prefix: string): string {
-  return text
-    .split("\n")
-    .map((line) => `${prefix}${line}`)
-    .join("\n");
-}
-
 /** A diff a person can read, from an Edit's before and after. */
 function editDiff(input: Record<string, unknown>): string | undefined {
   const edits = Array.isArray(input.edits) ? input.edits.map(asRecord) : [input];
@@ -58,7 +49,7 @@ function editDiff(input: Record<string, unknown>): string | undefined {
     const before = str(edit.old_string);
     const after = str(edit.new_string);
     if (before === undefined || after === undefined) return [];
-    return [`@@\n${lines(before, "-")}\n${lines(after, "+")}`];
+    return [`@@\n${prefixLines(before, "-")}\n${prefixLines(after, "+")}`];
   });
   return hunks.length ? hunks.join("\n") : undefined;
 }
@@ -81,7 +72,7 @@ export function toolUseItem(id: string, name: string, rawInput: unknown, cwd: st
     const diff =
       name === "Write"
         ? str(input.content)
-          ? lines(str(input.content) ?? "", "+")
+          ? prefixLines(str(input.content) ?? "", "+")
           : undefined
         : editDiff(input);
     return {

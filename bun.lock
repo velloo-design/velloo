@@ -89,7 +89,6 @@
       },
       "devDependencies": {
         "@types/culori": "4.0.1",
-        "@types/diff": "8.0.0",
         "@types/react": "19.3.4",
         "@velloo/provider-html": "workspace:*",
         "@velloo/provider-none": "workspace:*",
@@ -153,7 +152,6 @@
       "devDependencies": {
         "@types/culori": "4.0.1",
         "@types/react": "19.3.4",
-        "@types/react-dom": "19.3.0",
       },
     },
     "packages/provider-chakra": {
@@ -175,7 +173,6 @@
       "devDependencies": {
         "@types/culori": "4.0.1",
         "@types/react": "19.3.4",
-        "@types/react-dom": "19.3.0",
       },
     },
     "packages/provider-html": {
@@ -213,7 +210,6 @@
       "devDependencies": {
         "@types/culori": "4.0.1",
         "@types/react": "19.3.4",
-        "@types/react-dom": "19.3.0",
         "ts-morph": "28.0.0",
       },
     },
@@ -859,8 +855,6 @@
     "@types/bun": ["@types/bun@1.5.0", "", { "dependencies": { "bun-types": "1.5.0" } }, "sha512-0M9ZFP/obsQnRCvch2JAtu4i4NOCs3Joij6C/vIeAnAql2Af90NZbgrFIOY/5KCZPQ0ModYyEfF6iCD95zsawQ=="],
 
     "@types/culori": ["@types/culori@4.0.1", "", {}, "sha512-43M51r/22CjhbOXyGT361GZ9vncSVQ39u62x5eJdBQFviI8zWp2X5jzqg7k4M6PVgDQAClpy2bUe2dtwEgEDVQ=="],
-
-    "@types/diff": ["@types/diff@8.0.0", "", { "dependencies": { "diff": "*" } }, "sha512-o7jqJM04gfaYrdCecCVMbZhNdG6T1MHg/oQoRFdERLV+4d+V7FijhiEAbFu0Usww84Yijk9yH58U4Jk4HbtzZw=="],
 
     "@types/node": ["@types/node@26.4.1", "", { "dependencies": { "undici-types": "~8.3.0" } }, "sha512-k97ENvZWtvA6yqz5/FS6a7duDgOPEeOQOc2iKS/nY6mX6qJUKtLnWzQS+Xj6tXweyj6ZcTAK2Qecetnvi9nCLA=="],
 

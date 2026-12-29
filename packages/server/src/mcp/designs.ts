@@ -1,6 +1,7 @@
-import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
-import { join, relative, resolve, sep } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 import { type DesignEntry, type DesignPickReason, type DesignSet, designsFor } from "../designs.ts";
+import { realOr } from "../fs.ts";
 
 /**
  * What an agent session knows about the other designs in its checkout. One
@@ -61,10 +62,6 @@ export interface SessionDesigns {
   names: string[];
   switchable: boolean;
   pick: DesignPickReason | undefined;
-}
-
-function realOr(path: string): string {
-  return existsSync(path) ? realpathSync(path) : resolve(path);
 }
 
 /** The designs an agent may be pointed at: present, inside their repo, and uniquely named. */

@@ -1,5 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import {
   type ColorPair,
   DEFAULT_TYPESET_NAME,
@@ -9,8 +8,7 @@ import {
   typesetScale,
 } from "@velloo/schema";
 import { parse } from "culori";
-import { diffFile } from "../diff.ts";
-import type { EmitThemeFile } from "./index.ts";
+import { type EmitThemeFile, emitFile } from "./write-file.ts";
 
 type DtcgToken = { $type: string; $value: unknown };
 type DtcgGroup = { [name: string]: DtcgGroup | DtcgToken };
@@ -210,12 +208,6 @@ export async function emitDtcgFile(
 ): Promise<{ file: EmitThemeFile; warnings: string[] }> {
   const { contents, warnings } = emitDtcgTokens(theme);
   const path = join(options.outputDir, "tokens.json");
-  const diff = await diffFile(path, contents);
-  let applied = false;
-  if (options.apply && !diff.identical) {
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, contents, "utf8");
-    applied = true;
-  }
-  return { file: { path, contents, diff, applied }, warnings };
+  const file = await emitFile(path, contents, options.apply);
+  return { file, warnings };
 }

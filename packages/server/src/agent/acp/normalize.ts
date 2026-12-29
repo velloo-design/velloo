@@ -1,14 +1,12 @@
 import type { AgentApprovalDecision, AgentItem, AgentItemStatus } from "@velloo/protocol/agent";
 import { summarize } from "../bounds.ts";
-import { asRecord } from "../json.ts";
+import { asRecord, prefixLines, str } from "../json.ts";
 
 /**
  * Agent Client Protocol tool calls → the agent contract. ACP types a tool call
  * by `kind` (execute, edit, read, search, …) and carries its result as content
  * blocks, so the mapping is by kind, not by a tool's name.
  */
-
-const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
 
 function toolStatus(value: unknown): AgentItemStatus {
   switch (value) {
@@ -34,13 +32,6 @@ export function contentText(raw: unknown): string {
     .join("\n");
 }
 
-function lines(text: string, prefix: string): string {
-  return text
-    .split("\n")
-    .map((l) => `${prefix}${l}`)
-    .join("\n");
-}
-
 /** Readable diffs from ACP's `{type: "diff", path, oldText, newText}` blocks. */
 function diffChanges(
   raw: unknown,
@@ -53,7 +44,9 @@ function diffChanges(
     const before = str(block.oldText);
     const after = str(block.newText) ?? "";
     const diff =
-      before === undefined ? lines(after, "+") : `@@\n${lines(before, "-")}\n${lines(after, "+")}`;
+      before === undefined
+        ? prefixLines(after, "+")
+        : `@@\n${prefixLines(before, "-")}\n${prefixLines(after, "+")}`;
     changes.push({
       path: block.path,
       change:

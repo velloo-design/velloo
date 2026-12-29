@@ -1,5 +1,5 @@
 import { err, ok, type Result } from "@velloo/result";
-import { type ComponentNode, isComponentNode, type Node } from "@velloo/schema";
+import { type ComponentNode, findNodeById, isComponentNode, type Node } from "@velloo/schema";
 import { invalidPath, type MutationError } from "./errors.ts";
 
 /**
@@ -13,16 +13,6 @@ import { invalidPath, type MutationError } from "./errors.ts";
  * body). Substitution is value-level, not shape-level, so the same walk
  * applies to both.
  */
-
-function findNodeById(root: Node, id: string): Node | undefined {
-  if (!isComponentNode(root)) return undefined;
-  if (root.$id === id) return root;
-  for (const child of root.children ?? []) {
-    const hit = findNodeById(child, id);
-    if (hit) return hit;
-  }
-  return undefined;
-}
 
 /** True when `innerPath` lands on a component node inside `body`. */
 export function innerPathResolves(body: Node, innerPath: string): boolean {

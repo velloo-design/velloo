@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   type FlowBox,
+  type FlowRoute,
   flowFrameAt,
   flowLabelT,
   flowNearestT,
@@ -8,13 +9,23 @@ import {
   flowSpanPath,
   flowVisibleSpans,
   routeFlowDraft,
-  routeFlowEdge,
   routeFlowEdges,
 } from "../flow-geometry.ts";
 
 const box = (x: number, y: number, w = 400, h = 300) => ({ x, y, w, h });
 
-describe("routeFlowEdge", () => {
+/** One arrow on its own: middle of one side to middle of the other. */
+function routeFlowEdge(from: FlowBox, to: FlowBox): FlowRoute {
+  const boxes = new Map([
+    ["from", from],
+    ["to", to],
+  ]);
+  const [route] = routeFlowEdges(boxes, [{ from: "from", to: "to" }]);
+  if (!route) throw new Error("both frames are there, so there is a route");
+  return route;
+}
+
+describe("a single arrow", () => {
   test("frames in a row connect right edge to left edge, at mid-height", () => {
     const route = routeFlowEdge(box(0, 0), box(600, 0));
     expect(route.start).toEqual({ x: 400, y: 150 });

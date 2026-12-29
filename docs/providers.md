@@ -128,10 +128,9 @@ framework-native provider typically implements all of these:
   through the same resolver, so there is no default lowering path to opt out of. The target
   decides identifiers and provisioning only — styling is authored in-channel at design time
   and serialized verbatim, so there is deliberately no class→native translation at emit time.
-- **`catalog()` / `installComponent(id, ctx)`** — the component catalog with real
-  installed-status, and the per-component installer when components land in the user's
-  app (shadcn-upstream shells out to the framework's own CLI; fully-bundled frameworks
-  omit `installComponent` and report everything installed).
+- **`catalog()`** — the component catalog with real installed-status (a fully-bundled
+  framework reports everything installed). Velloo never installs into the app: what is
+  missing is reported with the code, for the agent to add.
 - **`canvasBundleSpec`** — ordered browser sources for the components referenced by one
   screen. Each source declares `exact`, `adapted`, or `fallback` fidelity; the server
   resolves and optionally preflight-compiles them independently, then builds one mixed

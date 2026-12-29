@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowLeftRight, ArrowRight, Plus, X } from "lucide-react";
+import { ArrowLeftRight, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { mutate } from "../../api.ts";
 import { useDebouncedCommit } from "../../hooks/useDebouncedCommit.ts";
@@ -24,6 +24,7 @@ import {
   type Side,
   withNone,
 } from "./controls.tsx";
+import { DIRECTION, DISPLAY, TEXT_ALIGN } from "./options.tsx";
 
 interface Props {
   initialValue: Record<string, unknown> | undefined;
@@ -33,17 +34,6 @@ interface Props {
   debounceMs: number;
 }
 
-const DISPLAY: Array<[string, string?]> = [
-  ["flex"],
-  ["block"],
-  ["grid"],
-  ["inline-flex"],
-  ["none"],
-];
-const DIRECTION = [
-  { value: "row", icon: <ArrowRight className="size-3.5" />, title: "row" },
-  { value: "column", icon: <ArrowDown className="size-3.5" />, title: "column" },
-];
 const JUSTIFY: Array<[string, string?]> = [
   ["flex-start", "start"],
   ["center"],
@@ -58,12 +48,6 @@ const ALIGN: Array<[string, string?]> = [
   ["stretch"],
 ];
 const WEIGHT: Array<[string, string?]> = [["400"], ["500"], ["600"], ["700"], ["300"]];
-const TEXT_ALIGN = [
-  { value: "left", label: "L" },
-  { value: "center", label: "C" },
-  { value: "right", label: "R" },
-  { value: "justify", label: "J" },
-];
 const UNITS = ["px", "rem", "em", "%", "vh", "vw", "—"];
 
 const str = (v: CssVal | undefined) => (v === undefined ? "" : String(v));

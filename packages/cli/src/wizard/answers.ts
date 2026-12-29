@@ -7,7 +7,6 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { SketchbookPage, SketchbookScope } from "@velloo/schema";
-import type { AgentWiring } from "../connect/index.ts";
 import type { ScannedRoute } from "../scan/types.ts";
 
 export type LibraryId = "shadcn-upstream" | "none" | "html" | "mui" | "antd" | "chakra";
@@ -37,8 +36,6 @@ export type InitialContent =
 export interface DetectedHost {
   /** A shadcn `components.json` was found. */
   shadcn: boolean;
-  /** shadcn style (`new-york` / `default`) from components.json, if present. */
-  shadcnStyle?: string | undefined;
   /** Host Tailwind major version, or null if undetectable. */
   tailwindMajor: 3 | 4 | null;
   /** Resolved path to the host's global stylesheet, if found. */
@@ -146,13 +143,6 @@ export interface WizardAnswers {
    * Absent ⇒ feedback disabled (and always so on the non-interactive path).
    */
   feedback?: { enabled: boolean; contactOk: boolean } | undefined;
-  /**
-   * Agent-wiring choices, asked early in the wizard (config before content)
-   * but applied by init only after the scaffold is written — cancelling the
-   * wizard must still mean no files were touched. Absent under --no-connect
-   * and on the non-interactive path (which wires the project defaults).
-   */
-  agentWiring?: AgentWiring | undefined;
 }
 
 /**

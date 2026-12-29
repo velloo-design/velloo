@@ -251,13 +251,8 @@ export const ConfigSchema = z
      */
     hostApps: z.record(z.string().min(1), HostAppSchema).optional(),
     /**
-     * Opt-in product feedback. Set during interactive `init` (after the user
-     * signs in). When `enabled`, the server exposes the `send_feedback` MCP
-     * tool, which posts free-text feedback about Velloo to velloo-cloud.
-     * `contactOk` records consent to be contacted about that feedback. Absent
-     * ⇒ disabled (the default; the local tool stays account-free + offline).
-     */
-    /**
+     * Opt-in product feedback: gates the `send_feedback` MCP tool.
+     *
      * @deprecated Feedback consent is a repo-level preference now, stored in
      * `velloo.json` — it's about the person, not the design folder, and a
      * repo with several folders shouldn't ask (or answer) it twice. Still

@@ -11,9 +11,6 @@ export {
   catalogFromManifest,
   type FrameworkAdapter,
   type IdentifierRef,
-  type InstallCtx,
-  type InstallResult,
-  type InstallTarget,
   identifierRef,
   type RenderPass,
   STYLE_CHANNELS,
@@ -46,7 +43,9 @@ export {
   ownEntry,
   resolveNodeIdentity,
 } from "./node-identity.ts";
+export { radiusPx } from "./radius.ts";
 export type { FrameworkRecipe } from "./recipe.ts";
+export { shimProps } from "./shim-props.ts";
 // NOTE: resolveProviderSrcDir intentionally does NOT re-export here — it
 // touches node:fs/node:path, and this index must stay browser-safe (the
 // velloo-cloud share viewer imports it via the ext registry). Node-side

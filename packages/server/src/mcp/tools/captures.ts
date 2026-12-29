@@ -18,11 +18,7 @@ import { emitActivity } from "../../activity.ts";
 import { openSession, sessionStatuses } from "../../capture/sessions.ts";
 import { pngSize } from "../../fs.ts";
 import type { MutationContext } from "../../mutations/index.ts";
-import { errorResult, type McpResult } from "./result.ts";
-
-function jsonResult(value: unknown): McpResult {
-  return { content: [{ type: "text", text: JSON.stringify(value) }] };
-}
+import { errorResult, jsonResult } from "./result.ts";
 
 /** Enough of a file to read a header from; empty when it isn't readable. */
 function readBytes(path: string, length = 32): Buffer {

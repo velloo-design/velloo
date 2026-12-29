@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { goalOptions as hostGoalOptions } from "../../init-web/goals.ts";
 import { findComponentsDir } from "../../scan/detect.ts";
-import { discoverScanRoots } from "../../scan/index.ts";
+import { discoverScanRoots } from "../../scan/discover.ts";
 import { componentsDirFor } from "../components-dir.ts";
 import { interactiveLibraryChoices, libraryForApp } from "../provider-registry.ts";
 

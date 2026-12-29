@@ -1,5 +1,6 @@
 import { neutralizeCssText, sanitizeGoogleFontSpec, type Viewport } from "@velloo/schema";
 import { CANVAS_RUNTIME } from "./canvas-runtime.ts";
+import { escapeHtml } from "./escape-html.ts";
 import { HOST_FILES_PREFIX, HOST_STYLESHEET_ATTRIBUTE } from "./host-files.ts";
 import { withCanvasOrigins } from "./iframe-protocol.ts";
 import { IFRAME_RUNTIME } from "./iframe-runtime.ts";
@@ -196,12 +197,4 @@ export function buildDocument(opts: DocumentOptions): string {
 /** JSON safe to inline in a `<script>` — escape `<` so `</script>` can't break out. */
 function jsonForScript(value: unknown): string {
   return JSON.stringify(value).replace(/</g, "\\u003c");
-}
-
-export function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
 }

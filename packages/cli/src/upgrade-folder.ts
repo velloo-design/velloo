@@ -1,6 +1,5 @@
-import { existsSync, realpathSync } from "node:fs";
 import { readdir, readFile, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import {
   CURRENT_SCHEMA_VERSION,
   normalizeRepoManifest,
@@ -12,6 +11,7 @@ import {
   findOwningManifest,
   loadDesignFolder,
   localDesignOf,
+  realOr,
   recordedDesignName,
 } from "@velloo/server";
 import { TOOL_VERSION } from "./version.ts";
@@ -146,10 +146,6 @@ function legacyNameOf(folder: string, manifest: FoundRepoManifest | null): strin
     if (realOr(path) === target) return name;
   }
   return undefined;
-}
-
-function realOr(path: string): string {
-  return existsSync(path) ? realpathSync(path) : resolve(path);
 }
 
 /**

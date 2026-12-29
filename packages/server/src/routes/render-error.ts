@@ -14,6 +14,7 @@
  * answers the canvas's handshake with the headline in the meta tag: the canvas
  * is on another origin and can't read the document for itself.
  */
+import { escapeHtml } from "@velloo/renderer/escape-html";
 import {
   RENDER_ERROR_HANDSHAKE,
   RENDER_ERROR_META,
@@ -52,14 +53,6 @@ const LIGHT: Palette = {
   border: "#E2D8C4", // rule
   code: "#FFFDF7", // paper
 };
-
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
 
 export interface RenderErrorPage {
   /** Headline: what happened, in the reader's terms. */

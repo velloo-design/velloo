@@ -1,9 +1,8 @@
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, relative, resolve, sep } from "node:path";
+import { relative, resolve, sep } from "node:path";
 import type { Screen, Snippet } from "@velloo/schema";
+import { reachableSnippetIds } from "@velloo/server";
 import { designGitEnv } from "../design-git.ts";
 
 /**
@@ -87,44 +86,9 @@ export function classifyChanges(changes: RawChange[]): DesignChangeSet {
   return set;
 }
 
-/** Every `$snippet` id reachable in a JSON value (covers slot args + overrides). */
-function snippetIdsIn(value: unknown, acc: Set<string>): void {
-  if (Array.isArray(value)) {
-    for (const v of value) snippetIdsIn(v, acc);
-    return;
-  }
-  if (value !== null && typeof value === "object") {
-    const id = (value as { $snippet?: unknown }).$snippet;
-    if (typeof id === "string") acc.add(id);
-    for (const v of Object.values(value)) snippetIdsIn(v, acc);
-  }
-}
-
-/**
- * Snippet ids a screen uses, transitively: instances in the screen tree plus
- * instances inside the bodies of any used snippet. Bounded by the snippet
- * count, so cycles can't loop.
- */
+/** Snippet ids a screen uses: instances and proxies in its tree, and in any snippet those use. */
 export function snippetsUsedByScreen(screen: Screen, snippets: Map<string, Snippet>): Set<string> {
-  const used = new Set<string>();
-  snippetIdsIn(screen.tree, used);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const id of [...used]) {
-      const body = snippets.get(id);
-      if (!body) continue;
-      const inner = new Set<string>();
-      snippetIdsIn(body, inner);
-      for (const innerId of inner) {
-        if (!used.has(innerId)) {
-          used.add(innerId);
-          grew = true;
-        }
-      }
-    }
-  }
-  return used;
+  return reachableSnippetIds({ snippets }, [screen]);
 }
 
 /**
@@ -205,10 +169,8 @@ function git(repo: string, args: string[]): string {
   return execFileSync("git", ["-C", repo, ...args], {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
-    // Capture git's diagnostics instead of letting them reach the terminal:
-    // `materializeRef` *expects* `git archive` to fail when the base ref
-    // predates the design folder, and a raw `fatal: pathspec ...` there reads
-    // as a crash. Closing stdin keeps a credential or editor prompt from
+    // Capture git's diagnostics instead of letting them reach the terminal: a
+    // ref that doesn't resolve is reported in our words. Closing stdin keeps a credential or editor prompt from
     // blocking a subprocess nobody is watching.
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -275,34 +237,4 @@ export function diffDesignFolder(ctx: GitContext): RawChange[] {
     out.push({ status, path: repoPath.slice(prefix.length) });
   }
   return out;
-}
-
-export interface MaterializedRef {
-  /** Temp root to clean up when done. */
-  root: string;
-  /** The design folder inside it. */
-  designDir: string;
-}
-
-/**
- * Materialize a ref's design folder into a fresh temp dir (git archive → tar;
- * never touches the user's tree). Returns null when the ref has no design
- * folder (e.g. it was added after `base`). Caller owns cleanup of `root`.
- */
-export async function materializeRef(
-  ctx: GitContext,
-  sha: string,
-): Promise<MaterializedRef | null> {
-  const root = await mkdtemp(join(tmpdir(), "velloo-ci-"));
-  const tarPath = join(root, "snapshot.tar");
-  const args = ["archive", "--format=tar", "-o", tarPath, sha];
-  if (ctx.designRel !== "") args.push("--", ctx.designRel);
-  try {
-    git(ctx.repoRoot, args);
-  } catch {
-    await rm(root, { recursive: true, force: true });
-    return null; // pathspec absent at that ref — no design folder to render from
-  }
-  execFileSync("tar", ["-xf", tarPath, "-C", root]);
-  return { root, designDir: ctx.designRel === "" ? root : join(root, ctx.designRel) };
 }
