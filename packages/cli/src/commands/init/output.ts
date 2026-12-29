@@ -236,9 +236,11 @@ export async function printScreenshotReadiness(opts: { offer?: boolean } = {}): 
   const installed = (await chromiumExecutable()) !== null;
   console.log(pc.bold("  Screenshots"));
   console.log(
-    pc.dim("    Your agent's `screenshot` tool and `velloo render --to=png` use a headless"),
+    pc.dim("    Your agent's `screenshot` tool, `velloo render --to=png`, and publishing a design"),
   );
-  console.log(pc.dim("    browser. The canvas, editing, and `velloo publish` don't need it."));
+  console.log(
+    pc.dim("    that uses your app's components need a headless browser. The canvas doesn't."),
+  );
 
   if (installed) {
     console.log(`    ${pc.green("✓")} ${pc.dim("Browser installed — screenshots are ready.")}`);
