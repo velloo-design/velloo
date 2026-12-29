@@ -111,6 +111,8 @@ domSuite("design language rules", () => {
     try {
       await writeIntent("  Calm and dense.\n");
       expect(saved).toEqual([{ intent: "Calm and dense.", rules: kept }]);
+      // The reply writes the rules it saved: let it land here, not in the next test.
+      await settle(10);
     } finally {
       await view.unmount();
     }
