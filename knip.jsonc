@@ -96,8 +96,6 @@
     "tailwindcss",
     // Loaded by the canvas's Toaster through its own re-export.
     "sonner",
-    // @types/* for a dependency knip resolves without them.
-    "@types/diff",
     // The renderer depends on playwright-core and shells out to the full
     // `playwright` CLI only to install a browser.
     "playwright"
