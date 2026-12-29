@@ -870,6 +870,7 @@ export {
   type DarkModeAuditResult,
   darkModeAuditTree,
 } from "./mutations/dark-mode-audit.ts";
+export { reachableSnippetIds } from "./mutations/snippet-refs.ts";
 export { writeHostFiles } from "./mutations/store-host-files.ts";
 // Pre-flight render check, shared by the export and publish surfaces so a
 // broken component is caught before it ships as a placeholder.

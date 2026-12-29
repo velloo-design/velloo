@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
 import type { Screen, Snippet } from "@velloo/schema";
+import { reachableSnippetIds } from "@velloo/server";
 import { designGitEnv } from "../design-git.ts";
 
 /**
@@ -85,44 +86,9 @@ export function classifyChanges(changes: RawChange[]): DesignChangeSet {
   return set;
 }
 
-/** Every `$snippet` id reachable in a JSON value (covers slot args + overrides). */
-function snippetIdsIn(value: unknown, acc: Set<string>): void {
-  if (Array.isArray(value)) {
-    for (const v of value) snippetIdsIn(v, acc);
-    return;
-  }
-  if (value !== null && typeof value === "object") {
-    const id = (value as { $snippet?: unknown }).$snippet;
-    if (typeof id === "string") acc.add(id);
-    for (const v of Object.values(value)) snippetIdsIn(v, acc);
-  }
-}
-
-/**
- * Snippet ids a screen uses, transitively: instances in the screen tree plus
- * instances inside the bodies of any used snippet. Bounded by the snippet
- * count, so cycles can't loop.
- */
+/** Snippet ids a screen uses: instances and proxies in its tree, and in any snippet those use. */
 export function snippetsUsedByScreen(screen: Screen, snippets: Map<string, Snippet>): Set<string> {
-  const used = new Set<string>();
-  snippetIdsIn(screen.tree, used);
-  let grew = true;
-  while (grew) {
-    grew = false;
-    for (const id of [...used]) {
-      const body = snippets.get(id);
-      if (!body) continue;
-      const inner = new Set<string>();
-      snippetIdsIn(body, inner);
-      for (const innerId of inner) {
-        if (!used.has(innerId)) {
-          used.add(innerId);
-          grew = true;
-        }
-      }
-    }
-  }
-  return used;
+  return reachableSnippetIds({ snippets }, [screen]);
 }
 
 /**

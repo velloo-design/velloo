@@ -251,6 +251,19 @@ describe("detectChangedScreens — dependency rules", () => {
     expect(out[0]?.reasons).toEqual(["snippet:card"]);
   });
 
+  test("snippet change marks a screen whose app component is drawn as that snippet", () => {
+    const standIn = screen("stand-in", {
+      $ref: "Chart",
+      $repo: { importPath: "@/components/chart", exportName: "Chart", proxy: "card" },
+    });
+    const out = detectChangedScreens(
+      { screens: new Map(), global: false, snippets: new Set(["card"]), assets: new Set() },
+      new Map([["stand-in", standIn]]),
+      snippets,
+    );
+    expect(out.map((s) => s.id)).toEqual(["stand-in"]);
+  });
+
   test("asset change marks only screens referencing it", () => {
     const out = detectChangedScreens(
       {

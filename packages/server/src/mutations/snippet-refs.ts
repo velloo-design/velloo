@@ -34,7 +34,10 @@ export function snippetIdsIn(value: unknown, out: Set<string> = new Set()): Set<
  * is a file nothing renders. A missing body is skipped rather than fatal;
  * a dangling reference is a broken screen, not a reason to stop counting.
  */
-export function reachableSnippetIds(folder: DesignFolder, roots: Iterable<Screen>): Set<string> {
+export function reachableSnippetIds(
+  folder: Pick<DesignFolder, "snippets">,
+  roots: Iterable<Screen>,
+): Set<string> {
   const reached = new Set<string>();
   const pending: string[] = [];
   const push = (from: unknown) => {
