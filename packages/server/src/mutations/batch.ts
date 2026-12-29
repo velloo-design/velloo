@@ -315,7 +315,9 @@ function touchedResources(
       return a.proxyFor ? proxyReach(ctx) : [];
     case "update_snippet": {
       const own = { kind: "snippet" as const, id: a.snippetId as string };
-      return "proxyFor" in a ? [own, ...proxyReach(ctx)] : [own];
+      // Carried in `patch`; beside it before the call's arguments are repaired.
+      const patch = (a.patch ?? {}) as Record<string, unknown>;
+      return "proxyFor" in patch || "proxyFor" in a ? [own, ...proxyReach(ctx)] : [own];
     }
     case "remove_snippet":
       return [{ kind: "snippet", id: a.snippetId as string }];
