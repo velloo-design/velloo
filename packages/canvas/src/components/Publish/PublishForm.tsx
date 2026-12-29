@@ -4,6 +4,7 @@ import type { BoardMeta, PublishTargets } from "../../api.ts";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert.tsx";
 import { Button } from "../ui/button.tsx";
 import { Checkbox } from "../ui/checkbox.tsx";
+import { FieldError } from "../ui/field.tsx";
 import { Input } from "../ui/input.tsx";
 import { Label } from "../ui/label.tsx";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../ui/select.tsx";
@@ -13,6 +14,13 @@ type Slot = PublishTargets["slots"][number];
 
 /** Who can open the link. "team" is a private link whose audience is one team. */
 export type PublishVisibility = "public" | "private" | "team";
+
+/** The shortest password the daemon and `velloo publish` take. */
+const MIN_PASSWORD = 3;
+
+/** Typed, but too short to protect a link. Empty is no password at all, which is fine. */
+export const isShortPassword = (password: string) =>
+  password !== "" && password.length < MIN_PASSWORD;
 
 /** The same words `velloo publish` asks with, so the two never describe a link differently. */
 const VISIBILITY_LABELS = {
@@ -190,6 +198,7 @@ function AccessFields({
   onPasswordChange,
 }: Props) {
   const [showPassword, setShowPassword] = useState(false);
+  const short = isShortPassword(password);
   return (
     <>
       <div className="grid gap-2">
@@ -218,7 +227,9 @@ function AccessFields({
             id="publish-password"
             className="pr-10"
             type={showPassword ? "text" : "password"}
-            minLength={3}
+            minLength={MIN_PASSWORD}
+            aria-invalid={short || undefined}
+            aria-describedby="publish-password-help"
             autoComplete="new-password"
             placeholder="3+ characters"
             value={password}
@@ -236,11 +247,17 @@ function AccessFields({
             {showPassword ? <EyeOff /> : <Eye />}
           </Button>
         </div>
-        <p className="text-[11px] text-muted-foreground">
-          {hasPassword
-            ? "This link has a password now. Type one to keep it protected; left empty, the password is removed."
-            : "Anyone with the password can view, signed in or not. Send it separately from the link."}
-        </p>
+        {short ? (
+          <FieldError id="publish-password-help" className="text-[11px]">
+            Use at least {MIN_PASSWORD} characters, or leave it empty to publish without a password.
+          </FieldError>
+        ) : (
+          <p id="publish-password-help" className="text-[11px] text-muted-foreground">
+            {hasPassword
+              ? "This link has a password now. Type one to keep it protected; left empty, the password is removed."
+              : "Anyone with the password can view, signed in or not. Send it separately from the link."}
+          </p>
+        )}
       </div>
     </>
   );

@@ -248,3 +248,33 @@ domSuite("letting people outside the organization comment", () => {
     expect((await publishNow())?.publicComments).toBe(false);
   });
 });
+
+domSuite("a password too short to protect the link", () => {
+  const type = (value: string) =>
+    interact(() => typeInto($("#publish-password") as HTMLInputElement, value));
+  const help = () => text($("#publish-password-help"));
+
+  test("stops the publish and says why, instead of going out without one", async () => {
+    await openDialog("team", { id: "main", name: "main" });
+    await type("ab");
+    expect(help()).toBe(
+      "Use at least 3 characters, or leave it empty to publish without a password.",
+    );
+    expect($("#publish-password")?.getAttribute("aria-invalid")).toBe("true");
+    expect(publishButton()?.hasAttribute("disabled")).toBe(true);
+    expect(await publishNow()).toBeUndefined();
+
+    await type("abc");
+    expect($("#publish-password")?.hasAttribute("aria-invalid")).toBe(false);
+    expect((await publishNow())?.password).toBe("abc");
+  });
+
+  test("emptied again, the publish goes out without a password", async () => {
+    await openDialog("team", { id: "main", name: "main" });
+    await type("a");
+    await type("");
+    const sent = await publishNow();
+    expect(sent?.boardIds).toEqual(["main"]);
+    expect(sent?.password).toBeUndefined();
+  });
+});
