@@ -10,7 +10,6 @@ import {
   releaseChannel,
 } from "../release.ts";
 import {
-  fetchLatestVersion,
   maybeNotifyAboutUpdate,
   refreshUpdateCache,
   updateStatus,
@@ -108,7 +107,6 @@ describe("version updates", () => {
   });
 
   test("fetches and caches a release without network access", async () => {
-    expect(await fetchLatestVersion()).toBe(AVAILABLE_VERSION);
     await refreshUpdateCache();
     const file = JSON.parse(await readFile(process.env.VELLOO_UPDATE_CACHE as string, "utf8"));
     const cached = file[latestVersionUrl()];

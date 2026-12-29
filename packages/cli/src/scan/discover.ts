@@ -119,14 +119,3 @@ export async function discoverScanRoots(appRoot: string): Promise<DiscoveredApp[
   nested.sort((a, b) => rank(a.rel) - rank(b.rel) || a.rel.localeCompare(b.rel));
   return [...out, ...nested];
 }
-
-/**
- * Find the directory that holds the host's UI app. Fast-paths `appRoot`
- * itself (the common case); otherwise — e.g. a Python repo whose UI lives in
- * `web/frontend/` and whose root has no `package.json` — searches for a nested
- * UI app, preferring the shallowest and a conventional UI dir name. Returns
- * null when nothing UI-shaped is found.
- */
-export async function findScanRoot(appRoot: string): Promise<string | null> {
-  return (await discoverScanRoots(appRoot))[0]?.dir ?? null;
-}

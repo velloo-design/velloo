@@ -5,8 +5,8 @@ import type { ComponentProvider } from "./types.ts";
 
 /**
  * FrameworkAdapter — the grown-up `ComponentProvider`. Where `ComponentProvider` is "a registry +
- * a manifest + where files live", an adapter owns a framework end-to-end: how it's installed, its
- * full component catalog (and which entries are installed), its native styling channel, theme
+ * a manifest + where files live", an adapter owns a framework end-to-end: its full
+ * component catalog (and which entries are installed), its native styling channel, theme
  * import/emit, the canvas bundle of real installed components, codegen lowering, and scan/import.
  *
  * Every field beyond the base `ComponentProvider` is OPTIONAL: a plain `ComponentProvider` is a valid
@@ -105,25 +105,6 @@ export function catalogFromManifest(
   }));
 }
 
-// --- install / provisioning ---
-
-/** Where a framework's components are installed: the host app, or a velloo-only cache. */
-export type InstallTarget = "app" | "velloo";
-
-export interface InstallCtx {
-  folderRoot: string;
-  hostAppRoot?: string;
-  target: InstallTarget;
-  /** Major version selected at init (e.g. "9" for MUI v9). */
-  majorVersion?: string;
-}
-
-export interface InstallResult {
-  installed: string[];
-  location: string;
-  notes?: string;
-}
-
 // --- native theme artifact (frameworks whose theme isn't Tailwind CSS) ---
 
 /**
@@ -180,13 +161,6 @@ export interface RenderPass {
 // --- canvas bundle (#18: render the project's actually-installed components) ---
 
 /**
- * Declares how to bundle this framework's component set from the host app's
- * `node_modules` into a self-contained browser module (`mountScreen`) so the
- * canvas can client-render against the user's exact installed version. Pure
- * data — the server's bundler reads it + the host root and runs `Bun.build`.
- * Absent ⇒ the canvas uses in-process SSR (today's path) only.
- */
-/**
  * How the bundled components get their styles at client-mount time. A
  * discriminated union so non-emotion frameworks can join: the adapter declares
  * pure data here, and the server's bundle-entry builder implements each kind
@@ -232,6 +206,13 @@ export interface CanvasComponentSpec {
   sources: CanvasComponentSource[];
 }
 
+/**
+ * Declares how to bundle this framework's component set from the host app's
+ * `node_modules` into a self-contained browser module (`mountScreen`) so the
+ * canvas can client-render against the user's exact installed version. Pure
+ * data — the server's bundler reads it + the host root and runs `Bun.build`.
+ * Absent ⇒ the canvas uses in-process SSR only.
+ */
 export interface CanvasBundleSpec {
   /**
    * Resolve only the refs a screen actually uses. Ordered sources let a real
@@ -287,8 +268,6 @@ export interface FrameworkAdapter extends ComponentProvider {
   registryForChannel?(kind: StyleChannelKind): ComponentProvider["registry"];
   /** The library's full catalog with installed-status. Absent ⇒ derive from the manifest. */
   catalog?(): Promise<CatalogEntry[]>;
-  /** Provision the framework for a folder (npm install / CLI / cache). */
-  install?(ctx: InstallCtx): Promise<InstallResult>;
   /**
    * A fresh server-side render pass bound to this theme (emotion/MUI). Absent ⇒
    * plain SSR. `dark` selects the dark projection of the theme (MUI reads

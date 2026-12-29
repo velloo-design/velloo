@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, sep } from "node:path";
@@ -34,12 +33,6 @@ function targets(shell: Shell, homeDir: string): { scriptPath: string; rcPath?: 
     case "fish":
       return { scriptPath: join(homeDir, ".config", "fish", "completions", "velloo.fish") };
   }
-}
-
-/** Whether completions for `shell` (or any shell) are already installed. */
-export function completionsInstalled(homeDir = homedir(), shell?: Shell): boolean {
-  const check = shell ? [shell] : SHELLS;
-  return check.some((s) => existsSync(targets(s, homeDir).scriptPath));
 }
 
 export interface CompletionsInstallResult {

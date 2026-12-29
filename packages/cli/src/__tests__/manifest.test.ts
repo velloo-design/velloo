@@ -6,7 +6,6 @@ import { pickDesign } from "@velloo/server";
 import { resolveDesign } from "../design.ts";
 import {
   chooseDesignName,
-  designLabel,
   findDesigns,
   findManifest,
   manifestListing,
@@ -130,30 +129,6 @@ describe("findDesigns", () => {
     await expect(resolveDesign("outside", "run", { cwd: repo, onFail })).rejects.toThrow(
       "points outside the repository",
     );
-  });
-});
-
-describe("designLabel", () => {
-  test("a listed design reads as name + repo-root-relative path", async () => {
-    await writeManifest(tmp, { designs: ["apps/web/velloo"] });
-    const folder = join(tmp, "apps/web/velloo");
-    await makeDesignFolder(folder, "web");
-    expect(await designLabel(folder)).toBe(`web — apps/web/velloo (in ${tmp})`);
-  });
-
-  test("null without a manifest, and for a folder the manifest doesn't list", async () => {
-    const stray = join(tmp, "stray");
-    await makeDesignFolder(stray, "stray");
-    expect(await designLabel(stray)).toBeNull();
-    await writeManifest(tmp, { designs: ["apps/web/velloo"] });
-    expect(await designLabel(stray)).toBeNull();
-  });
-
-  test("a broken manifest degrades to null — display must not fail a listing", async () => {
-    await writeFile(join(tmp, "velloo.json"), "{ nope", "utf8");
-    const folder = join(tmp, "velloo");
-    await makeDesignFolder(folder, "velloo");
-    expect(await designLabel(folder)).toBeNull();
   });
 });
 

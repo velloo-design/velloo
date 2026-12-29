@@ -14,7 +14,7 @@ import {
   recordedDesignName,
 } from "@velloo/server";
 import { fail } from "./fail.ts";
-import { discoverDesignFolders, findDesigns } from "./manifest.ts";
+import { findDesigns } from "./manifest.ts";
 
 const DEFAULT_FOLDER = "velloo";
 
@@ -26,26 +26,6 @@ const DEFAULT_FOLDER = "velloo";
  */
 export const DESIGN_ARG_DESCRIPTION =
   "A design name from ./velloo.json, a design folder, or a velloo.json file or its directory (default: the design folder you're in, else this directory's velloo.json: its only design or defaultDesign)";
-
-/**
- * A design folder the repo already has — the first listed, else the first one
- * on disk. `velloo design add` reads its library and components dir so the new
- * design agrees with its siblings about the app.
- */
-export async function existingDesignFolder(appRoot: string): Promise<string | null> {
-  try {
-    const found = await findDesigns(appRoot);
-    for (const design of found?.designs ?? []) {
-      if (design.exists) return design.root;
-    }
-  } catch {
-    // A broken manifest is someone else's error to report.
-  }
-  const conventional = join(resolve(appRoot), DEFAULT_FOLDER);
-  if (await hasDesignConfig(conventional)) return conventional;
-  const [first] = await discoverDesignFolders(resolve(appRoot));
-  return first ?? null;
-}
 
 /**
  * Sync twins of {@link hasDesignConfig} and the empty-folder check, for

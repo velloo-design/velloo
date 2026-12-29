@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { discoverScanRoots, findScanRoot } from "../discover.ts";
+import { discoverScanRoots } from "../discover.ts";
 
 let root: string;
 
@@ -22,28 +22,31 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-describe("findScanRoot", () => {
+/** The app a single-app scan reads: the best-ranked root. */
+const bestRoot = async (dir: string) => (await discoverScanRoots(dir))[0]?.dir;
+
+describe("the best-ranked root", () => {
   test("returns the app root itself when it holds a React app", async () => {
     await writePkg(".", { react: "19.0.0" });
-    expect(await findScanRoot(root)).toBe(root);
+    expect(await bestRoot(root)).toBe(root);
   });
 
   test("finds a nested UI folder when the root has no package.json", async () => {
     // A Python repo: backend at the root (no package.json), UI in web/frontend.
     await writeFile(join(root, "requirements.txt"), "fastapi\n", "utf8");
     await writePkg("web/frontend", { next: "15.0.0", react: "19.0.0" });
-    expect(await findScanRoot(root)).toBe(join(root, "web", "frontend"));
+    expect(await bestRoot(root)).toBe(join(root, "web", "frontend"));
   });
 
   test("ignores non-React JS packages", async () => {
     await writePkg("api", { express: "4.0.0" });
-    expect(await findScanRoot(root)).toBeNull();
+    expect(await bestRoot(root)).toBeUndefined();
   });
 
   test("prefers the shallowest React app, then a conventional UI dir name", async () => {
     await writePkg("packages/admin", { react: "19.0.0" }); // depth 2
     await writePkg("frontend", { react: "19.0.0" }); // depth 1, preferred name
-    expect(await findScanRoot(root)).toBe(join(root, "frontend"));
+    expect(await bestRoot(root)).toBe(join(root, "frontend"));
   });
 });
 
@@ -94,7 +97,7 @@ describe("discovery inside a dotfiles repository", () => {
     git(root, "init", "-q");
     await writeFile(join(root, ".gitignore"), "*\n", "utf8");
     await writePkg("web", { react: "19.0.0" });
-    expect(await findScanRoot(root)).toBe(join(root, "web"));
+    expect(await bestRoot(root)).toBe(join(root, "web"));
   });
 
   test("git never borrows the home directory's repository for a project inside it", async () => {
@@ -113,8 +116,8 @@ describe("discovery inside a dotfiles repository", () => {
       [
         process.execPath,
         "-e",
-        `const { findScanRoot } = await import(${JSON.stringify(join(import.meta.dir, "../discover.ts"))});
-         console.log(await findScanRoot(${JSON.stringify(project)}));`,
+        `const { discoverScanRoots } = await import(${JSON.stringify(join(import.meta.dir, "../discover.ts"))});
+         console.log((await discoverScanRoots(${JSON.stringify(project)}))[0]?.dir);`,
       ],
       { env: { ...process.env, HOME: home }, stdout: "pipe", stderr: "pipe" },
     );

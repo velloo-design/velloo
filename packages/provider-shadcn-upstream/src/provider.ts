@@ -17,7 +17,6 @@ import {
 import { enrichManifestFromHost } from "./host-manifest.ts";
 import { exportsName, hostComponentFile } from "./host-source.ts";
 import { addNameIndex, findUiDir, installedAddNames } from "./install.ts";
-import { readManifest } from "./manifest.ts";
 
 /**
  * Build the `shadcn-upstream` framework adapter.
@@ -32,10 +31,9 @@ import { readManifest } from "./manifest.ts";
  */
 export interface CreateUpstreamProviderOptions {
   /**
-   * Cache directory where fetched components live, e.g.
-   * `~/.velloo/providers/shadcn-upstream@2026.05.26/` or a
-   * user-app path like `../apps/web/src/components/`. The provider
-   * uses this for componentsDir and the manifest source.
+   * Directory whose `ui/` holds the app's components, e.g.
+   * `../apps/web/src/components/`. The canvas imports them from there and the
+   * manifest is enriched from them.
    */
   cacheDir?: string;
   /** Version string for the provider's `version` field — defaults to the snapshot's date. */
@@ -64,11 +62,6 @@ export function createProvider(opts: CreateUpstreamProviderOptions = {}): Framew
   const componentsDir = snapshotComponentsDir;
   const version = opts.version ?? snapshotVersion;
   const loadManifest = async (): Promise<Manifest> => {
-    if (cacheDir && existsSync(join(cacheDir, "manifest.json"))) {
-      return enrichManifestFromHost(await readManifest(cacheDir), hostUiDir());
-    }
-    // Fall back to the snapshot's manifest if no cache was generated
-    // (in-process tests, dev shortcuts).
     const { loadManifest: snapshotManifest } = await import("@velloo/shadcn-snapshot");
     return enrichManifestFromHost(await snapshotManifest(), hostUiDir());
   };

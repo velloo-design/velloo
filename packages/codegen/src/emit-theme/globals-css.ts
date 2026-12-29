@@ -182,8 +182,6 @@ function appendColorBlock(colors: ColorsOverride, lines: string[]): void {
 }
 
 export interface GlobalsCssOptions {
-  /** Emit `/* TODO: load this font ... *​/` next to --font-sans. Default true. */
-  fontLoadingNote?: boolean | undefined;
   /** Folder custom.css contents to append verbatim at the end. */
   customCss?: string | undefined;
 }
@@ -228,11 +226,7 @@ export function emitGlobalsCss(theme: Theme, opts: GlobalsCssOptions = {}): stri
     for (const [role, stack] of Object.entries(fonts)) {
       if (!isCssIdent(role)) continue;
       lines.push(`  --font-${role}: ${cssv(stack)};`);
-      if (
-        !noteEmitted &&
-        opts.fontLoadingNote !== false &&
-        (!googleFonts || googleFonts.length === 0)
-      ) {
+      if (!noteEmitted && (!googleFonts || googleFonts.length === 0)) {
         lines.push(`  /* TODO: load these fonts via next/font or a <link> in your <head>. */`);
         noteEmitted = true;
       }

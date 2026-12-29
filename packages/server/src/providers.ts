@@ -39,11 +39,9 @@ export function createServerProviderLoader(folderRoot?: string, hostApp?: HostAp
     // Chakra UI v3, same stance: real chakra components SSR'd in-process,
     // `sx` channel, emotion render pass.
     chakra: async () => (await import("@velloo/provider-chakra")).createProvider(),
-    // shadcn-upstream — components fetched from the official
-    // registry, deposited at the user's chosen location, and the canvas
-    // renders against the cached manifest. `componentsPath` resolves to
-    // the cache root so `loadManifest` and the JIT scan target follow
-    // the install location.
+    // shadcn-upstream — the embedded snapshot, with the app's own component
+    // files imported and read for their variants from where `componentsPath`
+    // points.
     "shadcn-upstream": async (library) => {
       const cacheDir = resolveUpstreamCacheDir(library, folderRoot);
       return (await import("@velloo/provider-shadcn-upstream")).createProvider({

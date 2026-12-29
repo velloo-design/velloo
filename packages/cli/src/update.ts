@@ -99,13 +99,6 @@ function cachedRelease(cache: UpdateCache): ReleaseInfo {
   };
 }
 
-/** Back-compat shim for the pre-channel API: the latest version string. */
-export async function fetchLatestVersion(): Promise<string> {
-  const release = await fetchLatestRelease();
-  if (!release) throw new Error("this channel has no published release");
-  return release.version;
-}
-
 /** Internal child-process entry: failures are intentionally swallowed. */
 export async function refreshUpdateCache(): Promise<void> {
   try {

@@ -83,8 +83,6 @@ export function detectHost(appRoot: string, repoRoot: string = appRoot): Detecte
 
   const componentsJson = readJson(join(appRoot, "components.json"));
   const shadcn = componentsJson !== null;
-  const shadcnStyle =
-    typeof componentsJson?.style === "string" ? (componentsJson.style as string) : undefined;
 
   // UI framework inference for the "existing project" flow. MUI, antd, and
   // chakra are the strong signals (real npm dependencies); shadcn is inferred
@@ -129,7 +127,6 @@ export function detectHost(appRoot: string, repoRoot: string = appRoot): Detecte
 
   return {
     shadcn,
-    shadcnStyle,
     tailwindMajor,
     globalsCssPath: findGlobalsCss(appRoot, componentsJson),
     ...(designMdPath ? { designMdPath } : {}),

@@ -1,8 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join, relative, resolve, sep } from "node:path";
+import { relative, resolve, sep } from "node:path";
 import type { Screen, Snippet } from "@velloo/schema";
 import { designGitEnv } from "../design-git.ts";
 
@@ -205,10 +203,8 @@ function git(repo: string, args: string[]): string {
   return execFileSync("git", ["-C", repo, ...args], {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
-    // Capture git's diagnostics instead of letting them reach the terminal:
-    // `materializeRef` *expects* `git archive` to fail when the base ref
-    // predates the design folder, and a raw `fatal: pathspec ...` there reads
-    // as a crash. Closing stdin keeps a credential or editor prompt from
+    // Capture git's diagnostics instead of letting them reach the terminal: a
+    // ref that doesn't resolve is reported in our words. Closing stdin keeps a credential or editor prompt from
     // blocking a subprocess nobody is watching.
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -275,34 +271,4 @@ export function diffDesignFolder(ctx: GitContext): RawChange[] {
     out.push({ status, path: repoPath.slice(prefix.length) });
   }
   return out;
-}
-
-export interface MaterializedRef {
-  /** Temp root to clean up when done. */
-  root: string;
-  /** The design folder inside it. */
-  designDir: string;
-}
-
-/**
- * Materialize a ref's design folder into a fresh temp dir (git archive → tar;
- * never touches the user's tree). Returns null when the ref has no design
- * folder (e.g. it was added after `base`). Caller owns cleanup of `root`.
- */
-export async function materializeRef(
-  ctx: GitContext,
-  sha: string,
-): Promise<MaterializedRef | null> {
-  const root = await mkdtemp(join(tmpdir(), "velloo-ci-"));
-  const tarPath = join(root, "snapshot.tar");
-  const args = ["archive", "--format=tar", "-o", tarPath, sha];
-  if (ctx.designRel !== "") args.push("--", ctx.designRel);
-  try {
-    git(ctx.repoRoot, args);
-  } catch {
-    await rm(root, { recursive: true, force: true });
-    return null; // pathspec absent at that ref — no design folder to render from
-  }
-  execFileSync("tar", ["-xf", tarPath, "-C", root]);
-  return { root, designDir: ctx.designRel === "" ? root : join(root, ctx.designRel) };
 }

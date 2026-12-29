@@ -99,12 +99,6 @@ function sides(from: FlowBox, to: FlowBox): [FlowSide, FlowSide] {
 
 const round = (n: number) => Math.round(n * 10) / 10;
 
-/** The curve from one frame to another, on its own: middle of one side to middle of the other. */
-export function routeFlowEdge(from: FlowBox, to: FlowBox): FlowRoute {
-  const [leave, enter] = sides(from, to);
-  return curve(anchor(from, leave, 0.5), leave, anchor(to, enter, 0.5), enter);
-}
-
 /**
  * The curves for all of a board's arrows, routed together so that no two
  * share a line. Arrows that meet the same side of a frame are spread evenly

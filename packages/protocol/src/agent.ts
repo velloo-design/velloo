@@ -103,8 +103,6 @@ export const AgentProviderInfoSchema = z.object({
   label: z.string(),
   status: AgentProviderStatusSchema,
   version: z.string().optional(),
-  /** The minimum version this daemon speaks to, shown when `incompatible`. */
-  minVersion: z.string().optional(),
   message: z.string().optional(),
   /**
    * How the person is signed in, as the provider describes it ("ChatGPT Plus",

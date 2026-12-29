@@ -15,7 +15,6 @@ import { z } from "zod";
  * `@velloo/protocol` and re-exported here under the names the tool files use.
  */
 export { InnerPathSchema, jsonTolerant, LocatorSchema as PathSchema } from "@velloo/protocol";
-export { NodeIdSchema as NodeIdInputSchema } from "@velloo/schema";
 export { ViewportSchema };
 
 /**
