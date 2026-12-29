@@ -477,6 +477,13 @@ export const addSnippetShape = {
   id: z.string().min(1).optional(),
   params: z.array(SnippetParamSchema).default([]),
   tree: NodeSchema,
+  proxyFor: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "App component id this is drawn for where it can't render; params named as its props",
+    ),
 } satisfies z.ZodRawShape;
 export const AddSnippetBody = z.strictObject(addSnippetShape);
 
@@ -486,6 +493,7 @@ export const updateSnippetShape = {
     name: z.string().min(1).optional(),
     params: z.array(SnippetParamSchema).optional(),
     tree: NodeSchema.optional(),
+    proxyFor: z.string().min(1).nullable().optional(),
     innerPatch: z.object({ innerPath: InnerPathSchema, propPatch: PatchRecordSchema }).optional(),
   }),
 } satisfies z.ZodRawShape;

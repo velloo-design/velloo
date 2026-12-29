@@ -19,7 +19,7 @@ import type {
   CanvasPublishResult,
   PublishHost,
 } from "@velloo/server";
-import { boardLimitReached, signInRequired } from "@velloo/server";
+import { boardLimitReached, componentsNotRendered, signInRequired } from "@velloo/server";
 import { loadCredential } from "../cloud-credentials.ts";
 import {
   inviteGuest,
@@ -308,6 +308,7 @@ export function createCanvasPublish(cloudUrl: string, auth: CanvasAuth): CanvasP
         const limit =
           published.error.kind === "HttpFailure" ? boardLimitFrom(published.error) : null;
         if (limit) throw boardLimitReached(limit, reason);
+        if (published.error.kind === "ComponentsNotRendered") throw componentsNotRendered(reason);
         throw new Error(reason);
       }
       const outcome = published.value;

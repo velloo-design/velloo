@@ -354,6 +354,37 @@ export async function measureContentHeight(
 }
 
 /**
+ * The app's components that failed when `screen` was drawn the way a publish
+ * draws it, or null when it couldn't be: a mount that didn't commit names none.
+ */
+export async function failedAppComponents(
+  ctx: MutationContext,
+  deps: CaptureDeps,
+  screen: Screen,
+): Promise<string[] | null> {
+  const viewport = { w: 1440, h: 900 };
+  try {
+    const html = await renderForCapture(ctx, screen, {
+      theme: ctx.folder.theme,
+      dark: false,
+      viewport,
+      snapshotCss: await deps.jit.build(),
+      liveUrl: makeLiveUrl(ctx, deps.bundler),
+      canvasBundle: makeCanvasBundle(ctx, deps.canvasBundler),
+      assetOrigin: deps.assetOrigin,
+    });
+    const { canvas } = await captureScreenshot({ html, viewport, deviceScaleFactor: 0.25 });
+    recordMount(deps.canvasBundler, canvas);
+    if (!canvas?.mounted) return null;
+    return canvas.diagnostics
+      .filter((entry) => entry.status === "unavailable")
+      .map((entry) => entry.id);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Scale of a board picture: a frame shows one only below 0.3x zoom, which on
  * a 2x display is 0.6 device pixels per CSS pixel at the very most.
  */

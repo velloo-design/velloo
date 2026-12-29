@@ -21,6 +21,7 @@ import {
   setScreenTree,
 } from "../../mutations/index.ts";
 import { propWarningsForTree } from "../../mutations/prop-warnings.ts";
+import { shareAdvice } from "../../mutations/proxies.ts";
 import { resolveLocator } from "../../path.ts";
 import type { TailwindJit } from "../../styles/tailwind-jit.ts";
 import { diagnosticsForScreen } from "../diagnostics.ts";
@@ -243,6 +244,7 @@ export function registerComposeTool(
           : [],
         resulting ? diagnosticsForScreen(ctx, jit, resulting).catch(() => []) : [],
       ]);
+      const advice = resulting ? await shareAdvice(ctx, [resulting]) : null;
       const rootOf = (node: Node) =>
         isComponentNode(node)
           ? { kind: "component", id: node.$ref }
@@ -290,6 +292,7 @@ export function registerComposeTool(
             }
           : {}),
         ...(compiled.notes.length > 0 ? { sourceNotes: compiled.notes } : {}),
+        ...(advice ? { cantRender: advice.message } : {}),
         ...(propWarnings.length > 0 ? { propWarnings } : {}),
         ...(diagnostics.length > 0 ? { diagnostics } : {}),
       });

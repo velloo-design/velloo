@@ -18,6 +18,9 @@ export function snippetIdsIn(value: unknown, out: Set<string> = new Set()): Set<
   }
   const record = value as Record<string, unknown>;
   if (typeof record.$snippet === "string") out.add(record.$snippet);
+  // An app component's proxy: what it is drawn as where the real one can't render.
+  const repo = record.$repo as { proxy?: unknown } | undefined;
+  if (typeof repo?.proxy === "string") out.add(repo.proxy);
   for (const nested of Object.values(record)) snippetIdsIn(nested, out);
   return out;
 }

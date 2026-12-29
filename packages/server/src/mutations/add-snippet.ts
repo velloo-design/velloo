@@ -4,6 +4,7 @@ import { resolveComponentRefs } from "./component-refs.ts";
 import type { MutationContext } from "./context.ts";
 import { type MutationError, snippetCycle, snippetIdConflict } from "./errors.ts";
 import { persistSnippet } from "./persist.ts";
+import { proxyTarget } from "./proxies.ts";
 import { slugify } from "./slugify.ts";
 import { detectSnippetCycle } from "./snippet-cycle.ts";
 import { checkSnippetParamNames } from "./snippet-params.ts";
@@ -19,6 +20,8 @@ export interface AddSnippetArgs {
    */
   params?: SnippetParam[] | undefined;
   tree: Node;
+  /** The app's own component (its catalog id) this snippet stands in for. */
+  proxyFor?: string | undefined;
 }
 
 export interface AddSnippetResult {
@@ -47,10 +50,16 @@ export async function addSnippet(
     null,
   );
   if (!checked.ok) return err(checked.error);
+  const proxyFor =
+    args.proxyFor === undefined
+      ? undefined
+      : await proxyTarget(ctx, args.proxyFor, checked.value.tree);
+  if (proxyFor && !proxyFor.ok) return err(proxyFor.error);
   const snippet: Snippet = {
     id,
     name: args.name,
     params: checked.value.params,
+    ...(proxyFor ? { proxyFor: proxyFor.value } : {}),
     tree: checked.value.tree,
   };
 

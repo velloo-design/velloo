@@ -98,6 +98,12 @@ export const SnippetSchema = z.object({
    * against the snippet's library, not the embedding screen's.
    */
   library: z.string().min(1).optional(),
+  /**
+   * The app's own component this snippet stands in for where that one can't
+   * render, as `repoKey` writes it. Its elements name the snippet as their
+   * `$repo.proxy`; emitted code still imports the real component.
+   */
+  proxyFor: z.string().min(1).optional(),
   tree: NodeSchema,
 });
 
