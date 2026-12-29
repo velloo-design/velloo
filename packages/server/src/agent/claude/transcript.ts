@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import type { AgentHistoryEntry, AgentItem, AgentTurn } from "@velloo/protocol/agent";
 import { checkoutRoot, inCheckout, whereFrom, within } from "../checkout.ts";
-import { asRecord } from "../json.ts";
+import { asRecord, str } from "../json.ts";
 import { toolUseItem, withResult } from "./normalize.ts";
 
 /**
@@ -114,8 +114,6 @@ export async function findClaudeSession(
   }
   return undefined;
 }
-
-const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
 
 /**
  * What a person typed, from a user entry, or nothing for the entries Claude

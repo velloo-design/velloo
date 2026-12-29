@@ -1,26 +1,26 @@
 import { existsSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import {
-  type ColorPair,
   sanitizeCssTokenValue as cssv,
   isCssIdent,
   neutralizeCssText,
-  sanitizeGoogleFontSpec,
   type Theme,
   typesetUtilityClasses,
   typesetV3Theme,
 } from "@velloo/schema";
-import { diffFile } from "../diff.ts";
 import { emitDtcgFile } from "./dtcg.ts";
 import {
   COLOR_SLOTS,
+  defaultOf,
   emitTypesetCss,
+  fgOf,
+  googleFontsImport,
   paletteShadowedSlots,
   SEMANTIC_SLOTS,
 } from "./globals-css.ts";
 import { hslTriplet } from "./hsl.ts";
-import type { EmitThemeFile, EmitThemeOptions, EmitThemeResult } from "./index.ts";
+import type { EmitThemeOptions, EmitThemeResult } from "./index.ts";
+import { type EmitThemeFile, emitFile } from "./write-file.ts";
 
 /**
  * Tailwind v3 theme emit — the stock-shadcn-v3 projection of the same Theme
@@ -44,16 +44,6 @@ interface ThemeVar {
   dark?: string;
   /** Every declared value converted to an HSL triplet (enables `<alpha-value>`). */
   triplet: boolean;
-}
-
-function defaultOf(value: ColorPair | undefined): string | undefined {
-  if (typeof value === "string") return value;
-  return value?.DEFAULT;
-}
-
-function fgOf(value: ColorPair | undefined): string | undefined {
-  if (value && typeof value === "object") return value.foreground;
-  return undefined;
 }
 
 /** Build one var, converting to triplets when every declared value converts. */
@@ -134,11 +124,7 @@ function emitGlobalsCssV3(
   lines.push(` * Import from the top of your globals.css: @import "./velloo-theme.css";`);
   lines.push(` * Hand-edits are welcome; re-running \`velloo theme export\` shows a diff.`);
   lines.push(` */`);
-  const googleFonts = theme.typography.googleFonts;
-  if (googleFonts && googleFonts.length > 0) {
-    const families = googleFonts.map((f) => `family=${sanitizeGoogleFontSpec(f)}`).join("&");
-    lines.push(`@import url("https://fonts.googleapis.com/css2?${families}&display=swap");`);
-  }
+  lines.push(...googleFontsImport(theme));
   lines.push("");
   lines.push(`@layer base {`);
   lines.push(`  :root {`);
@@ -334,52 +320,21 @@ export async function emitThemeV3(
   const cssRaw = emitGlobalsCssV3(theme, vars, {
     ...(options.customCss !== undefined ? { customCss: options.customCss } : {}),
   });
-  const cssDiff = await diffFile(cssPath, cssRaw);
-  let cssApplied = false;
-  if (options.apply && !cssDiff.identical) {
-    await mkdir(dirname(cssPath), { recursive: true });
-    await writeFile(cssPath, cssRaw, "utf8");
-    cssApplied = true;
-  }
-  files.push({ path: cssPath, contents: cssRaw, diff: cssDiff, applied: cssApplied });
+  files.push(await emitFile(cssPath, cssRaw, options.apply));
 
   // The typeset sheet, alongside velloo-theme.css. Same generator as v4 and as
   // the canvas — only the wiring differs (a preset instead of `@theme`).
   const typesetRel = join(dirname(cssRel), TYPESET_CSS_V3_FILENAME);
   const typesetPath = join(options.outputDir, typesetRel);
   const typesetRaw = emitTypesetCss(theme);
-  const typesetDiff = await diffFile(typesetPath, typesetRaw);
-  let typesetApplied = false;
-  if (options.apply && !typesetDiff.identical) {
-    await mkdir(dirname(typesetPath), { recursive: true });
-    await writeFile(typesetPath, typesetRaw, "utf8");
-    typesetApplied = true;
-  }
-  files.push({
-    path: typesetPath,
-    contents: typesetRaw,
-    diff: typesetDiff,
-    applied: typesetApplied,
-  });
+  files.push(await emitFile(typesetPath, typesetRaw, options.apply));
 
   const moduleKind = presetModuleKind(options.outputDir);
   const presetName = moduleKind === "ts" ? "velloo.preset.ts" : "velloo.preset.cjs";
   if (!options.cssOnly) {
     const presetPath = join(options.outputDir, presetName);
     const presetRaw = emitTailwindPresetV3(theme, vars, moduleKind);
-    const presetDiff = await diffFile(presetPath, presetRaw);
-    let presetApplied = false;
-    if (options.apply && !presetDiff.identical) {
-      await mkdir(dirname(presetPath), { recursive: true });
-      await writeFile(presetPath, presetRaw, "utf8");
-      presetApplied = true;
-    }
-    files.push({
-      path: presetPath,
-      contents: presetRaw,
-      diff: presetDiff,
-      applied: presetApplied,
-    });
+    files.push(await emitFile(presetPath, presetRaw, options.apply));
   }
 
   const dtcg = await emitDtcgFile(theme, options);

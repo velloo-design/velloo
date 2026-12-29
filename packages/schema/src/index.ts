@@ -219,6 +219,7 @@ export { type Snippet, type SnippetParam, SnippetParamSchema, SnippetSchema } fr
 export {
   applySnippetExtraClassName,
   applySnippetOverrides,
+  findNodeById,
   type InvalidParamPlacement,
   resolveSnippetArgs,
   snippetChildSlots,

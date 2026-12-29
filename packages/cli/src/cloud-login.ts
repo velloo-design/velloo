@@ -7,10 +7,11 @@ import {
   DeviceCodeResponseSchema,
   type DeviceLoginResult,
   DeviceTokenResponseSchema,
+  isSecureCloudUrl,
   readFailure,
 } from "@velloo/protocol";
 import { vellooCommand } from "@velloo/renderer/velloo-command";
-import { assertSecureCloudUrl, cloudAppUrl, isSecureCloudUrl } from "./cloud.ts";
+import { assertSecureCloudUrl, cloudAppUrl } from "./cloud.ts";
 import { openUrl } from "./open-url.ts";
 
 export type { DeviceLoginResult } from "@velloo/protocol";

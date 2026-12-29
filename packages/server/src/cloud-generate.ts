@@ -16,6 +16,8 @@ import {
   type IntentPrice,
   insecureCloudUrl,
   invalidRequest,
+  isLoopbackCloudUrl,
+  isSecureCloudUrl,
   loggedOut,
   protocolViolation,
   readFailure,
@@ -26,7 +28,7 @@ import {
 import { err, ok, type Result } from "@velloo/result";
 import { svgLooksActive } from "@velloo/schema";
 import { recordGeneratedAssets } from "./assets-store.ts";
-import { type CloudAuth, currentToken, isLoopbackCloudUrl, isSecureCloudUrl } from "./cloud.ts";
+import { type CloudAuth, currentToken } from "./cloud.ts";
 import { howToSignIn } from "./free-account.ts";
 import { jpegSize, pngSize, storeAsset, storeAssetAt } from "./fs.ts";
 

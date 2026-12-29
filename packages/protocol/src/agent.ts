@@ -629,3 +629,14 @@ export const AgentHistoryEntrySchema = z.object({
   where: z.string().optional(),
 });
 export type AgentHistoryEntry = z.infer<typeof AgentHistoryEntrySchema>;
+
+/**
+ * A person's message read in a later turn than it was sent into: ahead of the
+ * messages at the turn's end, which were sent after it and are still unread.
+ * The daemon and the canvas both apply it, so their transcripts agree.
+ */
+export function withMovedMessage(items: AgentItem[], item: AgentItem): AgentItem[] {
+  let at = items.length;
+  while (at > 0 && items[at - 1]?.kind === "user") at--;
+  return [...items.slice(0, at), item, ...items.slice(at)];
+}

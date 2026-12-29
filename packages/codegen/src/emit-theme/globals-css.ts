@@ -88,13 +88,13 @@ export function paletteShadowedSlots(theme: Theme): string[] {
   return [...names].sort();
 }
 
-function defaultOf(value: ColorPair | undefined): string | undefined {
+export function defaultOf(value: ColorPair | undefined): string | undefined {
   if (typeof value === "string") return value;
   if (value) return value.DEFAULT;
   return undefined;
 }
 
-function fgOf(value: ColorPair | undefined): string | undefined {
+export function fgOf(value: ColorPair | undefined): string | undefined {
   if (value && typeof value === "object") return value.foreground;
   return undefined;
 }
@@ -181,6 +181,14 @@ function appendColorBlock(colors: ColorsOverride, lines: string[]): void {
   }
 }
 
+/** The stylesheet that loads the theme's Google Fonts, when it names any. */
+export function googleFontsImport(theme: Theme): string[] {
+  const fonts = theme.typography.googleFonts ?? [];
+  if (fonts.length === 0) return [];
+  const families = fonts.map((f) => `family=${sanitizeGoogleFontSpec(f)}`).join("&");
+  return [`@import url("https://fonts.googleapis.com/css2?${families}&display=swap");`];
+}
+
 export interface GlobalsCssOptions {
   /** Folder custom.css contents to append verbatim at the end. */
   customCss?: string | undefined;
@@ -193,11 +201,7 @@ export function emitGlobalsCss(theme: Theme, opts: GlobalsCssOptions = {}): stri
   lines.push(` * Hand-edits are welcome; re-running \`velloo theme export\` shows a diff.`);
   lines.push(` */`);
   // @import rules must precede everything else in the sheet.
-  const googleFonts = theme.typography.googleFonts;
-  if (googleFonts && googleFonts.length > 0) {
-    const families = googleFonts.map((f) => `family=${sanitizeGoogleFontSpec(f)}`).join("&");
-    lines.push(`@import url("https://fonts.googleapis.com/css2?${families}&display=swap");`);
-  }
+  lines.push(...googleFontsImport(theme));
   lines.push(`@import "tailwindcss";`);
   // The typeset sheet re-declares the derived --text-*/--leading-*/--tracking-*
   // tokens the @theme block below seeds, so it must be imported after Tailwind.
@@ -226,7 +230,7 @@ export function emitGlobalsCss(theme: Theme, opts: GlobalsCssOptions = {}): stri
     for (const [role, stack] of Object.entries(fonts)) {
       if (!isCssIdent(role)) continue;
       lines.push(`  --font-${role}: ${cssv(stack)};`);
-      if (!noteEmitted && (!googleFonts || googleFonts.length === 0)) {
+      if (!noteEmitted && !theme.typography.googleFonts?.length) {
         lines.push(`  /* TODO: load these fonts via next/font or a <link> in your <head>. */`);
         noteEmitted = true;
       }

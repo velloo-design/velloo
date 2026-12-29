@@ -1,11 +1,11 @@
-import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
+import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { shellArg, vellooCommand } from "@velloo/renderer/velloo-command";
 import { APP_PATH_PREFIX } from "@velloo/schema";
 import { z } from "zod";
-import { writeJsonAtomic } from "./fs.ts";
+import { realOr, writeJsonAtomic } from "./fs.ts";
 
 /**
  * Local designs: design folders that live outside the checkout they design
@@ -50,10 +50,6 @@ function storageRoot(): string {
 
 function locationsDir(): string {
   return join(storageRoot(), ".locations");
-}
-
-function realOr(path: string): string {
-  return existsSync(path) ? realpathSync(path) : resolve(path);
 }
 
 /** Where managed storage keeps a design. Identifiers never contain a path. */

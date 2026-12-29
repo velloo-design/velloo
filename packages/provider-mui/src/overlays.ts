@@ -4,6 +4,7 @@ import DialogContent from "@mui/material/DialogContent";
 import DialogContentText from "@mui/material/DialogContentText";
 import DialogTitle from "@mui/material/DialogTitle";
 import Paper from "@mui/material/Paper";
+import { shimProps } from "@velloo/provider";
 import { createElement, type ReactElement, type ReactNode } from "react";
 
 /**
@@ -20,19 +21,6 @@ import { createElement, type ReactElement, type ReactNode } from "react";
 
 type Props = Record<string, unknown> & { children?: ReactNode };
 
-/** Pass-through props every node carries — className for styling, data-node-path for canvas selection. */
-function chrome(props: Props): { className?: string; "data-node-path"?: string } {
-  // Only the keys that are actually present: the return type says these may be
-  // *absent*, and under `exactOptionalPropertyTypes` an explicit `undefined` is
-  // a different thing from an omitted key.
-  const className = typeof props.className === "string" ? props.className : undefined;
-  const nodePath = props["data-node-path"];
-  return {
-    ...(className !== undefined ? { className } : {}),
-    ...(typeof nodePath === "string" ? { "data-node-path": nodePath } : {}),
-  };
-}
-
 function mergeSx(base: Record<string, unknown>, sx: unknown): Record<string, unknown> {
   return sx && typeof sx === "object" && !Array.isArray(sx) ? { ...base, ...sx } : base;
 }
@@ -45,7 +33,7 @@ export function Dialog(props: Props): ReactElement {
   return createElement(
     Paper,
     {
-      ...chrome(props),
+      ...shimProps(props),
       elevation: 8,
       sx: mergeSx(
         { width: "100%", maxWidth: width, mx: "auto", my: 2, borderRadius: 2, overflow: "hidden" },
@@ -61,7 +49,7 @@ export function Menu(props: Props): ReactElement {
   return createElement(
     Paper,
     {
-      ...chrome(props),
+      ...shimProps(props),
       elevation: 3,
       sx: mergeSx({ display: "inline-block", minWidth: 180, py: 1, borderRadius: 1.5 }, props.sx),
     },
@@ -74,7 +62,7 @@ export function Popover(props: Props): ReactElement {
   return createElement(
     Paper,
     {
-      ...chrome(props),
+      ...shimProps(props),
       elevation: 3,
       sx: mergeSx({ display: "inline-block", p: 2, borderRadius: 1.5 }, props.sx),
     },
@@ -87,7 +75,7 @@ export function Drawer(props: Props): ReactElement {
   return createElement(
     Paper,
     {
-      ...chrome(props),
+      ...shimProps(props),
       elevation: 2,
       square: true,
       sx: mergeSx({ width: 280, height: "100%", p: 2 }, props.sx),
@@ -102,7 +90,7 @@ export function Snackbar(props: Props): ReactElement {
   return createElement(
     Box,
     {
-      ...chrome(props),
+      ...shimProps(props),
       sx: mergeSx(
         {
           display: "inline-flex",

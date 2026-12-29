@@ -1,3 +1,4 @@
+import { shimProps } from "@velloo/provider";
 import type { MenuProps } from "antd";
 import { Card as AntCard, Menu as AntMenu } from "antd";
 import {
@@ -25,19 +26,6 @@ import {
 
 type Props = Record<string, unknown> & { children?: ReactNode };
 
-/** Pass-through props every node carries — className for styling, data-node-path for canvas selection. */
-function chrome(props: Props): { className?: string; "data-node-path"?: string } {
-  // Only the keys that are actually present: the return type says these may be
-  // *absent*, and under `exactOptionalPropertyTypes` an explicit `undefined` is
-  // a different thing from an omitted key.
-  const className = typeof props.className === "string" ? props.className : undefined;
-  const nodePath = props["data-node-path"];
-  return {
-    ...(className !== undefined ? { className } : {}),
-    ...(typeof nodePath === "string" ? { "data-node-path": nodePath } : {}),
-  };
-}
-
 /** Merge the node's authored `style` (this provider's style channel) over the shim's base. */
 function mergeStyle(baseStyle: CSSProperties, style: unknown): CSSProperties {
   return style && typeof style === "object" && !Array.isArray(style)
@@ -54,7 +42,7 @@ export function Modal(props: Props): ReactElement {
   return createElement(
     AntCard,
     {
-      ...chrome(props),
+      ...shimProps(props),
       title: props.title as ReactNode,
       style: mergeStyle(
         { width: "100%", maxWidth: width, margin: "16px auto", boxShadow: SURFACE_SHADOW },
@@ -77,7 +65,7 @@ export function Drawer(props: Props): ReactElement {
   return createElement(
     AntCard,
     {
-      ...chrome(props),
+      ...shimProps(props),
       title: props.title as ReactNode,
       style: mergeStyle(
         { width: 320, height: "100%", borderRadius: 0, boxShadow: SURFACE_SHADOW },
@@ -97,7 +85,7 @@ export function Popover(props: Props): ReactElement {
     createElement(
       AntCard,
       {
-        ...chrome(props),
+        ...shimProps(props),
         size: "small",
         title: props.title as ReactNode,
         style: mergeStyle(
@@ -122,7 +110,7 @@ export function Tooltip(props: Props): ReactElement {
       : createElement(
           "span",
           {
-            ...chrome(props),
+            ...shimProps(props),
             style: mergeStyle(
               {
                 display: "inline-block",
@@ -153,7 +141,7 @@ export function Dropdown(props: Props): ReactElement {
     createElement(
       "div",
       {
-        ...chrome(props),
+        ...shimProps(props),
         style: mergeStyle(
           {
             display: "inline-block",

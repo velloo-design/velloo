@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { idFromRoutePath, nameFromRoutePath } from "./route-names.ts";
+import { dedupeAndSort, toRoute } from "./route-names.ts";
 import type { ScannedRoute, ScanResult } from "./types.ts";
 import { isTestDir } from "./walk.ts";
 
@@ -72,32 +72,6 @@ function normalizePath(raw: string): string {
 function isPageRoute(routePath: string): boolean {
   const first = routePath.split("/").filter(Boolean)[0] ?? "";
   return first !== "api" && first !== "admin" && first !== "static" && first !== "media";
-}
-
-function toRoute(routePath: string, sourceFile: string): ScannedRoute {
-  return {
-    id: idFromRoutePath(routePath),
-    name: nameFromRoutePath(routePath),
-    routePath,
-    sourceFile,
-  };
-}
-
-/** Same policy as the JS scanners: first id wins, index first then alpha. */
-function dedupeAndSort(routes: ScannedRoute[]): ScannedRoute[] {
-  const seen = new Set<string>();
-  const out: ScannedRoute[] = [];
-  for (const r of routes) {
-    if (seen.has(r.id)) continue;
-    seen.add(r.id);
-    out.push(r);
-  }
-  out.sort((a, b) => {
-    if (a.id === "index") return -1;
-    if (b.id === "index") return 1;
-    return a.id.localeCompare(b.id);
-  });
-  return out;
 }
 
 /**

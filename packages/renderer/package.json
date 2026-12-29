@@ -8,7 +8,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./iframe-protocol": "./src/iframe-protocol.ts",
-    "./velloo-command": "./src/velloo-command.ts"
+    "./velloo-command": "./src/velloo-command.ts",
+    "./escape-html": "./src/escape-html.ts"
   },
   "dependencies": {
     "@velloo/provider": "workspace:*",

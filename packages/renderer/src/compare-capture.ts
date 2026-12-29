@@ -2,7 +2,7 @@ import type { Viewport } from "@velloo/schema";
 import { CAPTURE_TIMEOUT_MS, withContext } from "./browser-pool.ts";
 import { retryTransientScreenshot } from "./capture-page.ts";
 import { settleForCapture } from "./capture-settle.ts";
-import { escapeHtml } from "./document.ts";
+import { escapeHtml } from "./escape-html.ts";
 
 export interface ScreenshotCompareOptions {
   /** Full HTML doc for the left half (typically light mode). */

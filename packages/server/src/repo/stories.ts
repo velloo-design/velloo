@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { relative, sep } from "node:path";
 import { parseLiteral } from "./literal.ts";
-import { blankComments, scanModule } from "./source-scan.ts";
+import { blankComments, matchBrace, scanModule } from "./source-scan.ts";
 import { findFiles } from "./walk.ts";
 
 /**
@@ -136,20 +136,8 @@ function objectAfter(code: string, pattern: RegExp): string | null {
 }
 
 function objectAt(code: string, open: number): string | null {
-  let depth = 0;
-  let quote: string | null = null;
-  for (let i = open; i < code.length; i++) {
-    const ch = code[i];
-    if (quote) {
-      if (ch === "\\") i++;
-      else if (ch === quote) quote = null;
-      continue;
-    }
-    if (ch === '"' || ch === "'" || ch === "`") quote = ch;
-    else if (ch === "{") depth++;
-    else if (ch === "}" && --depth === 0) return code.slice(open, i + 1);
-  }
-  return null;
+  const close = matchBrace(code, open);
+  return close === -1 ? null : code.slice(open, close + 1);
 }
 
 function topLevelEntries(body: string): string[] {

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 import { vellooCommand } from "@velloo/renderer/velloo-command";
@@ -11,7 +11,7 @@ import {
   RepoManifestSchema,
   toDesignName,
 } from "@velloo/schema";
-import { writeJsonAtomic } from "./fs.ts";
+import { realOr, writeJsonAtomic } from "./fs.ts";
 import { type LocalDesign, localDesignOf, localDesignsAt } from "./project-location.ts";
 
 /**
@@ -172,10 +172,6 @@ export interface DesignSet {
 
 function isUnder(parent: string, child: string): boolean {
   return child === parent || child.startsWith(parent + sep);
-}
-
-function realOr(path: string): string {
-  return existsSync(path) ? realpathSync(path) : resolve(path);
 }
 
 /**

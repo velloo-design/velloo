@@ -1,5 +1,6 @@
-import { helperDescriptors } from "@velloo/helpers";
+import { adapterHelperDescriptors } from "@velloo/helpers/adapter-descriptors";
 import type { ComponentDescriptor, Manifest, PropDescriptor } from "@velloo/provider";
+import { bool, children, enumProp, json, node, num, str } from "@velloo/provider/prop-builders";
 
 /**
  * Hand-authored chakra manifest for the shipped registry — curated to the
@@ -16,50 +17,6 @@ const css: PropDescriptor = {
   optional: true,
   control: "string",
 };
-const children: PropDescriptor = {
-  name: "children",
-  type: "ReactNode",
-  optional: true,
-  control: "string",
-};
-const enumProp = (name: string, values: string[], defaultValue?: string): PropDescriptor => ({
-  name,
-  type: values.map((v) => `"${v}"`).join(" | "),
-  optional: true,
-  control: "enum",
-  enumValues: values,
-  defaultValue,
-});
-const str = (name: string, optional = true): PropDescriptor => ({
-  name,
-  type: "string",
-  optional,
-  control: "string",
-});
-const num = (name: string): PropDescriptor => ({
-  name,
-  type: "number",
-  optional: true,
-  control: "number",
-});
-const bool = (name: string): PropDescriptor => ({
-  name,
-  type: "boolean",
-  optional: true,
-  control: "boolean",
-});
-const node = (name: string): PropDescriptor => ({
-  name,
-  type: "ReactNode",
-  optional: true,
-  control: "string",
-});
-const json = (name: string, type: string): PropDescriptor => ({
-  name,
-  type,
-  optional: true,
-  control: "string",
-});
 
 const colorPalette = enumProp(
   "colorPalette",
@@ -99,23 +56,6 @@ function part(
   example?: Record<string, unknown>,
 ): ComponentDescriptor {
   return { ...ui(nativeExport.replaceAll(".", ""), props, notes, example), nativeExport };
-}
-
-/** Reused helpers still honor the screen adapter's native style channel. */
-function helper(
-  id: string,
-  props: PropDescriptor[],
-  notes?: string,
-  example?: Record<string, unknown>,
-): ComponentDescriptor {
-  return {
-    id,
-    category: "ui",
-    source: "velloo",
-    props: [...props, css],
-    designModeNotes: notes,
-    example,
-  };
 }
 
 export const CHAKRA_MANIFEST: Manifest = [
@@ -573,51 +513,10 @@ export const CHAKRA_MANIFEST: Manifest = [
   // Framework-neutral velloo helpers (chakra's @chakra-ui/icons isn't shipped).
   // source:"velloo" — sized/styled via props (NOT `css` or Tailwind: a chakra
   // folder has no JIT). `Icon` emits a lucide-react import in codegen.
-  helper(
-    "Icon",
-    [
-      { name: "name", type: "string", optional: false, control: "icon" },
-      { name: "size", type: "number", optional: true, control: "number" },
-    ],
-    "A lucide icon — chakra's icon set isn't bundled. Set the pixel `size` prop (not `css`). `name` is a lucide id (PascalCase or kebab). Emits a `lucide-react` import.",
-    { name: "ArrowRight", size: 20 },
-  ),
-  helper(
-    "Image",
-    [
-      { name: "src", type: "string", optional: false, control: "string" },
-      { name: "alt", type: "string", optional: false, control: "string" },
-    ],
-    "An image. Use velloo assets (`/assets/…`) or a URL.",
-  ),
-  helper(
-    "Placeholder",
-    [{ name: "label", type: "string", optional: true, control: "string" }],
-    "A labeled placeholder box for imagery you haven't authored yet (avatars, hero shots).",
-  ),
-  helper(
-    "SVG",
-    [
-      { name: "content", type: "string", optional: false, control: "string" },
-      { name: "viewBox", type: "string", optional: false, control: "string" },
-      { name: "preserveAspectRatio", type: "string", optional: true, control: "string" },
-    ],
-    "Raw inline SVG markup.",
-  ),
-  helper("Layer", [children], "An absolutely-positioned overlay layer for stacked composition."),
-  helper(
-    "Gradient",
-    helperDescriptors(["Gradient"])[0]?.props ?? [],
-    "A gradient fill block — `preset` picks the colors, `direction` the angle.",
-  ),
-  helper(
-    "Prose",
-    [
-      children,
-      { name: "preset", type: "string", optional: true, control: "string" },
-      { name: "as", type: "string", optional: true, control: "string" },
-    ],
-    "A long-form content region. Everything inside — Text, Heading, lists, quotes, code, tables — picks up the theme typeset's proportions and vertical rhythm automatically. `preset` selects a named typeset (see set_typeset). Reach for this for articles, docs, and marketing copy instead of setting sizes block by block.",
-    { as: "article" },
-  ),
+  ...adapterHelperDescriptors({
+    styleProp: css,
+    iconSet: "chakra's icon set isn't bundled",
+    notSizedBy: "`css`",
+    textComponents: "Text, Heading",
+  }),
 ];

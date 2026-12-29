@@ -1,6 +1,15 @@
+import { existsSync, realpathSync } from "node:fs";
 import { mkdir, rename, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { sanitizeSvgMarkup } from "@velloo/schema";
+
+/**
+ * A path as the filesystem spells it, for telling whether two name the same
+ * place: symlinks followed when it exists, made absolute when it doesn't.
+ */
+export function realOr(path: string): string {
+  return existsSync(path) ? realpathSync(path) : resolve(path);
+}
 
 /**
  * Write JSON atomically: write to a sibling temp file, then rename. Crash-safe.

@@ -1,11 +1,10 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import type { ThemeModuleSpec } from "@velloo/provider";
 import type { Theme } from "@velloo/schema";
-import { diffFile } from "../diff.ts";
 import { jsLiteral } from "../emit-code/js-literal.ts";
 import { emitDtcgFile } from "./dtcg.ts";
-import type { EmitThemeFile, EmitThemeResult } from "./index.ts";
+import type { EmitThemeResult } from "./index.ts";
+import { type EmitThemeFile, emitFile } from "./write-file.ts";
 
 export interface EmitNativeThemeOptions {
   /** The adapter's module shape (imports, factory, default path). */
@@ -54,14 +53,8 @@ export async function emitNativeTheme(
 
 export const theme = ${wrap(themeOptions)};
 ${darkBlock}`;
-  const diff = await diffFile(themePath, contents);
-  let applied = false;
-  if (options.apply && !diff.identical) {
-    await mkdir(dirname(themePath), { recursive: true });
-    await writeFile(themePath, contents, "utf8");
-    applied = true;
-  }
-  const files: EmitThemeFile[] = [{ path: themePath, contents, diff, applied }];
+  const file = await emitFile(themePath, contents, options.apply);
+  const files: EmitThemeFile[] = [file];
   const warnings: string[] = [];
   if (options.sourceTheme) {
     const dtcg = await emitDtcgFile(options.sourceTheme, options);

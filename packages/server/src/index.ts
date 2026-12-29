@@ -837,7 +837,7 @@ export {
   renderPassForScreen,
 } from "./extensions/registry.ts";
 export { topUpTokens } from "./feedback-tokens.ts";
-export { writeJsonAtomic, writeText } from "./fs.ts";
+export { realOr, writeJsonAtomic, writeText } from "./fs.ts";
 export {
   appSourceHostFiles,
   captureHostSource,

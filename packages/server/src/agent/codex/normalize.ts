@@ -1,6 +1,6 @@
 import type { AgentItem, AgentItemStatus, AgentQuestion, AgentTurn } from "@velloo/protocol/agent";
 import { summarize } from "../bounds.ts";
-import { asRecord } from "../json.ts";
+import { asRecord, str } from "../json.ts";
 
 /**
  * Codex app-server shapes → the agent contract. Reads only the fields it
@@ -8,7 +8,6 @@ import { asRecord } from "../json.ts";
  * never to a crash, and a whole item kind Velloo doesn't know is skipped.
  */
 
-const str = (value: unknown): string | undefined => (typeof value === "string" ? value : undefined);
 const num = (value: unknown): number | undefined => (typeof value === "number" ? value : undefined);
 
 function itemStatus(value: unknown, exitCode?: number | null): AgentItemStatus {

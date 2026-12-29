@@ -438,7 +438,8 @@ function readAttributes(
   return null;
 }
 
-function matchBrace(code: string, open: number): number {
+/** Where the `{` at `open` closes, skipping braces inside strings; -1 when it doesn't. */
+export function matchBrace(code: string, open: number): number {
   let depth = 0;
   let quote: string | null = null;
   for (let i = open; i < code.length; i++) {

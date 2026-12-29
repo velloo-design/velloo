@@ -15,6 +15,7 @@ import {
   type AgentSessionSnapshot,
   type AgentSessionSummary,
   type AgentTurn,
+  withMovedMessage,
 } from "@velloo/protocol/agent";
 import type { CommentThread } from "@velloo/schema";
 import type { StateCreator } from "zustand";
@@ -202,13 +203,6 @@ function patchItem(item: AgentItem, field: "text" | "output", delta: string): Ag
 function movedFrom(t: AgentTranscript, turnId: string, item: AgentItem): AgentTurn | undefined {
   if (item.kind !== "user") return undefined;
   return t.turns.find((turn) => turn.id !== turnId && turn.items.some((i) => i.id === item.id));
-}
-
-/** Ahead of the messages at the turn's end, which were sent after it and are still unread. */
-function withMovedMessage(items: AgentItem[], item: AgentItem): AgentItem[] {
-  let at = items.length;
-  while (at > 0 && items[at - 1]?.kind === "user") at--;
-  return [...items.slice(0, at), item, ...items.slice(at)];
 }
 
 function withTurn(

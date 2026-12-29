@@ -1,5 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import {
   type ColorPair,
   DEFAULT_TYPESET_NAME,
@@ -9,9 +8,8 @@ import {
   TYPESET_SCALE_NAMES,
   typesetScale,
 } from "@velloo/schema";
-import { diffFile } from "../diff.ts";
 import { DESIGN_MD_SECTIONS, type DesignMdSection, designMdSection } from "./design-md-sections.ts";
-import type { EmitThemeFile } from "./index.ts";
+import { type EmitThemeFile, emitFile } from "./write-file.ts";
 
 /**
  * Emit a Google Labs `DESIGN.md` (https://github.com/google-labs-code/design.md)
@@ -259,12 +257,6 @@ export async function emitDesignMdFile(
     ...(options.name !== undefined ? { name: options.name } : {}),
   });
   const path = join(options.outputDir, designMdFileName(options.mode));
-  const diff = await diffFile(path, contents);
-  let applied = false;
-  if (options.apply && !diff.identical) {
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, contents, "utf8");
-    applied = true;
-  }
-  return { file: { path, contents, diff, applied }, warnings };
+  const file = await emitFile(path, contents, options.apply);
+  return { file, warnings };
 }

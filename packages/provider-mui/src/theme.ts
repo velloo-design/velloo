@@ -1,4 +1,5 @@
 import { createTheme, type Theme as MuiTheme, type ThemeOptions } from "@mui/material/styles";
+import { radiusPx } from "@velloo/provider";
 import {
   type ColorPair,
   DEFAULT_TYPESET_NAME,
@@ -39,17 +40,6 @@ function fg(slot: ColorPair | undefined, fallback: string): string {
   return muiColor(fallback);
 }
 
-/** MUI's shape.borderRadius is a px number; coerce velloo's radius.md (number or CSS len). */
-function radiusPx(theme: VellooTheme): number {
-  const md = (theme.radius as Record<string, unknown> | undefined)?.md;
-  if (typeof md === "number") return md;
-  if (typeof md === "string") {
-    const n = Number.parseFloat(md);
-    return Number.isFinite(n) ? (md.includes("rem") ? n * 16 : n) : 8;
-  }
-  return 8;
-}
-
 /**
  * Project velloo's unified token tree onto MUI `ThemeOptions` (the input POJO
  * for `createTheme`) — the adapter's `themeToNative`. This is the SINGLE source
@@ -73,7 +63,7 @@ export function muiThemeOptions(theme: VellooTheme, dark = false): ThemeOptions 
       text: { primary: muiColor(c.foreground), secondary: fg(c.muted, c.foreground) },
       divider: c.border ? muiColor(c.border) : "rgba(0,0,0,0.12)",
     },
-    shape: { borderRadius: radiusPx(theme) },
+    shape: { borderRadius: radiusPx(theme) ?? 8 },
     typography: muiTypography(theme),
   };
 }

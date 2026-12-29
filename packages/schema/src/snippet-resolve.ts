@@ -170,7 +170,7 @@ export function substituteSnippetParams(
 }
 
 /** Depth-first search for a `$id`-bearing component node inside a body. */
-function findNodeById(root: Node, id: string): Node | undefined {
+export function findNodeById(root: Node, id: string): Node | undefined {
   if (!isComponentNode(root)) return undefined;
   if (root.$id === id) return root;
   for (const child of root.children ?? []) {
