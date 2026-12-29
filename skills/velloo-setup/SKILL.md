@@ -210,10 +210,10 @@ choose the smallest honest adaptation:
   provider or fixture the preview entry can supply.
 - **A proxy snippet** for a component that genuinely can't render in a static
   canvas (it needs live data, a server, a browser API). `add_snippet` composing
-  primitives to match its appearance, then point the node at it — `update_props`
-  can't set identity, so place it with `add_node { repo: { importPath,
-  exportName }, … }` and a `proxy`, or record `"proxy": "<snippet-id>"` for it in
-  the design folder's `repo-components.json`. The snippet draws on the canvas;
+  primitives to match its appearance, with `proxyFor: "<component id>"` and params
+  named after the props it should show. Every element of that component in the
+  design draws it from then on, on the canvas and in shares, which refuse a
+  component that would show as an empty frame;
   `emit_code` still imports the real component with the design's props.
 - **A snippet** (`add_snippet`) for a composition that isn't a component in the
   app at all. `render_snippet` immediately after defining one.

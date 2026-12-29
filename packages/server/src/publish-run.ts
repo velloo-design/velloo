@@ -9,7 +9,7 @@ import type {
   CanvasPublishResult,
   PublishHost,
 } from "./cloud.ts";
-import { asBoardLimit, asSignInRequired } from "./cloud.ts";
+import { asBoardLimit, asSignInRequired, isComponentsNotRendered } from "./cloud.ts";
 
 /**
  * One publish at a time per daemon, with progress the canvas can poll.
@@ -49,6 +49,8 @@ export type PublishRunState =
        * the dialog offers the published list rather than repeating a refusal.
        */
       boardLimit?: BoardLimit;
+      /** Set when the share would show an empty frame for an app component: the design's to fix. */
+      componentsNotRendered?: true;
       warnings: string[];
       finishedAt: string;
     };
@@ -196,6 +198,7 @@ export class PublishRunner {
           message: err instanceof Error ? err.message : String(err),
           ...(access ? { signInRequired: access } : {}),
           ...(boardLimit ? { boardLimit } : {}),
+          ...(isComponentsNotRendered(err) ? { componentsNotRendered: true as const } : {}),
           warnings: this.warnings,
           finishedAt: new Date().toISOString(),
         };

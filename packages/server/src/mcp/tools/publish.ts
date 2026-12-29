@@ -5,6 +5,7 @@ import { type CanvasAuth, LOGGED_OUT } from "../../cloud.ts";
 import { askToSignIn, freeAccountFacts } from "../../free-account.ts";
 import { boardArchived, boardNotFound } from "../../mutations/errors.ts";
 import type { MutationContext } from "../../mutations/index.ts";
+import { shareAdvice } from "../../mutations/proxies.ts";
 import type { PublishRequests, PublishRequestView } from "../../publish-request.ts";
 import { errorResult, jsonResult } from "./result.ts";
 
@@ -99,7 +100,9 @@ function describeRequest(
           ? askToSignIn()
           : outcome.boardLimit
             ? "The plan's share links are all in use. The user can take one down from Published boards in the canvas menu, or upgrade; don't choose for them."
-            : "Tell the user what went wrong. They can retry from the dialog.",
+            : outcome.componentsNotRendered
+              ? "Nothing was uploaded, and publishing again as it is will fail the same way. Do what `message` says, then call `request_publish` again."
+              : "Tell the user what went wrong. They can retry from the dialog.",
       };
     case "dismissed":
       return { ...base, next: "The user closed the dialog. Don't ask again unless they do." };
@@ -141,6 +144,20 @@ export function registerPublishTools(
         return errorResult({
           kind: "NothingToPublish",
           message: "These boards have no frames. Place a screen with `add_frame` first.",
+        });
+      }
+      const shown = new Set(
+        boards.flatMap(({ id }) => ctx.folder.boards.get(id)?.frames.map((f) => f.screen) ?? []),
+      );
+      const advice = await shareAdvice(
+        ctx,
+        [...shown].map((id) => ctx.folder.screens.get(id)),
+        { confirm: true },
+      );
+      if (advice) {
+        return errorResult({
+          kind: advice.browserMissing ? "BrowserMissing" : "ComponentsCantRender",
+          message: `${advice.message} Nobody has been asked to publish yet: call request_publish again once that is done.`,
         });
       }
       const request = publishing.requests.file({ boards, title: title?.trim() });

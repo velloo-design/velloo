@@ -8,6 +8,7 @@ import {
   type CanvasAuthStatus,
   type CanvasPublish,
   type CanvasPublishResult,
+  componentsNotRendered,
 } from "../../cloud.ts";
 import type { MutationContext } from "../../mutations/index.ts";
 import { PublishRequests } from "../../publish-request.ts";
@@ -35,7 +36,23 @@ const ctx = {
       board("checkout", "Checkout"),
       board("old", "Old", { archivedAt: "2030-01-01T00:00:00.000Z" }),
       board("empty", "Empty", { frames: [] }),
+      board("cards", "Cards", { frames: [{ id: "f-cards", screen: "cards" }] }),
     ]),
+    screens: new Map([
+      ["home", { id: "home", name: "Home", tree: { $ref: "Box" } }],
+      [
+        "cards",
+        {
+          id: "cards",
+          name: "Cards",
+          tree: { $ref: "AiCard", $repo: { importPath: "@/ui", exportName: "AiCard" } },
+        },
+      ],
+    ]),
+    snippets: new Map(),
+  },
+  canvasBundler: {
+    runtimeForComponents: (ids: string[]) => ids.map((id) => ({ id, status: "unavailable" })),
   },
 } as unknown as MutationContext;
 
@@ -137,6 +154,45 @@ const clickPublish = (boardIds: string[], requestId = requests.current()?.id) =>
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("request_publish", () => {
+  test("boards a share can't draw are refused before the person is asked", async () => {
+    const { isError, body } = await call("request_publish", { boardIds: ["main", "cards"] });
+    expect(isError).toBe(true);
+    expect(body.kind).toBe("ComponentsCantRender");
+    expect(body.message).toContain("AiCard");
+    expect(body.message).toContain("proxyFor");
+    expect(events).toEqual([]);
+    expect((await call("request_publish", { boardIds: ["main"] })).body.state).toBe("waiting");
+  });
+
+  test("without Velloo's browser, says so and how to install it", async () => {
+    ctx.screenCheck = {
+      browserInstalled: async () => false,
+      installCommand: "velloo browser install",
+      run: async () => null,
+    };
+    try {
+      const { body } = await call("request_publish", { boardIds: ["cards"] });
+      expect(body.kind).toBe("BrowserMissing");
+      expect(body.message).toContain("AiCard");
+      expect(body.message).toContain("velloo browser install");
+      // Nothing of the app's own on this one, so a share of it needs no browser.
+      expect((await call("request_publish", { boardIds: ["main"] })).body.state).toBe("waiting");
+    } finally {
+      delete ctx.screenCheck;
+    }
+  });
+
+  test("a publish refused over a component is the agent's to fix, not the person's to retry", async () => {
+    await call("request_publish", { boardIds: ["main"] });
+    await clickPublish(["main"]);
+    settle.reject(componentsNotRendered("the share would show an empty frame: AiCard"));
+    await flush();
+    const { request } = (await call("publish_status")).body;
+    expect(request.message).toContain("AiCard");
+    expect(request.next).toContain("request_publish");
+    expect(request.next).not.toContain("retry");
+  });
+
   test("files a request and publishes nothing", async () => {
     const { body } = await call("request_publish", { boardIds: ["main"], title: "Review" });
     expect(body.state).toBe("waiting");

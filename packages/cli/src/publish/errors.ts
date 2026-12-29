@@ -141,7 +141,7 @@ export function describePublishError(error: PublishError): string {
       return `${describeUncovered(error.uncovered)}. Nothing was uploaded. ${
         error.browserMissing
           ? `Publishing draws them in Velloo's browser, which isn't installed: run \`${chromiumInstallCmd()}\` and publish again.`
-          : "Ask your agent to run component_status on those screens: it says what stopped each one. Fix that, or give a component that can't render here a proxy snippet, and publish again."
+          : "Ask your agent to run component_status on those screens: it says what stopped each one. Fix that, or give a component that can't render here a proxy (add_snippet with proxyFor), and publish again."
       }`;
     case "BundleInvalid":
       return `velloo built an invalid design bundle and did not upload it: ${error.detail}. This is a bug — please report it.`;

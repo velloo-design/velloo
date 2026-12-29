@@ -214,6 +214,21 @@ export function asBoardLimit(error: unknown): BoardLimit | null {
   return { tier: marker.tier, limit: marker.limit };
 }
 
+/**
+ * A publish refused because a share would show an empty frame for one of the
+ * app's components. Marked like the two above: the design's agent can clear it.
+ */
+export function componentsNotRendered(message: string): Error {
+  return Object.assign(new Error(message), { componentsNotRendered: true } as const);
+}
+
+export function isComponentsNotRendered(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (error as { componentsNotRendered?: unknown }).componentsNotRendered === true
+  );
+}
+
 export interface CanvasPublishDestinations {
   effectiveTeamId: string | null;
   provenance: { repo: string | null; branch: string | null };

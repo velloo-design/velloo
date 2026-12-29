@@ -14,6 +14,7 @@ import {
   type InstantiateSnippetResult,
   instantiateSnippet as instantiateSnippetImpl,
 } from "../instantiate-snippet.ts";
+import { applyProxy } from "../proxies.ts";
 import {
   type RemoveSnippetArgs,
   type RemoveSnippetResult,
@@ -38,16 +39,27 @@ export function addSnippet(
     ctx,
     "add_snippet",
     (v) => ({ snippetId: v.snippetId }),
-    () => withSnippetLock(ctx.folder, args.id ?? args.name, () => addSnippetImpl(ctx, args)),
+    async () => {
+      const added = await withSnippetLock(ctx.folder, args.id ?? args.name, () =>
+        addSnippetImpl(ctx, args),
+      );
+      if (added.ok) await applyProxy(ctx, added.value.snippetId, undefined);
+      return added;
+    },
   );
 }
 export function updateSnippet(
   ctx: MutationContext,
   args: UpdateSnippetArgs,
 ): Promise<Result<UpdateSnippetResult, MutationError>> {
-  return tracked(ctx, "update_snippet", { snippetId: args.snippetId }, () =>
-    withSnippetLock(ctx.folder, args.snippetId, () => updateSnippetImpl(ctx, args)),
-  );
+  return tracked(ctx, "update_snippet", { snippetId: args.snippetId }, async () => {
+    const previous = ctx.folder.snippets.get(args.snippetId)?.proxyFor;
+    const updated = await withSnippetLock(ctx.folder, args.snippetId, () =>
+      updateSnippetImpl(ctx, args),
+    );
+    if (updated.ok) await applyProxy(ctx, args.snippetId, previous);
+    return updated;
+  });
 }
 export function removeSnippet(
   ctx: MutationContext,

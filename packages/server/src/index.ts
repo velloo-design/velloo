@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { extname, join, sep } from "node:path";
 import { keyframesToCss } from "@velloo/codegen";
 import type { FrameworkAdapter } from "@velloo/provider";
+import { chromiumExecutable, chromiumInstallCmd } from "@velloo/renderer";
 import {
   isCssIdent,
   sanitizeCssTokenValue,
@@ -44,7 +45,11 @@ import {
   type StdioMcpServerHandle,
 } from "./mcp/server.ts";
 import type { SessionPublishing } from "./mcp/tools/publish.ts";
-import { framePicture, measureContentHeight } from "./mcp/tools/screenshot-helpers.ts";
+import {
+  failedAppComponents,
+  framePicture,
+  measureContentHeight,
+} from "./mcp/tools/screenshot-helpers.ts";
 import type { MutationContext } from "./mutations/index.ts";
 import { resolveProviders } from "./providers.ts";
 import { PublishRequests } from "./publish-request.ts";
@@ -677,6 +682,11 @@ export async function createServer(opts: ServerOptions): Promise<ServerHandle> {
   ctx.frames = createFrameFitter(ctx, (screen, viewport) =>
     measureContentHeight(ctx, captureDeps, screen, viewport),
   );
+  ctx.screenCheck = {
+    browserInstalled: async () => (await chromiumExecutable()) !== null,
+    installCommand: chromiumInstallCmd(),
+    run: (screen) => failedAppComponents(ctx, captureDeps, screen),
+  };
   ctx.pictures = createFramePictures((screen, theme, dark, viewport) =>
     framePicture(ctx, captureDeps, screen, theme, dark, viewport),
   );
@@ -764,7 +774,13 @@ export type {
   PublishHost,
   SignInRequired,
 } from "./cloud.ts";
-export { asBoardLimit, asSignInRequired, boardLimitReached, signInRequired } from "./cloud.ts";
+export {
+  asBoardLimit,
+  asSignInRequired,
+  boardLimitReached,
+  componentsNotRendered,
+  signInRequired,
+} from "./cloud.ts";
 export { SharedCommentsClient, type SharedRefreshResult } from "./cloud-comments.ts";
 export type { DesignFolder } from "./design-folder.ts";
 export {
