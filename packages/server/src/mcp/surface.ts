@@ -514,6 +514,23 @@ function atId(patch: unknown): unknown {
     : patch;
 }
 
+/** `{ do: [...], dont: [...] }` as the two lists it holds; undefined when it is anything else. */
+const ruleLists = (rules: unknown) => {
+  if (typeof rules !== "object" || rules === null || Array.isArray(rules)) return undefined;
+  const {
+    do: one,
+    dont: other,
+    dos = one,
+    donts = other,
+    ...rest
+  } = rules as Record<string, unknown>;
+  const lists = [dos, donts].filter((list) => list !== undefined);
+  if (Object.keys(rest).length > 0 || lists.length === 0 || !lists.every(Array.isArray)) {
+    return undefined;
+  }
+  return { dos, donts };
+};
+
 /** Every frame of the folder, for a rewrite that has to find one. */
 export type FrameIndex = () => { boardId: string; frameId: string; screenId: string }[];
 
@@ -705,11 +722,14 @@ const ARGUMENT_REWRITES: Record<
     return declared.includes(null) ? args : { ...args, fonts: declared };
   },
   // `{ id, tree }` — the snippet named the way `add_snippet` names it, and the
-  // fields of the patch sent beside it. Sonnet 5.5 replaced a body this way.
+  // fields of the patch sent beside it. Sonnet 5.5 replaced a body this way, and
+  // `remove_snippet`'s own description says to clear a proxy with `proxyFor: null`.
   update_snippet: (args) => {
-    const { snippetId, id, patch, name, params, tree, innerPatch, ...rest } = args;
+    const { snippetId, id, patch, name, params, tree, proxyFor, innerPatch, ...rest } = args;
     const fields = Object.fromEntries(
-      Object.entries({ name, params, tree, innerPatch }).filter(([, v]) => v !== undefined),
+      Object.entries({ name, params, tree, proxyFor, innerPatch }).filter(
+        ([, v]) => v !== undefined,
+      ),
     );
     const given = patch ?? (Object.keys(fields).length > 0 ? fields : undefined);
     if (given === undefined || (patch !== undefined && Object.keys(fields).length > 0)) return args;
@@ -745,10 +765,10 @@ const ARGUMENT_REWRITES: Record<
   },
   // One component named on its own, where the operation takes a list.
   component_status: (args) => {
-    const { id, component, names, ...rest } = args;
+    const { id, name, component, names, ...rest } = args;
     // `names: ["Button", "Card"]` — the list under the word an agent has for it.
     if (rest.ids === undefined && Array.isArray(names)) return { ...rest, ids: names };
-    const one = rest.ids ?? id ?? component ?? names;
+    const one = rest.ids ?? id ?? name ?? component ?? names;
     return typeof one === "string" ? { ...rest, ids: [one] } : args;
   },
   // A note's text under another word for it, and a title as its first line.
@@ -763,7 +783,10 @@ const ARGUMENT_REWRITES: Record<
   // What a design is going for, under the word an agent has for it, and rules
   // written as sentences ("Don't round corners") or as two lists.
   set_design_language: (args) => {
-    const { description, summary, overview, language, dos, donts, ...rest } = args;
+    const { description, summary, overview, language, ...given } = args;
+    // `rules: { do: [...], dont: [...] }` — the two lists, inside `rules` (Sonnet, Mantine handoff).
+    const lists = ruleLists(given.rules);
+    const { dos, donts, ...rest } = lists ? { ...given, rules: undefined, ...lists } : given;
     const said = [description, overview, summary, language].find((v) => typeof v === "string");
     const intent = rest.intent ?? said;
     const dont = /^\s*(don['’]?t|do not|never|avoid)\b/i;

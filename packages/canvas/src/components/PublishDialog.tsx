@@ -19,7 +19,7 @@ import {
 import { useCanvas } from "../store.ts";
 import { toastError } from "../toast.ts";
 import { commentsElsewhere, MigrateComments } from "./Publish/MigrateComments.tsx";
-import { PublishForm, type PublishVisibility } from "./Publish/PublishForm.tsx";
+import { isShortPassword, PublishForm, type PublishVisibility } from "./Publish/PublishForm.tsx";
 import { PublishDone, PublishFailed, PublishRunning } from "./Publish/PublishOutcome.tsx";
 import { canvasLatestMatchingSlot } from "./Publish/slot-matching.ts";
 import { RenderFailureDialog } from "./RenderFailureDialog.tsx";
@@ -281,8 +281,11 @@ export function PublishDialog() {
       ? "private"
       : chosenVisibility;
   const effectivePassword = protectedShares ? password : "";
+  // Refused rather than left out: the link would go out open to everyone.
+  const shortPassword = isShortPassword(effectivePassword);
   // Outsiders only ever reach a public link or one behind a password.
-  const reachableOutside = effectiveVisibility === "public" || effectivePassword.length >= 3;
+  const reachableOutside =
+    effectiveVisibility === "public" || (effectivePassword !== "" && !shortPassword);
 
   const migrateThreadIds = elsewhere
     .filter((group) => bring.includes(group.slug))
@@ -304,7 +307,7 @@ export function PublishDialog() {
       ...(title.trim() ? { title: title.trim() } : {}),
       visibility: effectiveVisibility === "public" ? "public" : "private",
       ...(effectiveVisibility === "team" ? { teamOnly: true } : {}),
-      ...(effectivePassword.length >= 3 ? { password: effectivePassword } : {}),
+      ...(effectivePassword ? { password: effectivePassword } : {}),
       ...(teamId ? { teamId } : {}),
       ...(sendPublicComments ? { publicComments } : {}),
       destination,
@@ -489,7 +492,13 @@ export function PublishDialog() {
             {run.state === "idle" && !signedOut && !unavailable && !blocked ? (
               <Button
                 onClick={() => void start()}
-                disabled={busy || nothingSelected || !targets || Boolean(targets.destinationError)}
+                disabled={
+                  busy ||
+                  nothingSelected ||
+                  shortPassword ||
+                  !targets ||
+                  Boolean(targets.destinationError)
+                }
               >
                 <Share2 />
                 {busy ? "Starting…" : "Publish"}

@@ -108,6 +108,25 @@ describe("a snippet declared as a component's proxy", () => {
     for (const id of ["home", "queue"]) expect(proxiesOn(id)).toEqual([earlier.id, earlier.id]);
   });
 
+  test("a rolled-back batch leaves the proxy an existing snippet had", async () => {
+    await declare("first");
+    await addSnippet(t.ctx, { name: "Second", id: "second", tree: box() });
+    const failing = { tool: "remove_screen", args: { screenId: "nope" } } as const;
+    for (const [snippetId, proxyFor] of [
+      ["second", "AiCard"],
+      ["first", null],
+    ] as const) {
+      const out = await runBatch(t.ctx, [
+        { tool: "update_snippet", args: { snippetId, patch: { proxyFor } } },
+        failing,
+      ]);
+      expect(out).toMatchObject({ completed: 1, rolledBack: true });
+      expect(t.folder.snippets.get("first")?.proxyFor).toBe(KEY);
+      expect(t.folder.snippets.get("second")?.proxyFor).toBeUndefined();
+      for (const id of ["home", "queue"]) expect(proxiesOn(id)).toEqual(["first", "first"]);
+    }
+  });
+
   test("can't be drawn with the component itself, or stand in for one the app doesn't have", async () => {
     const own = await addSnippet(t.ctx, { name: "Loop", tree: box(card()), proxyFor: "AiCard" });
     expect(own).toMatchObject({ ok: false, error: { kind: "BadRequest" } });

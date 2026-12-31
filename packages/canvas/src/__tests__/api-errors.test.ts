@@ -171,3 +171,15 @@ describe("an Agent tab failure", () => {
     expect(err.message).toBe("Something went wrong in the Agent tab: the history file is locked");
   });
 });
+
+describe("a failure the server answers with a plain sentence", () => {
+  test("shows the sentence, and falls back to the status only without one", async () => {
+    const shown = async (error: unknown) =>
+      (await toApiError(Response.json({ error }, { status: 400 }), "/api/publish")).message;
+    expect(await shown("password must be at least 3 characters")).toBe(
+      "password must be at least 3 characters",
+    );
+    expect(await shown("")).toBe("/api/publish: 400");
+    expect(await shown(undefined)).toBe("/api/publish: 400");
+  });
+});

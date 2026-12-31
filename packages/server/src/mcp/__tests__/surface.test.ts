@@ -642,6 +642,10 @@ describe("normalizeArguments", () => {
     expect(
       normalizeArguments("update_snippet", { id: "feature-card", patch: { name: "Card" } }),
     ).toEqual({ snippetId: "feature-card", patch: { name: "Card" } });
+    expect(normalizeArguments("update_snippet", { snippetId: "stub", proxyFor: null })).toEqual({
+      snippetId: "stub",
+      patch: { proxyFor: null },
+    });
     // A patch beside loose fields could mean either; the schema answers it.
     const both = { snippetId: "s", patch: { name: "A" }, tree };
     expect(normalizeArguments("update_snippet", both)).toBe(both);
@@ -842,6 +846,20 @@ describe("normalizeArguments", () => {
         { kind: "dont", text: "Gradients" },
       ],
     });
+    expect(
+      normalizeArguments("set_design_language", {
+        rules: { do: ["Square"], dont: ["Don't use gradients"] },
+      }),
+    ).toEqual({
+      rules: [
+        { kind: "do", text: "Square" },
+        { kind: "dont", text: "Don't use gradients" },
+      ],
+    });
+    // An object that isn't the two lists is left for the schema to refuse.
+    expect(normalizeArguments("set_design_language", { rules: { tone: "calm" } })).toEqual({
+      rules: { tone: "calm" },
+    });
     const documented = { intent: "x", rules: [{ kind: "dont", text: "Gradients" }] };
     expect(normalizeArguments("set_design_language", documented)).toEqual(documented);
   });
@@ -926,6 +944,7 @@ describe("normalizeArguments", () => {
     expect(normalizeArguments("component_status", { id: "ReviewCard" })).toEqual({
       ids: ["ReviewCard"],
     });
+    expect(normalizeArguments("component_status", { name: "Button" })).toEqual({ ids: ["Button"] });
     expect(normalizeArguments("component_status", { ids: "Button", library: "ui" })).toEqual({
       ids: ["Button"],
       library: "ui",

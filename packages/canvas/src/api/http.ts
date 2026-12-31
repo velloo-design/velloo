@@ -10,13 +10,14 @@ import { type ApiError, describeApiError } from "./errors.ts";
 
 /**
  * Read the server's `{error}` envelope. The body is untrusted, so the shape is
- * checked rather than asserted: anything that is not a kinded object yields
- * `undefined` and the caller falls back to its own label.
+ * checked rather than asserted: anything that is neither a kinded object nor a
+ * sentence yields `undefined` and the caller falls back to its own label.
  */
-async function readError(res: Response): Promise<ApiError | undefined> {
+async function readError(res: Response): Promise<ApiError | string | undefined> {
   const body: unknown = await res.json().catch(() => undefined);
   if (!body || typeof body !== "object") return undefined;
   const error = (body as Partial<ErrorEnvelope<ApiError>>).error;
+  if (typeof error === "string" && error !== "") return error;
   if (!error || typeof error !== "object" || typeof error.kind !== "string") return undefined;
   return error;
 }
@@ -24,6 +25,7 @@ async function readError(res: Response): Promise<ApiError | undefined> {
 /** Rethrow a server failure as an Error carrying the typed payload. */
 export async function toApiError(res: Response, label: string): Promise<Error> {
   const payload = await readError(res);
+  if (typeof payload === "string") return new Error(payload);
   const err = new Error(payload ? describeApiError(payload) : `${label}: ${res.status}`);
   if (payload) (err as Error & { payload?: ApiError }).payload = payload;
   return err;
