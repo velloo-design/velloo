@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { scaffoldDesignFolder } from "@velloo/server/testing";
 
 /**
  * Errors that escape a command's run() must reach the user as one clean
@@ -109,6 +110,30 @@ describe("cli error presentation", () => {
     expect(stderr).toContain("velloo publish:");
     expect(stderr).toContain("VELLOO_DEBUG=1");
     expect(stderr).not.toMatch(/at \w+ \(/);
+  }, 30_000);
+
+  test("publish explains a password typed after --password, without repeating it", async () => {
+    await mkdir(tmp, { recursive: true });
+    const { root } = await scaffoldDesignFolder();
+    const publish = async (...args: string[]) => {
+      const proc = Bun.spawn(["bun", cliPath, "publish", ...args], {
+        cwd: tmp,
+        stdout: "pipe",
+        stderr: "pipe",
+        env: { ...process.env, VELLOO_CLOUD_TOKEN: "", VELLOO_CREDENTIALS_PATH: join(tmp, "none") },
+      });
+      const stderr = await new Response(proc.stderr).text();
+      return { exitCode: await proc.exited, stderr };
+    };
+    const [typed, named] = await Promise.all([
+      publish("--password", "sesame"),
+      publish("--password", root),
+    ]);
+    expect(typed.exitCode).toBe(1);
+    expect(typed.stderr).toContain("--password takes no value");
+    expect(typed.stderr).not.toContain("sesame");
+    // A real design in that place is still the design.
+    expect(named.stderr).toContain("not logged in");
   }, 30_000);
 
   test("VELLOO_DEBUG=1 restores the full error for maintainers", async () => {

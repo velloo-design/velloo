@@ -164,8 +164,25 @@ const publish = defineCommand({
         "Write the bundle to this directory instead of publishing it — exactly what a share link would hold, with no account or network",
     },
   },
-  async run({ args }) {
-    const folder = await resolveDesign(args.design, "publish");
+  async run({ args, rawArgs }) {
+    // `--password secret` reads as a design named "secret". The word is likely
+    // the password, so the refusal doesn't repeat it.
+    const wordAfterPassword =
+      args.design !== undefined && rawArgs[rawArgs.indexOf("--password") + 1] === args.design;
+    const folder = await resolveDesign(
+      args.design,
+      "publish",
+      args.password && wordAfterPassword
+        ? {
+            requireConfig: true,
+            onFail: () =>
+              fail(
+                "publish",
+                "--password takes no value: the word after it was read as a design, and there is no design by that name. Leave the word out and type the password when asked, or set $VELLOO_SHARE_PASSWORD.",
+              ),
+          }
+        : {},
+    );
     const baseUrl = args.url ? args.url.replace(/\/+$/, "") : defaultCloudUrl();
     const token = args.to
       ? "local"
