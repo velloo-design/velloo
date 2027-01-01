@@ -3,7 +3,8 @@ import { captureScreenshot, chromiumExecutable, closePooledBrowser } from "@vell
 import type { Screen } from "@velloo/schema";
 import { renderForCapture } from "../mcp/tools/screenshot-helpers.ts";
 import { createRepoComponents } from "../repo/store.ts";
-import { type TestContext, testContext } from "../testing/design-folder.ts";
+import { TailwindJit } from "../styles/tailwind-jit.ts";
+import { designConfig, type TestContext, testContext } from "../testing/design-folder.ts";
 
 /**
  * A screen of plain markup written against the app's own classes, with none of
@@ -56,4 +57,52 @@ describe.if(hasChromium)("the app's stylesheet in a capture (chromium)", () => {
     expect(section?.style.backgroundColor).toBe("rgb(102, 51, 153)");
     expect(section?.style.padding).toBe("40px");
   }, 60_000);
+
+  // A library like Chakra resets the page from JavaScript, which never runs on
+  // a screen that mounts none of its components.
+  test.each([
+    ["no margin of its own", ".hero { padding: 40px; }", 0],
+    ["a layered margin", "@layer base { body { margin: 12px; } }", 12],
+  ])(
+    "without Tailwind, a page whose app sets %s starts at the right edge",
+    async (_, css, edge) => {
+      design = await testContext({
+        nested: true,
+        config: designConfig({
+          library: { id: "none", version: "t", source: "binary", componentsPath: "binary" },
+          styling: { framework: "none" },
+        }),
+        screens: { home: hero },
+        files: {
+          "preview.tsx": `import "../styles/globals.css";\n\nexport default function Preview({ children }: { children: React.ReactNode }) {\n  return <>{children}</>;\n}\n`,
+          "../styles/globals.css": css,
+        },
+      });
+      const ctx = {
+        ...design.ctx,
+        repo: createRepoComponents(design.folder, design.ctx.providers),
+      };
+      const jit = new TailwindJit(
+        Object.values(design.ctx.providers),
+        `${design.folder.root}/screens`,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        "none",
+      );
+      const html = await renderForCapture(ctx, hero, {
+        theme: design.folder.theme,
+        dark: false,
+        viewport: { w: 600, h: 400 },
+        snapshotCss: await jit.build(),
+        liveUrl: () => undefined,
+        canvasBundle: async () => undefined,
+      });
+      const capture = await captureScreenshot({ html, viewport: { w: 600, h: 400 }, dom: true });
+      const section = capture.dom?.nodes.find((node) => node.tag === "section");
+      expect(section?.rect.x).toBe(edge);
+    },
+    60_000,
+  );
 });

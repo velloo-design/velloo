@@ -221,8 +221,8 @@ describe.if(hasChromium)("velloo publish --to (chromium)", () => {
     // the theme's foreground; the classed one is the browser's own grey here.
     const png = await decodeJpeg(await readFile(join(out, "screenshots/defaults.jpg")));
     const scale = png.width / doc.viewport.w;
-    // Inside the button's left padding: past the body's margin, short of its label.
-    const [x, y] = [Math.round(14 * scale), Math.round(20 * scale)];
+    // Inside the button's left padding, short of its label.
+    const [x, y] = [Math.round(6 * scale), Math.round(12 * scale)];
     const at = (y * png.width + x) * 4;
     // A JPEG's colours drift a little at an edge; the grey is far brighter.
     expect([...png.data.subarray(at, at + 3)].every((channel) => channel < 70)).toBe(true);

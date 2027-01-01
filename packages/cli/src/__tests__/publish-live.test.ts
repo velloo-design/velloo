@@ -142,6 +142,7 @@ async function scaffold(
   withLive: boolean,
   cssFramework?: "none",
   folderId?: string,
+  library = "none",
 ): Promise<void> {
   await mkdir(join(design, ".design"), { recursive: true });
   await mkdir(join(design, "theme"), { recursive: true });
@@ -165,7 +166,7 @@ async function scaffold(
       name: "test",
       toolVersion: "0.0.1",
       libraries: {
-        default: { id: "none", version: "0.1.0", source: "binary", componentsPath: "binary" },
+        default: { id: library, version: "0.1.0", source: "binary", componentsPath: "binary" },
       },
       defaultLibrary: "default",
       ...(folderId ? { folderId } : {}),
@@ -519,14 +520,14 @@ test("publish omits the bundle when the folder has no live extensions", async ()
 });
 
 /**
- * A folder with no CSS framework compiles to no stylesheet, and a zero-byte
+ * A folder on a component library's own styles compiles to no stylesheet, and a zero-byte
  * multipart part reaches the receiver with NO filename at all — so the cloud
  * couldn't tell what the file was and 500'd on the whole publish. Every part
  * must therefore carry bytes, while the design still names its stylesheet.
  */
-test("publish sends no empty parts for a folder with no CSS framework", async () => {
+test("publish sends no empty parts for a folder that compiles no stylesheet", async () => {
   const design = join(tmp, "velloo");
-  await scaffold(design, false, "none");
+  await scaffold(design, false, undefined, undefined, "mui");
   const { exitCode, stderr } = await runPublish(design);
   if (exitCode !== 0) throw new Error(`publish failed (${exitCode}): ${stderr}`);
 
