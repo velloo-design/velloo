@@ -711,6 +711,29 @@ describe("normalizeArguments", () => {
     expect(normalizeArguments("get_theme", none)).toBe(none);
   });
 
+  test("update_sketchbook reads a direction's `name` as its title", () => {
+    const description = "Ivory paper, burgundy and brass.";
+    expect(
+      normalizeArguments("update_sketchbook", {
+        directions: [
+          { id: "a", name: "The Guide", description },
+          { id: "b", title: "Poster" },
+        ],
+      }),
+    ).toEqual({
+      directions: [
+        { id: "a", title: "The Guide", description },
+        { id: "b", title: "Poster" },
+      ],
+    });
+    for (const documented of [
+      { brief: { product: "Dine" } },
+      { directions: [{ id: "a", title: "The Guide", name: "guide" }] },
+    ]) {
+      expect(normalizeArguments("update_sketchbook", documented)).toBe(documented);
+    }
+  });
+
   test("update_screen with the patch's fields inline becomes the patch", () => {
     expect(
       normalizeArguments("update_screen", { screenId: "home", name: "Home — editorial" }),

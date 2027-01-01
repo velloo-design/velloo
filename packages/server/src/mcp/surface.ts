@@ -588,6 +588,21 @@ const ARGUMENT_REWRITES: Record<
     }
     return { ...rest, edges: [arrow] };
   },
+  // `directions: [{ id, name: "The Guide", description }]` — a direction's
+  // title as every board, screen and theme spells it. Sonnet 5.5 and Terra 6.1
+  // both start a sketchbook this way.
+  update_sketchbook: (args) => {
+    if (!Array.isArray(args.directions)) return args;
+    let renamed = false;
+    const directions = args.directions.map((direction: unknown) => {
+      if (typeof direction !== "object" || direction === null) return direction;
+      const { name, ...rest } = direction as Record<string, unknown>;
+      if (typeof name !== "string" || rest.title !== undefined) return direction;
+      renamed = true;
+      return { ...rest, title: name };
+    });
+    return renamed ? { ...args, directions } : args;
+  },
   // `{ boardId: "main" }` for a list of one, as every other board tool takes
   // it: Sonnet 5.5's first call in the publishing evals.
   request_publish: (args) => {
