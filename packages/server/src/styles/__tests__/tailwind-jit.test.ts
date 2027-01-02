@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createProvider as createHtmlProvider } from "@velloo/provider-html";
 import { createProvider as createMuiProvider } from "@velloo/provider-mui";
+import { createProvider as createNoneProvider } from "@velloo/provider-none";
 import { TYPESET_SCALE_NAMES, typesetSafelist, typesetThemeTokens } from "@velloo/schema";
 import { createProvider as createShadcnProvider } from "@velloo/shadcn-snapshot";
 import { TailwindJit } from "../tailwind-jit.ts";
@@ -49,6 +51,25 @@ describe("TailwindJit.build", () => {
       join(tmp, "snippets"),
     );
     expect(await muiJit.build()).toBe("");
+  });
+
+  test("a no-library folder without Tailwind gets a page reset its own CSS can override", async () => {
+    const build = (providers: ConstructorParameters<typeof TailwindJit>[0]) =>
+      new TailwindJit(
+        providers,
+        join(tmp, "screens"),
+        join(tmp, "snippets"),
+        undefined,
+        undefined,
+        undefined,
+        "none",
+      ).build(["p-4"]);
+    expect(await build(createNoneProvider())).toMatch(
+      /^@layer [\w-]+ \{ body \{ margin: 0; \} \}$/m,
+    );
+    // Styled by the app's own files alone, or by a library: not ours to reset.
+    expect(await build(createHtmlProvider())).toBe("");
+    expect(await build([createMuiProvider(), createNoneProvider()])).toBe("");
   });
 
   test("still compiles when a Tailwind provider sits alongside MUI", async () => {

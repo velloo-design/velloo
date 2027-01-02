@@ -986,7 +986,7 @@ export async function publishDesign(
     });
   }
   addFile("design.json", JSON.stringify(designDoc), "application/json");
-  // A folder with no CSS framework (styling.framework "none") compiles to no
+  // A folder styled only by its component library (MUI's `sx`) compiles to no
   // stylesheet at all. The doc still names snapshot.css, so send a real —
   // non-empty — file rather than dropping the part the viewer will ask for.
   addFile(

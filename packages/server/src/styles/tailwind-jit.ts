@@ -3,9 +3,20 @@ import { dirname, join } from "node:path";
 import { compile } from "@tailwindcss/node";
 import { Scanner } from "@tailwindcss/oxide";
 import { helpersComponentsDir } from "@velloo/helpers/paths";
-import { type ComponentProvider, type CssFramework, styleChannelOf } from "@velloo/provider";
+import {
+  type ComponentProvider,
+  type CssFramework,
+  type FrameworkAdapter,
+  styleChannelOf,
+} from "@velloo/provider";
 
 type Compiler = Awaited<ReturnType<typeof compile>>;
+
+/**
+ * What Tailwind's preflight gives every other no-library design. Layered, and
+ * first in the document, so any rule of the app's or the design's own wins.
+ */
+const INLINE_STYLE_RESET = "@layer velloo-reset { body { margin: 0; } }\n";
 
 /**
  * Tailwind v4 compiled on-demand against the active providers' component
@@ -40,9 +51,11 @@ export class TailwindJit {
    * MUI (`needsTailwindJit: false`) is excluded — its `styleEntryPath` is a
    * contract stub, not a real Tailwind entry, so feeding it to the compiler
    * would fail to resolve `tailwindcss`. A pure-MUI folder has none, so
-   * `build()` short-circuits to empty.
+   * `build()` returns `withoutTailwind`.
    */
   private readonly tailwindProviders: ComponentProvider[];
+  /** The stylesheet of a folder that compiles no Tailwind. */
+  private readonly withoutTailwind: string;
 
   constructor(
     providers: ComponentProvider[] | ComponentProvider,
@@ -72,7 +85,7 @@ export class TailwindJit {
     /**
      * The folder's CSS framework — resolves each provider's active channel, so
      * a `none/none` folder (the no-lib provider on the inline-`style` channel)
-     * drops out of the Tailwind set and `build()` short-circuits to empty.
+     * drops out of the Tailwind set and gets only the page reset.
      */
     folderCss?: CssFramework,
   ) {
@@ -83,6 +96,14 @@ export class TailwindJit {
     this.tailwindProviders = this.providers.filter(
       (p) => styleChannelOf(p, folderCss).needsTailwindJit,
     );
+    // An adapter styled by the app's own stylesheets shows the page exactly as
+    // those leave it, and a component library brings its own reset or none.
+    this.withoutTailwind = this.providers.every(
+      (p) =>
+        styleChannelOf(p, folderCss).kind === "style" && !(p as FrameworkAdapter).hostStylesheets,
+    )
+      ? INLINE_STYLE_RESET
+      : "";
     this.snippetsDir = snippetsDir ?? join(pagesDir, "..", "snippets");
   }
 
@@ -107,7 +128,7 @@ export class TailwindJit {
    */
   async build(extraCandidates?: string[]): Promise<string> {
     // No Tailwind-channel provider (e.g. a pure-MUI folder) ⇒ no CSS to compile.
-    if (this.tailwindProviders.length === 0) return "";
+    if (this.tailwindProviders.length === 0) return this.withoutTailwind;
     const hasExtra = extraCandidates !== undefined && extraCandidates.length > 0;
     if (!hasExtra && this.cached !== null) return this.cached;
     const { compiler } = await this.getCompiler();
